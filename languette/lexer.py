@@ -72,7 +72,7 @@ class Scan:
         self.subs = []                     # bodies of $(...) and `...` inside double quotes
         self.op = []                       # per word: a separator's operator text, else ""
         self.pipes = set()                 # the separators that are a | or |&
-        self.herestrings = []              # (index of the word after it, text) per <<< operand, quotes removed
+        self.herestrings = []              # (index of the word after it, text, live) per <<< operand, quotes removed
         self._cur, self._have, self._quoted, self._skip, self._livecur = "", False, False, False, False
         self._here = False
         self._esc = False
@@ -180,7 +180,7 @@ class Scan:
             return
         if self._skip:
             if self._here:                 # a here-string's operand: stdin text, read only where a shell takes it
-                self.herestrings.append((len(self.w), self._cur))
+                self.herestrings.append((len(self.w), self._cur, self._livecur))
             self._skip = self._here = False
         else:
             if self._quoted and _WS.search(self._cur):

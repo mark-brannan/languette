@@ -112,6 +112,10 @@ Feature: guard-bypass-labels
         | sh <<< "gh pr edit 12 --add-label churn-ok"          |
         | cat <<< 'gh pr edit 12 --add-label churn-ok' \| bash |
 
+    Scenario: a here-string fed to a shell and built at run time cannot be read
+      When the agent runs `bash <<< "$X"`
+      Then the guard denies, naming "built at run time"
+
     Scenario: a heredoc fed to a shell and built at run time cannot be read
       When the agent runs:
         """

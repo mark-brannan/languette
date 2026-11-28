@@ -682,6 +682,7 @@
  "tests/test_features.py::test_a_heredoc_that_writes_some_other_path_does_not_vouch_for_the_one_posted": {"git": 3},
  "tests/test_features.py::test_a_heredoc_that_writes_the_file_the_post_reads_is_the_text_the_gate_scans": {"git": 6, "run": 2},
  "tests/test_features.py::test_a_heredoc_to_a_literal_path_in_the_same_command_is_the_text_the_followup_posts": {"git": 3},
+ "tests/test_features.py::test_a_herestring_fed_to_a_shell_and_built_at_run_time_cannot_be_read": {"git": 1},
  "tests/test_features.py::test_a_herestring_fed_to_a_shell_is_code[bash <<< 'gh pr edit 12 --add-label churn-ok']": {"git": 3},
  "tests/test_features.py::test_a_herestring_fed_to_a_shell_is_code[cat <<< 'gh pr edit 12 --add-label churn-ok' | bash]": {"git": 3},
  "tests/test_features.py::test_a_herestring_fed_to_a_shell_is_code[sh <<< \"gh pr edit 12 --add-label churn-ok\"]": {"git": 3},

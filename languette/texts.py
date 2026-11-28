@@ -102,7 +102,7 @@ def texts_of(text, prose=PROSE, read=None):
                         add(s.q[j])
         for t in s.subs:
             add(strip_heredocs(t))
-        for t in _shell_herestrings(s):
+        for t, _ in shell_herestrings(s):
             add(t)
         x += 1
     return out
@@ -112,7 +112,7 @@ def _is_shell(word):
     return basename(word) in SHELL
 
 
-def _fed_to_shell(s, a, b):
+def fed_to_shell(s, a, b):
     """Does a shell read the stdin of segment a..b: it, or one piped on from it, holds
     a shell word (sh, bash -s), or is an ssh whose quoted remote command holds one?"""
     e = b
@@ -123,11 +123,11 @@ def _fed_to_shell(s, a, b):
                for i in range(a, e + 1))
 
 
-def _shell_herestrings(s):
-    """The text of each `<<<` here-string in Scan `s` that a shell reads, by the rule a
-    heredoc fed to one is read (_fed_to_shell); one fed to anything else is data."""
-    return [t for a, b in s.segments() if _fed_to_shell(s, a, b)
-            for p, t in s.herestrings if a <= p <= b + 1]
+def shell_herestrings(s):
+    """(text, built at run time) of each `<<<` here-string in Scan `s` that a shell reads,
+    by the rule a heredoc fed to one is read (fed_to_shell); one fed to anything else is data."""
+    return [(t, live) for a, b in s.segments() if fed_to_shell(s, a, b)
+            for p, t, live in s.herestrings if a <= p <= b + 1]
 
 
 def shell_heredocs(text, scan=None):
@@ -140,7 +140,7 @@ def shell_heredocs(text, scan=None):
     s = (scan or lexer.Scan)(_heredocs(re.sub(r"\bHEREDOC\b", "HEREDOC_", text))[0])
     out, k = [], 0
     for a, b in s.segments():
-        shell = _fed_to_shell(s, a, b)
+        shell = fed_to_shell(s, a, b)
         for j in range(a, b + 1):
             if s.k[j] == "w" and s.w[j] == "HEREDOC":
                 if shell and k < len(docs):
