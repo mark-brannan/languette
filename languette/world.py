@@ -4,7 +4,9 @@ The runner (run.py) holds one World per payload and asks it for each Need a
 guard yields (languette.verdict.Need lists the kinds), then, after the verdict,
 does each Act (languette.verdict.Act) and spends what the findings ask for
 (languette.verdict.spend). World owns the budget: one timeout per kind of
-fact, the ruleset cache, the wait before an approval is spent.
+fact, the wait before an approval is spent. What a guard decides from is the call,
+git, the forge, the filesystem and Claude Code's own transcripts: nothing languette
+wrote on an earlier call is read back for a verdict.
 Standard library only.
 """
 
@@ -19,8 +21,9 @@ import stat
 import subprocess
 import tempfile
 import time
+from collections import namedtuple
 from datetime import datetime
-from urllib.parse import quote, urlsplit
+from urllib.parse import urlsplit
 
 from languette import paths
 from languette import scan as sw, terms
@@ -40,23 +43,17 @@ SETTLE = 0.2
 RECORDS = "decisions.jsonl"         # under $XDG_STATE_HOME/languette
 RECORDS_MAX = 8 << 20               # bytes; past it the file becomes .1, the old .1 goes
 RECORDS_WAIT = 0.1                  # seconds a writer waits on the lock before dropping its record
-# A control character: never written into a record line, never read from one.
-_CTRL = re.compile(r"[\x00-\x1f\x7f]")
-KINDS = frozenset("git forge-api pr-list which read path physical clock ruleset-cache approvals worktree run door "
-                  "send-state hostname".split())
-ACTS = {"ruleset-keep": "_ruleset_keep", "send-keep": "_send_keep", "worktree-keep": "_wt_keep",
-        "worktree-leave": "_wt_leave", "door-open": "_door_open", "door-spend": "_door_spend",
-        "terms-init": "_terms_init", "send-fail": "_send_fail"}
+KINDS = frozenset("git forge-api pr-list which read path physical clock approvals history gitfile scratchpad run "
+                  "door hostname".split())
+ACTS = {"terms-init": "_terms_init"}
 # What the runner spends after the verdict (languette.verdict.spend), kind -> method.
-SPENDS = {"approvals": "_claim", "door": "_door_take"}
-DOOR = "languette-guard-github-issues."   # + the session id, under $TMPDIR
-SEND_STATE = "languette-guard-cross-session-send."   # + session id, under $TMPDIR
-SEND_SUBAGENTS_MAX = 500            # names and ids kept per session; the oldest go first
-# What a failed write, or a first write that is not a session start, leaves:
-# no subagents known, the door open.
-SEND_LOST = '{"subagents": [], "read": "an unknown tool (this session\'s state was lost)"}'
-# What a state hook that crashed or objected leaves, as hooks.json's sh fallback does.
-SEND_FAILED = '{"subagents": [], "read": "an unknown tool (a state hook failed)"}'
+SPENDS = {"approvals": "_claim", "door": "_door_claim"}
+# guard-github-issues' claims: + the session id and the turn's slot, under $TMPDIR. Made, never read.
+DOOR = "languette-guard-github-issues."
+# One past tool call, as the transcript shows it (the `history` fact): its id, tool name, input and
+# cwd; `at`, its tool_use entry's time; `ran`, False when its result shows it never ran; `done`, its
+# result's time, or None with no result yet; `after`, the cwd its result entry carries, or None.
+Past = namedtuple("Past", "id name input cwd at ran done after")
 
 
 class World:
@@ -67,6 +64,9 @@ class World:
         # (payload, door open) -> ({label: runs}, door taken): what the runner would have spent
         # for a past call (run.py sets it); the approvals replay asks it of each.
         self.wants_of = None
+        # past call's payload -> whether it took guard-github-issues' open door (run.py sets it): the
+        # door's replay asks only that guard, where the approvals replay asks every guard.
+        self.door_of = None
         self.door_tools = None                 # the tool-name pattern of a call that can take the door (run.py)
         self._wants = {}                       # (past call, door open) -> wants_of's answer
 
@@ -200,227 +200,47 @@ class World:
         dec = lambda b: b.decode("utf-8", "surrogateescape")
         return r.returncode, dec(r.stdout), dec(r.stderr)
 
-    def _session_file(self, prefix, session):
-        return paths.session_file(self.env, prefix, session)
+    def _session_file(self, prefix, *ids):
+        return paths.session_file(self.env, prefix, *ids)
 
-    def _door_file(self, session):
-        return self._session_file(DOOR, session)
+    def _door(self):
+        """guard-github-issues' door, replayed from the transcripts (_replay): (open, slot).
+        Open when a human turn began and no issue write that may have run has taken the door
+        since; slot names the claim this turn's next write makes (_door_claim): the turn's
+        prompt and how many writes in it never ran, so a refused write leaves the next a fresh
+        claim. Raises OSError as _approvals does."""
+        return self._replay({})[2]
 
-    def _door_spend(self, session):
-        door = self._door_file(session)
-        for f in (door, door + ".held"):
-            try:
-                os.unlink(f)
-            except FileNotFoundError:
-                pass
-
-    def _door_open(self, session):
-        self._door_spend(session)
-        os.close(os.open(self._door_file(session), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
-
-    def _door(self, session):
-        """guard-github-issues' door for one session, read: a file under $TMPDIR
-        that a human turn opens (the door-open act), one identifier write claims
-        after the verdict (the door spend, _door_take), and the write's post hook
-        spends (door-spend). True when the door stands open; else the id the
-        standing claim holds ("" when there is none)."""
-        door = self._door_file(session)
-        held = door + ".held"
-        if os.path.lexists(door):
-            return True
-        if not os.path.isfile(held):
-            return ""
+    def _door_claim(self, session, slot):
+        """The door spend: make this turn's claim, a file named for `session` and `slot`; True
+        when this call made it, False when another call made it first. O_EXCL, so of two writes
+        in flight at once (the main thread and a subagent) one wins. The claim is never read:
+        the transcript is the record of what ran."""
         try:
-            with open(held, encoding="utf-8", errors="replace") as f:
-                return f.read()
-        except OSError:
-            return ""
-
-    def _door_take(self, op, session, call):
-        """The door spend: `claim` takes the open door for this call, `take` the
-        standing claim over; True when this call won it, False when another did
-        first. A taker renames the file to a name of its own (atomic: one racer
-        wins) and stamps its id in a file made fresh, so a link planted at the
-        door or the claim is removed, never written through."""
-        door = self._door_file(session)
-        if op == "claim":
-            return self._take(door, door, call)
-        if op == "take":
-            return self._take(door + ".held", door, call)
-        raise ValueError(f"no door op {op!r}")
-
-    @staticmethod
-    def _take(src, door, call):
-        mine, held = f"{door}.claim.{os.getpid()}", door + ".held"
-        try:
-            os.rename(src, mine)
-        except OSError:
+            os.close(os.open(self._session_file(DOOR, session, slot),
+                             os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600))
+        except FileExistsError:
             return False
-        for f in (mine, held):
-            try:
-                os.unlink(f)
-            except FileNotFoundError:
-                pass
-        fd = os.open(mine, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        with os.fdopen(fd, "w") as f:
-            f.write(call)
-        os.rename(mine, held)
         return True
 
     def _clock(self):
         return time.time()
 
-    def _ruleset_file(self, slug, branch):
-        base = self.env.get("XDG_CACHE_HOME") or os.path.join(self.env.get("HOME") or "/", ".cache")
-        return os.path.join(base, "languette", "rulesets", slug, quote(branch, safe=""))
-
-    def _ruleset_cache(self, slug, branch):
-        f = self._ruleset_file(slug, branch)
-        try:
-            with open(f) as fh:
-                return os.fstat(fh.fileno()).st_mtime, fh.read().strip()
-        except (OSError, ValueError):              # unreadable or garbled: a miss
-            return None
-
-    def _ruleset_keep(self, slug, branch, text):
-        f = self._ruleset_file(slug, branch)
-        try:
-            os.makedirs(os.path.dirname(f), exist_ok=True)
-            with open(f, "w") as fh:
-                fh.write(text + "\n")
-        except OSError:
-            pass                               # a cache that can't be written only costs a later ask
-
-    # --- guard-worktrees' per-session record -----------------------------
-    # ${TMPDIR:-/tmp}/languette-guard-worktrees.<session>[.<agent>] lists the
-    # toplevels this session reached by a vouched route, one "<top>\t<inode of
-    # top/.git>" per line; <record>.arrive is what the previous call left for
-    # this one, an `add<TAB><path>` line among it for a `git worktree add`.
-    # Every failure to read or write leaves the guard's rule as strict as the
-    # cwd alone.
-
-    def _worktree(self, op, *args):
-        if op not in ("arrive", "kept", "recorded", "scratchpad"):
-            raise ValueError(f"no worktree fact {op!r}")
-        return getattr(self, "_wt_" + op)(*args)
+    # --- where the session worked: guard-worktrees and guard-git-work-loss -----
 
     @staticmethod
-    def _wt_mine(f):
-        """A regular file owned by this user, not a symlink."""
-        try:
-            st = os.lstat(f)
-        except OSError:
-            return False
-        return os.path.isfile(f) and not os.path.islink(f) and st.st_uid == os.geteuid()
-
-    @staticmethod
-    def _wt_inode(top):
-        try:
-            return os.stat(os.path.join(top, ".git")).st_ino
-        except OSError:
-            return None
-
-    @staticmethod
-    def _wt_made_since(top, since):
-        """The inode of top/.git when it is a regular gitfile changed no earlier
-        than `since` (ns, the same kernel clock), else None."""
+    def _gitfile(top):
+        """(ctime ns, inode) of top/.git when it is a regular gitfile (a linked worktree's), else None."""
         try:
             st = os.lstat(os.path.join(top, ".git"))
-            if not stat.S_ISREG(st.st_mode) or st.st_ctime_ns < since:
+            if not stat.S_ISREG(st.st_mode):
                 return None
             with open(os.path.join(top, ".git"), "rb") as f:
-                return st.st_ino if f.read(8) == b"gitdir: " else None
+                return (st.st_ctime_ns, st.st_ino) if f.read(8) == b"gitdir: " else None
         except OSError:
             return None
 
-    def _wt_arrive(self, rec, own_top):
-        """(usable, adopt): the record is this user's; and this call reached
-        `own_top` by a vouched route (the session's first call, or an arrival
-        the previous call left: `enter`, or a path under own_top). The arrival
-        is consumed exactly once; an `add` line in it is recorded now if a
-        gitfile made since the arrival was left stands at its path, and is
-        otherwise dropped."""
-        adopt = False
-        if not os.path.lexists(rec):
-            try:                               # O_EXCL: two first calls racing must not truncate each other
-                os.close(os.open(rec, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600))
-                adopt = True
-            except OSError:
-                pass
-        if not self._wt_mine(rec):
-            return False, False
-        arrival, lines, left = rec + ".arrive", [], None
-        if self._wt_mine(arrival):
-            try:
-                left = os.lstat(arrival).st_ctime_ns
-                with open(arrival, encoding="utf-8") as f:
-                    lines = f.read().splitlines()
-            except (OSError, UnicodeDecodeError):
-                lines = []
-        for a in lines:
-            if a.startswith("add\t"):
-                top = a[4:]
-                ino = None if _CTRL.search(top) or not top.startswith("/") else self._wt_made_since(top, left)
-                if ino is not None:
-                    self._wt_append(rec, top, ino)
-            elif own_top and not adopt and (a == "enter" or (a and (a + "/").startswith(own_top + "/"))):
-                adopt = True
-        try:
-            os.unlink(arrival)
-        except OSError:
-            pass
-        return True, adopt
-
-    def _wt_kept(self, rec):
-        """The record exists and is this user's: guard-worktrees has seen this session."""
-        return self._wt_mine(rec)
-
-    def _wt_recorded(self, rec, top):
-        if not self._wt_mine(rec):
-            return False
-        ino = self._wt_inode(top)
-        if ino is None:
-            return False
-        try:
-            with open(rec, encoding="utf-8") as f:
-                return f"{top}\t{ino}" in f.read().splitlines()
-        except OSError:
-            return False
-
-    def _wt_keep(self, rec, top):
-        ino = self._wt_inode(top)
-        if ino is not None:
-            self._wt_append(rec, top, ino)
-
-    @staticmethod
-    def _wt_append(rec, top, ino):
-        """One "<top>\t<ino>" line; a top with a control character is never written."""
-        if _CTRL.search(top):
-            return
-        try:
-            with open(rec, "a", encoding="utf-8") as f:
-                f.write(f"{top}\t{ino}\n")
-        except OSError:
-            pass
-
-    @staticmethod
-    def _wt_leave(rec, text):
-        """Create <rec>.arrive afresh, private, never following a link left at that name."""
-        f = rec + ".arrive"
-        try:
-            os.unlink(f)
-        except FileNotFoundError:
-            pass
-        except OSError:
-            return
-        try:
-            fd = os.open(f, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
-        except OSError:
-            return
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            fh.write(text + "\n")
-
-    def _wt_scratchpad(self, sid):
+    def _scratchpad(self, sid):
         """The session's scratchpad directory, or None."""
         for root in paths.host_tmp_roots(self.env):
             for d in sorted(glob.glob(os.path.join(glob.escape(root), "claude-*", "*", glob.escape(sid), "scratchpad"))):
@@ -433,42 +253,60 @@ class World:
         return call if isinstance(call, str) and call else None
 
     def _replay(self, labels):
-        """({label: the yeses this call may still spend}, {yes id: the call that spent it}),
-        from the transcripts alone, by the credit rule: the user's yeses to each of `labels`,
+        """({label: the yeses this call may still spend}, {yes id: the call that spent it},
+        (whether the human turn's door stands open, the slot its next claim takes)), from the
+        transcripts alone, by the credit rule: the user's yeses to each of `labels`,
         less those spent by the calls after them and before this one, in transcript order
         (scan), whose result does not show they never ran. A call with no
         result yet counts as spent. What a past call spent is what the runner would have
         spent for it (self.wants_of): every guard's labels at once, one yes per run, the
         oldest first, and a yes that answered two labels spent for both. A past issue write
-        that took the human turn's door spent no yes. Raises OSError when the payload names
-        no transcript or it cannot be read."""
+        that took the human turn's door spent no yes, and shuts the door until the next human
+        turn; one that never ran shuts nothing, and moves the turn's slot on. Raises OSError
+        when the payload names no transcript or it cannot be read."""
         if self.wants_of is None:
             raise ValueError("no runner to replay the past calls with")
         hist = self._scan()
         own = hist.own(self._call())
-        pool, used, door = {label: [] for label in labels}, {}, False
+        pool, used, door, turn, refused = {label: [] for label in labels}, {}, False, None, 0
         for key, kind, *rest in hist.events:
             if key >= own:
                 break
             if kind == "prompt":
-                door = True
+                door, turn, refused = True, rest[0], 0
             elif kind == "yes":
                 ask_id, answer = rest
                 for label in labels:
                     if _said(answer, label):
                         pool[label].append(ask_id)
-            elif kind == "call" and rest[0] not in hist.never_ran and (
-                    any(pool.values()) or (door and self._may_take_door(rest[1]))):
-                if (rest[0], door) not in self._wants:     # the spend's second read judges none again
-                    self._wants[rest[0], door] = self.wants_of(self._past(*rest), door)
-                wants, took = self._wants[rest[0], door]
+            elif kind == "call":
+                ran = rest[0] not in hist.never_ran
+                spends = ran and any(pool.values())
+                if not (spends or (door and self._may_take_door(rest[1]))):
+                    continue
+                if spends:
+                    if (rest[0], door) not in self._wants:     # the spend's second read judges none again
+                        self._wants[rest[0], door] = self.wants_of(self._past(*rest), door)
+                    wants, took = self._wants[rest[0], door]
+                else:                          # only the door to judge, and it stands open
+                    wants, took = {}, self._took(rest)
+                if not ran:
+                    refused += bool(door and took)
+                    continue
                 door = door and not took
                 picks = {i for label, n in wants.items() if label in pool for i in pool[label][:n]}
                 for i in picks:
                     used[i] = rest[0]
                 for label in pool:
                     pool[label] = [i for i in pool[label] if i not in picks]
-        return pool, used
+        return pool, used, (door, f"{turn}.{refused}" if turn else None)
+
+    def _took(self, rest):
+        """Whether the past call `rest` (a call event's fields) took the open door, judged once."""
+        if (rest[0], "door") not in self._wants:
+            self._wants[rest[0], "door"] = (self.door_of(self._past(*rest)) if self.door_of
+                                            else self.wants_of(self._past(*rest), True)[1])
+        return self._wants[rest[0], "door"]
 
     def _may_take_door(self, tool):
         """Whether a past call of this tool could have taken the door; without the
@@ -480,6 +318,43 @@ class World:
         p = {k: self.payload[k] for k in ("session_id", "transcript_path", "permission_mode") if k in self.payload}
         return {**p, "hook_event_name": "PreToolUse", "tool_name": name, "tool_input": inp, "tool_use_id": call,
                 "cwd": cwd if isinstance(cwd, str) and cwd else self.payload.get("cwd")}
+
+    def _history(self, op, scope="session"):
+        """What the transcripts show of the session before this call, Claude Code's own record,
+        never languette's. op `calls`: every tool call but AskUserQuestion, a Past each, in
+        transcript order, from every file (scope "session": the main transcript and each
+        subagent's) or from the one this call's agent writes (scope "self"). `first`: (cwd, time)
+        of the first entry of that one file that carries a cwd, or None. `subagents`: the ids of the session's
+        subagents, by their transcript files and the ids its Agent calls' results gave. Raises OSError when the payload names no transcript
+        or it cannot be read."""
+        hist = self._scan()
+        if op == "subagents":
+            return [os.path.basename(f)[len("agent-"):-len(".jsonl")] for f in hist.files[1:]
+                    if os.path.basename(f).startswith("agent-")] + list(hist.spawned)
+        mine = self._rank(hist)
+        if op == "first":
+            return hist.firsts.get(mine)
+        if op != "calls" or scope not in ("session", "self"):
+            raise ValueError(f"no history fact {op!r} {scope!r}")
+        own = hist.own(self._call())
+        out = []
+        for key, kind, *rest in hist.events:
+            if key >= own:
+                break
+            if kind != "call" or (scope == "self" and key[1] != mine):
+                continue
+            done, after = hist.results.get(rest[0], (None, None))
+            out.append(Past(rest[0], rest[1], rest[2], rest[3], key[0], rest[0] not in hist.never_ran, done, after))
+        return out
+
+    def _rank(self, hist):
+        """The index in hist.files of the transcript this call's agent writes: the main one,
+        or a subagent's own (agent_id), None when that one is not on disk."""
+        aid = self.payload.get("agent_id")
+        if not (isinstance(aid, str) and aid):
+            return 0
+        name = f"agent-{aid}.jsonl"
+        return next((r for r, f in enumerate(hist.files) if r and os.path.basename(f) == name), None)
 
     def _approvals(self, wants):
         """The approvals this tool call may spend, per label of `wants`
@@ -516,80 +391,6 @@ class World:
         with os.fdopen(fd, "a", encoding="utf-8") as f:
             fcntl.flock(f, fcntl.LOCK_EX)
             f.write(lines)
-
-    def _send_file(self, session):
-        return self._session_file(SEND_STATE, session)
-
-    def _send_state(self, session):
-        """guard-cross-session-send's state for `session`: {"subagents": [the
-        names and ids of this session's subagents], "read": the tool that read
-        untrusted content in this session, or None}. Raises OSError or
-        ValueError when it is missing, a link, someone else's, open to others,
-        or garbled."""
-        fd = os.open(self._send_file(session), os.O_RDONLY | os.O_NOFOLLOW)
-        with os.fdopen(fd, encoding="utf-8") as f:
-            _own(f)
-            fcntl.flock(f, fcntl.LOCK_SH)
-            st = json.load(f)
-        if not (isinstance(st, dict) and isinstance(st.get("subagents"), list)
-                and (st.get("read") is None or isinstance(st.get("read"), str))):
-            raise ValueError("guard-cross-session-send state has the wrong shape")
-        return st
-
-    def _send_keep(self, session, op, arg):
-        """Update that state under an exclusive lock: op "clear" writes a closed
-        door with no subagents (a new or cleared session), "read" opens it naming `arg`, "names"
-        records the subagent names and ids in `arg`. Only "clear" makes a
-        closed door: a file another op creates starts as SEND_LOST. A link
-        planted at the path is removed, never written through. A write that
-        fails leaves SEND_LOST in its place where it can."""
-        path = self._send_file(session)
-        try:
-            if os.path.islink(path):
-                os.unlink(path)
-            fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
-            with os.fdopen(fd, "r+", encoding="utf-8") as f:
-                _own(f)
-                fcntl.flock(f, fcntl.LOCK_EX)
-                text = f.read()
-                try:
-                    st = json.loads(text) if text.strip() else None
-                except ValueError:
-                    st = None
-                if not isinstance(st, dict) or not isinstance(st.get("subagents"), list):
-                    st = json.loads(SEND_LOST)
-                if op == "clear":
-                    st = {"subagents": [], "read": None}   # a fresh context has no subagents yet
-                elif op == "read":
-                    st["read"] = arg
-                elif op == "names":
-                    st["subagents"] = ([s for s in st["subagents"] if s not in arg] + list(arg))[-SEND_SUBAGENTS_MAX:]
-                else:
-                    raise ValueError(f"no send-keep op {op!r}")
-                f.seek(0)
-                f.truncate()
-                f.write(json.dumps(st) + "\n")
-        except Exception:
-            try:
-                os.unlink(path)
-                fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
-                with os.fdopen(fd, "w") as f:
-                    f.write(SEND_LOST + "\n")
-            except OSError:
-                pass
-            raise
-
-    def _send_fail(self, session):
-        """Replace that state with SEND_FAILED, made afresh: a link planted at the path is
-        removed, never written through."""
-        path = self._send_file(session)
-        try:
-            os.unlink(path)
-        except FileNotFoundError:
-            pass
-        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
-        with os.fdopen(fd, "w") as f:
-            f.write(SEND_FAILED + "\n")
 
     # --- acts ------------------------------------------------------------
 
@@ -702,14 +503,6 @@ def write_new(path, text):
             pass
 
 
-def _own(f):
-    """Refuse a state file another user made, or one others may write: on a
-    shared /tmp it could have been planted to say the door is closed."""
-    st = os.fstat(f.fileno())
-    if st.st_uid != os.geteuid() or st.st_mode & 0o022:
-        raise PermissionError("guard-cross-session-send state is not this user's alone")
-
-
 # --- reading a transcript ---------------------------------------------------
 
 def _text(content):
@@ -754,20 +547,25 @@ class History:
     """A session's transcripts, read once (scan): `events`, each (key, kind, ...) in
     transcript order, one of
 
-        prompt                        a human's turn (origin.kind human), which opens
-                                      guard-github-issues' door
+        prompt  uuid                  a human's turn (origin.kind human) in the main
+                                      transcript, which opens guard-github-issues' door
         yes     ask id, answer        an AskUserQuestion the user answered: (questions,
                                       structured answers or None, result text)
         call    id, name, input, cwd  any other tool call
 
-    and `never_ran`, the ids of calls whose result shows they never ran. A key is
+    and `never_ran`, the ids of calls whose result shows they never ran; `results`, each
+    call's result as (time, cwd); `files`, the transcripts read, the main one first; `firsts`,
+    (cwd, time) of each file's first entry that carries a cwd, by its index in files; `spawned`,
+    the subagent ids results gave (an Agent call's agentId). A key is
     (time, file, line, block): the entry's timestamp, or the last one before it in its
     file, so the main transcript and each subagent's interleave as they were made."""
 
-    __slots__ = ("events", "never_ran", "calls")
+    __slots__ = ("events", "never_ran", "calls", "results", "files", "firsts", "spawned")
 
-    def __init__(self, events, never_ran, calls):
+    def __init__(self, events, never_ran, calls, results=None, files=(), firsts=None, spawned=()):
         self.events, self.never_ran, self.calls = events, never_ran, calls
+        self.results, self.files, self.firsts = results or {}, list(files), firsts or {}
+        self.spawned = list(spawned)
 
     def own(self, call):
         """Where `call` stands in the order: its tool_use's key, or now when the
@@ -807,14 +605,16 @@ def scan(transcript):
     """The History of the session whose main transcript is `transcript`. Raises
     OSError when that file cannot be read; a subagent's file gone since it was
     listed is skipped."""
-    asks, events, never_ran, calls = {}, [], set(), {}
-    for rank, path in enumerate(transcripts(transcript)):
+    asks, events, never_ran, calls, results, files, firsts, spawned = {}, [], set(), {}, {}, [], {}, []
+    for path in transcripts(transcript):
         try:
             f = open(path, encoding="utf-8")
         except FileNotFoundError:
-            if not rank:
+            if not files:
                 raise
             continue
+        rank = len(files)
+        files.append(path)
         t = float("-inf")
         with f:
             for n, line in enumerate(f):
@@ -825,10 +625,14 @@ def scan(transcript):
                 if not isinstance(rec, dict):
                     continue
                 t = _when(rec, t)
+                cwd = rec.get("cwd") if isinstance(rec.get("cwd"), str) and rec.get("cwd") else None
+                if cwd and rank not in firsts:
+                    firsts[rank] = (cwd, t)
                 msg = rec.get("message")
                 content = msg.get("content") if isinstance(msg, dict) else None
-                if _prompt(rec, content) and content:
-                    events.append(((t, rank, n, -1), "prompt"))
+                # A subagent's prompt is its parent's text, never a human's turn.
+                if not rank and _prompt(rec, content) and content:
+                    events.append(((t, rank, n, -1), "prompt", rec.get("uuid") or f"line-{n}"))
                 if not isinstance(content, list):
                     continue
                 for j, c in enumerate(content):
@@ -840,7 +644,14 @@ def scan(transcript):
                     elif c.get("type") == "tool_use" and isinstance(c.get("id"), str) and c["id"] not in calls:
                         calls[c["id"]] = key
                         events.append((key, "call", c["id"], c.get("name"), c.get("input"), rec.get("cwd")))
-                    elif c.get("type") == "tool_result" and c.get("is_error"):
+                        continue
+                    if c.get("type") == "tool_result" and isinstance(c.get("tool_use_id"), str):
+                        results.setdefault(c["tool_use_id"], (t, cwd))
+                        tur = rec.get("toolUseResult")
+                        aid = (tur.get("agentId") or tur.get("agent_id")) if isinstance(tur, dict) else None
+                        if isinstance(aid, str) and aid:
+                            spawned.append(aid)
+                    if c.get("type") == "tool_result" and c.get("is_error"):
                         if _never_ran(rec, c):
                             never_ran.add(c.get("tool_use_id"))
                     elif c.get("type") == "tool_result" and c.get("tool_use_id") in asks:
@@ -849,4 +660,4 @@ def scan(transcript):
                         events.append((key, "yes", c["tool_use_id"],
                                        (asks[c["tool_use_id"]], structured, _text(c.get("content")))))
     events.sort(key=lambda e: e[0])
-    return History(events, never_ran, calls)
+    return History(events, never_ran, calls, results, files, firsts, spawned)

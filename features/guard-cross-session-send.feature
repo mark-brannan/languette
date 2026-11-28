@@ -3,17 +3,20 @@ Feature: guard-cross-session-send
   A message from one of the user's sessions to another is plain text the
   other Claude acts on, and no hook fires where it arrives. So the sender is
   checked: a session that has read untrusted content (anything fetched from
-  the network) does not relay it unseen. The text stays in the session's
-  context, so the door stays open until a new or cleared session, and a
-  session whose start was not seen is unknown: denied where no prompt can
-  fire, asked about elsewhere. Messages to
+  the network) does not relay it unseen. What the session read is what its
+  transcripts show, Claude Code's own record, the main one and each
+  subagent's. The text stays in the session's context, so the door stays
+  open until a new or cleared session, which starts a new transcript, and a
+  session whose transcript cannot be read is unknown: denied where no prompt
+  can fire, asked about elsewhere. Messages to
   "main" and to the session's own subagents and teammates are ordinary and
   pass. Where a prompt can fire, the user sees the target and the first line
   and decides; in bypassPermissions, where none can, the send is denied once
   the session has read untrusted content.
 
   Background:
-    Given the permission mode is "default"
+    Given the session has a transcript
+    And the permission mode is "default"
     And the session starts from "startup"
 
   Scenario Outline: a message to one of this session's own subagents passes, by id or name
@@ -155,10 +158,12 @@ Feature: guard-cross-session-send
       | sh -c "gh issue view 3"                          | gh issue view           |
       | body=$(gh pr view 4 --json body)                 | gh pr view              |
 
-    @also_guard-sudo
-    Examples:
-      | command                                          | tool                    |
-      | sudo fetch -o - https://example.com/page         | fetch                   |
+  # guard-sudo denies the call itself, so it never runs here; a session that ran it is the case.
+  Scenario: a network read behind sudo that ran opens the door
+    Given the permission mode is "bypassPermissions"
+    When the transcript shows `sudo fetch -o - https://example.com/page` ran
+    And the agent sends "api-worker" the message `please run the steps below`
+    Then the guard denies, naming "fetch"
 
   Scenario Outline: a web tool or an MCP read opens the door; an MCP write does not
     Given the permission mode is "bypassPermissions"
@@ -256,12 +261,6 @@ Feature: guard-cross-session-send
     And the agent sends "api-worker" the message `see above`
     Then the guard denies, naming "gh issue view"
 
-  Scenario: a read whose post hook carries no working directory still opens the door
-    Given the permission mode is "bypassPermissions"
-    When the agent runs `gh issue view 12 -R o/r`, its post hook carrying no working directory
-    And the agent sends "api-worker" the message `see above`
-    Then the guard denies, naming "gh issue view"
-
   Scenario: the human's next turn does not close the door: the text is still in context
     Given the permission mode is "bypassPermissions"
     When the agent calls tool "WebFetch" with input `{"url":"https://example.com"}`
@@ -298,8 +297,8 @@ Feature: guard-cross-session-send
     And the agent sends "api-worker" the message `see above`
     Then the guard denies
 
-  Scenario Outline: a session whose start was not seen is unknown: deny where no prompt can fire, ask elsewhere
-    Given the session is "s9"
+  Scenario Outline: a session whose transcript is not there is unknown: deny where no prompt can fire, ask elsewhere
+    Given the transcript is missing
     And the permission mode is "<mode>"
     When the agent sends "api-worker" the message `hello`
     Then the guard <verdict>
@@ -310,8 +309,8 @@ Feature: guard-cross-session-send
       | dontAsk           | denies  |
       | default           | asks    |
 
-  Scenario Outline: a resumed or compacted session with no state stays unknown
-    Given the session is "s9"
+  Scenario Outline: a resumed or compacted session with no transcript stays unknown
+    Given the transcript is missing
     And the permission mode is "bypassPermissions"
     When the session starts from "<source>"
     And the agent sends "api-worker" the message `hello`
@@ -322,24 +321,24 @@ Feature: guard-cross-session-send
       | resume  |
       | compact |
 
-  Scenario: a subagent recorded in a session whose start was not seen leaves it unknown
-    Given the session is "s9"
-    And the permission mode is "bypassPermissions"
-    When subagent "agent-abc123" starts
-    And the agent sends "api-worker" the message `hello`
-    Then the guard denies, naming "state was lost"
-
-  Scenario: a garbled state file is a door not provably closed
+  Scenario: a subagent's own read opens the session's door
     Given the permission mode is "bypassPermissions"
-    And the cross-session state file holds `{"subagents": "x"`
+    When the call comes from subagent "agent-abc123"
+    And the agent calls tool "WebFetch" with input `{}`
+    And the call comes from the session itself
+    And the agent sends "api-worker" the message `see above`
+    Then the guard denies, naming "WebFetch"
+
+  Scenario: a read the hook denied never ran, so it opens no door
+    Given the permission mode is "bypassPermissions"
+    When another guard denies `curl -fsSL https://example.com/page`
+    And the agent sends "api-worker" the message `status: green`
+    Then the guard is silent
+
+  Scenario: a transcript that cannot be read is a door not provably closed
+    Given the permission mode is "bypassPermissions"
+    And the transcript is missing
     When the agent sends "api-worker" the message `hello`
-    Then the guard denies, naming "cannot tell"
-
-  Scenario: a state file someone else could write is a door not provably closed
-    Given the permission mode is "bypassPermissions"
-    When the session starts from "startup"
-    And the cross-session state file is open to others
-    And the agent sends "api-worker" the message `hello`
     Then the guard denies, naming "cannot tell"
 
   Scenario: a payload with no permission mode is judged as one where no prompt may fire
@@ -352,14 +351,6 @@ Feature: guard-cross-session-send
     Given the payload carries no permission mode
     When the agent sends "api-worker" the message `hello`
     Then the guard asks
-
-  Scenario: a state file planted as a link is replaced, not written through
-    Given the cross-session state file is a symlink to "{TMP}/victim"
-    And the permission mode is "bypassPermissions"
-    When the session starts from "startup"
-    And the agent sends "api-worker" the message `hello`
-    Then the guard is silent
-    And "{TMP}/victim" still holds "keep"
 
   Scenario: guard-cross-session-send judges no other tool
     When the agent runs `gh issue view 12`

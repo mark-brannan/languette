@@ -21,8 +21,9 @@ and the default branches turn on, from git in the payload's cwd, and gives the v
 
 Where an agent works: the payload's cwd is in this session's scratchpad or in a
 linked worktree (git's own --git-dir differs from --git-common-dir) that is the
-session's own: one guard-worktrees recorded, or any, when it keeps no record for
-the session. Its toplevel is not $HOME. $HOME and a repo's main checkout are where the user
+session's own: one its transcript shows a cwd of the session's inside, reached by a
+route guard-worktrees vouches for (languette.worktree_reaches.in_own_place), whether
+that guard is on or not. Its toplevel is not $HOME. $HOME and a repo's main checkout are where the user
 works, so neither relaxation holds there.
 
 Each rule has its own switch, CLAUDE_PLUGIN_OPTION_GUARD_GIT_WORK_LOSS_<RULE>,
