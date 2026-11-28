@@ -83,7 +83,7 @@ def test_nothing_is_spent_when_one_label_is_short(tmp_path):
 
 def test_the_transcript_names_the_call_that_spent_it(tmp_path):
     tp = _transcript(tmp_path, _use("toolu_B1"))
-    assert _world(tp, "toolu_B2")._replay({"Run e2e"}) == ({"Run e2e": []}, {"toolu_A": "toolu_B1"})
+    assert _world(tp, "toolu_B2")._replay({"Run e2e"})[:2] == ({"Run e2e": []}, {"toolu_A": "toolu_B1"})
 
 
 def test_the_same_call_claims_once(tmp_path):

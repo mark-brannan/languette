@@ -69,19 +69,17 @@ KNOWN_PAYLOAD_READS = {}
 # Answers whose text is anything but a messages.say call, at most, per guard.
 KNOWN_INLINE_TEXT = {}
 # What a guard may ask of World that languette did not write: git, GitHub, the filesystem, the clock.
-# approvals: the user's yeses, and who spent them, read from Claude Code's own transcripts.
+# Read from Claude Code's own transcripts: approvals, the user's yeses and who spent them; door,
+# guard-github-issues' human turn and the writes since; history, the session's past calls.
 FACT_KINDS = {"git", "forge-api", "pr-list", "which", "read", "path", "physical", "clock", "run", "hostname",
-              "approvals"}
+              "approvals", "door", "history", "gitfile", "scratchpad"}
 # The facts a verdict reads back from something languette wrote on an earlier call (read-after-write),
-# today's, as the README's "What languette writes" lists them. The list only shrinks: a new fact kind
+# as the README's "What languette writes" lists them: none. The list only shrinks: a new fact kind
 # is a read-after-write until it is shown to be one of FACT_KINDS.
-KNOWN_READ_AFTER_WRITE = {"door": "languette-guard-github-issues.<session>",
-                          "send-state": "languette-guard-cross-session-send.<session>",
-                          "worktree": "languette-guard-worktrees.<session>",
-                          "ruleset-cache": "languette/rulesets/"}
-# The acts and spends World makes after a verdict, at most (run.py's _state_failed writes outside them).
-KNOWN_WRITES = {"door-open", "door-spend", "send-keep", "send-fail", "worktree-keep", "worktree-leave", "ruleset-keep",
-                "terms-init", "approvals", "door"}
+KNOWN_READ_AFTER_WRITE = {}
+# The acts and spends World makes after a verdict, at most. door: guard-github-issues' claim, made
+# with O_EXCL so one of two racing writes wins, and never read.
+KNOWN_WRITES = {"terms-init", "approvals", "door"}
 
 
 def _imported(tree):

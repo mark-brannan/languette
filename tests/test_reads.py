@@ -79,12 +79,6 @@ def test_the_team_config_read_carries_the_cap():
     assert [n.args[1:] for n in seen if n.kind == "read"] == [(paths.MAX_READ,)]
 
 
-def test_the_transcript_read_carries_the_cap_and_asks_for_the_tail():
-    payload = {"tool_use_id": "t1", "transcript_path": "/p/t.jsonl"}
-    seen, _ = answered(issue_writes._door(payload, "s"), lambda need: "t1" if need.kind == "door" else "")
-    assert [n.args[1:] for n in seen if n.kind == "read"] == [(paths.MAX_READ, True)]
-
-
 def test_a_tail_read_of_a_file_that_grew_past_the_cap_after_the_stat_is_not_refused(tmp_path, monkeypatch):
     p = tmp_path / "t.jsonl"
     p.write_text("x" * 100 + "\nlast\n")

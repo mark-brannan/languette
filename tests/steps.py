@@ -13,9 +13,9 @@ from pathlib import Path
 from hamcrest import assert_that, equal_to
 from pytest_bdd import given, parsers, then, when
 
-from harness import IN_PROCESS, ROOT, real_path, fixture_text, hooks_json_commands, hooks_json_event_command, hooks_json_prompt_command
+from harness import IN_PROCESS, ROOT, real_path, fixture_text, hooks_json_commands, hooks_json_event_command
 from matchers import asks, denies, is_silent, warns_about
-from languette import run, scan, terms, verdict, world, worktree_reaches
+from languette import run, scan, terms, verdict, world
 
 # --- Given ---------------------------------------------------------------
 
@@ -47,6 +47,8 @@ def _from_session(ctx):
 @when(parsers.parse('the session is "{session}"'))
 def _session(ctx, session):
     ctx.session = session
+    if ctx.proj and ctx.transcript():           # each session has its own transcript
+        ctx.transcript().touch()
 
 
 @given("a project directory")
@@ -107,9 +109,23 @@ def _transcript(ctx, docstring):
     (ctx.proj / "t.jsonl").write_text(docstring + "\n")
 
 
+@given("the payload names no transcript")
+def _names_no_transcript(ctx):
+    ctx.names_transcript = False
+
+
+@when(parsers.re(r"the transcript shows `(?P<command>.*)` ran", flags=re.S))
+def _shows_ran(ctx, command):
+    """A Bash call the session made and ran, judged by no hook here: only its record."""
+    _transcript(ctx)
+    ctx.calls += 1
+    ctx.log_result(ctx.as_sent({"tool_name": "Bash", "tool_input": {"command": ctx.expand(command)},
+                                "tool_use_id": f"toolu_call{ctx.calls}"}), "PostToolUse")
+
+
 @given("the transcript is missing")
 def _no_transcript(ctx):
-    (ctx.proj / "t.jsonl").unlink()
+    ctx.transcript().unlink()
 
 
 @given(parsers.re(r'(?P<var>[A-Z][A-Z0-9_]*) is "(?P<value>.*)"'))
@@ -217,21 +233,12 @@ def _linked_worktree(ctx, path, repo):
     _git(r, "worktree", "add", "-q", "-b", Path(d).name, d)
 
 
-def _record(ctx):
-    # guard-worktrees' own name and writer, so the record's format is not copied here.
-    rec = worktree_reaches._Session({"session_id": ctx.session}, {"TMPDIR": ctx.doordir()}, "", "").rec
-    Path(rec).touch()
-    return rec
-
-
-@given("guard-worktrees keeps a record for the session")
-def _keeps_record(ctx):
-    _record(ctx)
-
-
-@given(parsers.parse('guard-worktrees recorded "{path}" for the session'))
-def _recorded(ctx, path):
-    world.World({}, {})._wt_keep(_record(ctx), os.path.realpath(ctx.expand(path)))
+@given(parsers.parse('the session started in "{path}"'))
+def _started_in(ctx, path):
+    """The transcript's first entry: the human's first prompt, given where the session started."""
+    _transcript(ctx)
+    ctx._log({"type": "user", "origin": {"kind": "human"}, "uuid": "start", "cwd": os.path.realpath(ctx.expand(path)),
+              "message": {"role": "user", "content": "start"}})
 
 
 @given(parsers.parse('the symlink "{path}" to "{target}"'))
@@ -248,20 +255,6 @@ def _other_door_present(ctx):
 @then("another plugin's door file is still present")
 def _other_door_still(ctx):
     assert Path(ctx.doordir(), f"other-plugin-door.{ctx.session}").exists()
-
-
-@given(parsers.parse('the door file is a symlink to "{target}"'))
-def _door_symlink(ctx, target):
-    victim = Path(ctx.expand(target))
-    victim.write_text("keep")
-    Path(ctx.doordir(), f"languette-guard-github-issues.{ctx.session}").symlink_to(victim)
-
-
-@then(parsers.parse('the door file is a plain file and "{target}" still holds "{content}"'))
-def _door_replaced(ctx, target, content):
-    door = Path(ctx.doordir(), f"languette-guard-github-issues.{ctx.session}")
-    assert not door.is_symlink(), "door file is still a symlink"
-    assert Path(ctx.expand(target)).read_text() == content
 
 
 @given('the stubs "gh" and "timeout" are first on PATH')
@@ -389,16 +382,6 @@ def _fires(ctx, event, tool):
     _fire(ctx, event, tool_name=tool, tool_input={}, tool_response="...")
 
 
-@then("the cross-session state file is gone")
-def _send_state_gone(ctx):
-    assert not _send_state_file(ctx).exists()
-
-
-@then(parsers.parse('the cross-session state file names "{tool}"'))
-def _send_state_names(ctx, tool):
-    assert json.loads(_send_state_file(ctx).read_text())["read"] == tool
-
-
 @given(parsers.parse('the plugin\'s script for "{guard}" crashes'))
 def _crash(ctx, guard):
     root = Path(ctx.mkdtemp())
@@ -420,74 +403,20 @@ def _load_deny(ctx, guard):
     ctx.env["CLAUDE_PLUGIN_ROOT"] = str(root)
 
 
-@given(parsers.parse('the plugin\'s script for "{guard}" fails after reading its payload'))
-def _fails_mid_run(ctx, guard):
-    """The real run.py, whose verdict step raises: a state event then reaches its own
-    failure path (_state_failed), not the hooks.json sh fallback."""
-    root = Path(ctx.mkdtemp())
-    assert "languette/run.py" in hooks_json_commands()[guard]
-    shutil.copytree(ROOT / "languette", root / "languette", ignore=shutil.ignore_patterns("__pycache__"))
-    with open(root / "languette/verdict.py", "a") as f:
-        f.write("\n\ndef verdict(event, findings, mode=None):\n    raise RuntimeError('boom')\n")
-    ctx.env["CLAUDE_PLUGIN_ROOT"] = str(root)
-
-
-_BROKEN_SEND = {
-    "state handler raises": ("untrusted_reads.py", "\n\ndef keep(doc, guard, found):\n    raise RuntimeError('boom')\n    yield\n"),
-    "rule set does not load": ("rules/guard_cross_session_send.py", "\nRULE_SET['on'] = {'PostToolUse': 'no-such-handler'}\n"),
-}
-
-
-@given(parsers.re(r"the real run\.py, whose guard-cross-session-send (?P<how>state handler raises|rule set does not load)"))
-def _send_guard_broken(ctx, how):
-    """The guard itself fails: run.py gets a crashed or a deny finding, and a state
-    event's verdict is silence either way, so only the finding says it failed."""
-    root = Path(ctx.mkdtemp())
-    shutil.copytree(ROOT / "languette", root / "languette", ignore=shutil.ignore_patterns("__pycache__"))
-    file, text = _BROKEN_SEND[how]
-    with open(root / "languette" / file, "a") as f:
-        f.write(text)
-    ctx.env["CLAUDE_PLUGIN_ROOT"] = str(root)
-
-
-
 # --- When ----------------------------------------------------------------
 
 # Greedy to the last backtick, so a command may hold backticks of its own.
 def _ran(ctx):
-    """Claude Code fires PostToolUse only for a call that ran: when this guard
-    let it through, spend the door as the post hook would. The verdict the
-    scenario judges stays the PreToolUse one."""
-    if ctx.guard == "guard-cross-session-send" and not ctx.hook:
-        _post(ctx, "PostToolUse")
-    if ctx.guard != "guard-github-issues" or ctx.hook or ctx.verdict.decision == "deny":
-        return
-    pre, ctx.arg = ctx.verdict, "post"
-    ctx.run(ctx.stdin)
-    ctx.arg, ctx.verdict = None, pre
-
-
-def _post(ctx, event):
-    """The call ran: fire `event` on its payload, keeping the PreToolUse verdict."""
-    pre, p = ctx.verdict, json.loads(ctx.stdin)
-    ctx.run(json.dumps({**p, "hook_event_name": event, "tool_response": "..."}))
-    assert ctx.verdict.stdout == "", f"{event} hook printed {ctx.verdict.stdout!r}"
-    ctx.verdict = pre
-
-
-@when(parsers.re(r"the agent runs `(?P<command>.*)`, its post hook carrying no working directory", flags=re.S))
-def _runs_post_no_cwd(ctx, command):
-    ctx.run(ctx.payload(command))
-    pre, p = ctx.verdict, json.loads(ctx.stdin)
-    del p["cwd"]
-    ctx.run(json.dumps({**p, "hook_event_name": "PostToolUse", "tool_response": "..."}))
-    ctx.verdict = pre
+    """A call the hook let through runs, and Claude Code records its result, which the
+    guards read back from the transcript. No guard hooks the result itself."""
+    if ctx.verdict.decision != "deny":
+        ctx.log_result(json.loads(ctx.stdin), "PostToolUse")
 
 
 @when(parsers.re(r"the agent runs `(?P<command>.*)`, which fails", flags=re.S))
 def _runs_failing(ctx, command):
     ctx.run(ctx.payload(command))
-    _post(ctx, "PostToolUseFailure")
+    ctx.log_result(json.loads(ctx.stdin), "PostToolUseFailure")
 
 
 @when(parsers.re(r'the agent posts the fixture "(?P<name>[^"]+)"(?: plus the line "(?P<extra>[^"]*)")? as the --body of `(?P<command>.*)`'))
@@ -517,10 +446,11 @@ def _repeats(ctx, head, filler, n, tail):
     ctx.run(ctx.payload(" ".join([head] + [filler] * int(n) + [tail])))
 
 
+@given("the session has a transcript")
 def _transcript(ctx):
     if not ctx.proj:
         ctx.proj = Path(ctx.mkdtemp())
-    (ctx.proj / "t.jsonl").touch()
+    ctx.transcript().touch()
 
 
 @when(parsers.re(r"another guard denies `(?P<command>.*)`", flags=re.S))
@@ -611,7 +541,7 @@ def _record_result(ctx, content, is_error=True, **extra):
     call = json.loads(ctx.stdin)["tool_use_id"]
     rec = {"type": "user", "message": {"role": "user", "content": [
         {"type": "tool_result", "tool_use_id": call, "content": content, "is_error": is_error}]}, **extra}
-    with (ctx.proj / "t.jsonl").open("a") as f:
+    with ctx.transcript().open("a") as f:
         f.write(json.dumps(rec) + "\n")
 
 
@@ -631,15 +561,6 @@ def _open_door(ctx):
     ctx.arg = "prompt"
     _fire(ctx, "UserPromptSubmit", prompt="yes, file it")
     ctx.arg = None
-
-
-@when("the human speaks, through the hooks.json prompt hook")
-def _open_door_via_hooks_json(ctx):
-    # The UserPromptSubmit command exactly as hooks.json writes it, run the way
-    # Claude Code runs it; the PreToolUse hook is restored for the next step.
-    pretool, ctx.hook = ctx.hook, hooks_json_prompt_command()
-    _fire(ctx, "UserPromptSubmit", prompt="yes, file it")
-    ctx.hook = pretool
 
 
 @when(parsers.re(r'the agent calls MCP tool "(?P<tool>[^"]+)" with input `(?P<inp>.*)`', flags=re.S))
@@ -715,29 +636,6 @@ def _sends(ctx, to, message):
 @when(parsers.re(r'subagent "(?P<agent>[^"]+)" sends "(?P<to>[^"]*)" the message `(?P<message>.*)`', flags=re.S))
 def _subagent_sends(ctx, agent, to, message):
     _send(ctx, to, message, agent_id=agent)
-
-
-def _send_state_file(ctx):
-    return Path(ctx.doordir(), f"languette-guard-cross-session-send.{ctx.session}")
-
-
-@given(parsers.parse("the cross-session state file holds `{text}`"))
-@when(parsers.parse("the cross-session state file holds `{text}`"))
-def _send_state(ctx, text):
-    _send_state_file(ctx).write_text(text)
-
-
-@when("the cross-session state file is open to others")
-def _send_state_open(ctx):
-    _send_state_file(ctx).chmod(0o666)
-
-
-@given(parsers.parse('the cross-session state file is a symlink to "{target}"'))
-def _send_state_link(ctx, target):
-    victim = Path(ctx.expand(target))
-    victim.write_text("keep")
-    _send_state_file(ctx).unlink(missing_ok=True)
-    _send_state_file(ctx).symlink_to(victim)
 
 
 @when("the payload is:")

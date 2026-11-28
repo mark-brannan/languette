@@ -692,8 +692,10 @@ Feature: guard-git-work-loss
       | git --config-env=a=B reset --hard            | attached, which already held  |
 
   # Two relaxations hold only where an agent works: the session's scratchpad, or
-  # a linked worktree that is its own (one guard-worktrees recorded for the
-  # session, or any linked worktree when guard-worktrees keeps no record). $HOME and a repo's main checkout are where the user
+  # a linked worktree that is its own: one its transcript shows a cwd of the
+  # session's inside, reached by a route guard-worktrees vouches for (the cwd it
+  # started in, EnterWorktree by name, a worktree one of its calls made), whether
+  # guard-worktrees is on or not. $HOME and a repo's main checkout are where the user
   # works, and there both stay denied. Each is asked of git in the directory the
   # session runs in, so a cd or -C in the command leaves the deny standing.
   Rule: where an agent works, `git add -A <paths>` stages by path
@@ -701,6 +703,7 @@ Feature: guard-git-work-loss
     Background:
       Given a clone of "https://example.com/r.git" at "{TMP}/repo" on branch "main"
       And a linked worktree "{TMP}/repo/.claude/worktrees/feat" of the repository at "{TMP}/repo"
+      And the session has a transcript
 
     Scenario Outline: -A with paths passes in a linked worktree
       Given the working directory is "{TMP}/repo/.claude/worktrees/feat"
@@ -800,17 +803,30 @@ Feature: guard-git-work-loss
       When the agent runs `git add -A src/x.py`
       Then the guard denies
 
-    Scenario: -A with paths is denied in a linked worktree guard-worktrees did not record for the session
-      Given guard-worktrees keeps a record for the session
+    Scenario: -A with paths is denied in a linked worktree the session's transcript does not vouch for
+      Given the session started in "{TMP}/repo"
       And the working directory is "{TMP}/repo/.claude/worktrees/feat"
       When the agent runs `git add -A src/x.py`
       Then the guard denies
 
-    Scenario: -A with paths passes in a linked worktree guard-worktrees recorded for the session
-      Given guard-worktrees recorded "{TMP}/repo/.claude/worktrees/feat" for the session
+    Scenario: -A with paths passes in a linked worktree the session started in
+      Given the session started in "{TMP}/repo/.claude/worktrees/feat"
       And the working directory is "{TMP}/repo/.claude/worktrees/feat"
       When the agent runs `git add -A src/x.py`
       Then the guard is silent
+
+    Scenario: -A with paths passes in a linked worktree the session entered by name
+      Given the session started in "{TMP}/repo"
+      When the agent calls tool "EnterWorktree" with input `{"name": "feat"}`
+      And the working directory is "{TMP}/repo/.claude/worktrees/feat"
+      And the agent runs `git add -A src/x.py`
+      Then the guard is silent
+
+    Scenario: -A with paths is denied in a linked worktree with no transcript to vouch for it
+      Given the transcript is missing
+      And the working directory is "{TMP}/repo/.claude/worktrees/feat"
+      When the agent runs `git add -A src/x.py`
+      Then the guard denies
 
     Scenario: -A with paths passes in a repo in the session's scratchpad
       Given the session is "aaaaaaaa-1111-4222-8333-444444444444"
@@ -838,6 +854,7 @@ Feature: guard-git-work-loss
     Background:
       Given a clone of "https://example.com/r.git" at "{TMP}/repo" on branch "main"
       And a linked worktree "{TMP}/repo/.claude/worktrees/feat" of the repository at "{TMP}/repo"
+      And the session has a transcript
       And the remote HEAD of "{TMP}/repo" points at "feat"
 
     Scenario Outline: a reset to the branch's own remote passes in a clean linked worktree

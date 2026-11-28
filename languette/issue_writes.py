@@ -3,13 +3,15 @@ rule set): one GitHub or GitLab issue create, transfer or delete per human turn;
 identifier things link to where no agent can see, so minting or moving one is
 a one-way door. The spec is features/guard-github-issues.feature.
 
-The human's turn opens the door (UserPromptSubmit, the `door-open` handler); a write
-claims it before the call (PreToolUse, the `issue-door` handler, whose finding the runner
-spends after the verdict, and only when no guard denies the call) and spends it once the
-call has run (PostToolUse, PostToolUseFailure, the `door-spend` handler). A claim whose
-call has an error result in the transcript but was never spent belongs to a call refused
-after languette let it through (the user declined it, another hook denied it): it never
-ran, and the next write takes the claim over. A claim with no result yet is in flight.
+The door is read from the session's transcripts, Claude Code's own record
+(languette.world.World._replay): a human's turn opens it, and an identifier write since
+then that ran, or has no result yet, shuts it; one whose result shows it never ran (the
+user declined it, a hook denied it) shuts nothing. A subagent's calls count, from its own
+transcript. Two writes in flight at once, from the main thread and a subagent, both find
+it open, so a write that may take it also claims it (the `issue-door` handler's finding,
+which the runner spends after the verdict, and only when no guard denies the call): a file
+made afresh under $TMPDIR, named for the turn, that only one of them can make. The claim
+is never read back.
 
 A shut door has a second key: the user's yes, through AskUserQuestion, to an
 option labelled exactly as `_label` names the write: its verb, and the issue
@@ -31,15 +33,15 @@ of an issue; a graphql createIssue, workItemCreate, issueMove or
 workItemDelete. A graphql call whose query the command does not write out (an
 --input or @file, or a value built at run time, with no heredoc feeding it)
 counts as one write, whatever its mutation. `sh -c`, `eval` and `xargs` bodies
-are read; a script file is not. The door file carries a languette- prefix
-(languette.world.DOOR), so another plugin's copy of this guard never spends it.
+are read; a script file is not. The claim carries a languette- prefix
+(languette.world.DOOR), so another plugin's copy of this guard never takes it.
 """
 
 import re
 
-from languette import paths, scan as sw
+from languette import scan as sw
 from languette.messages import say
-from languette.verdict import NO_PROMPT, Act, Need, approve, deny, spend
+from languette.verdict import NO_PROMPT, Need, approve, deny, spend
 
 # The tools hooks.json wires this guard to; the MCP ones by their name's tail.
 TOOLS = re.compile(r"(?:Bash|mcp__.*__(?:create_issue|issue_write|transfer_issue|delete_issue))\Z")
@@ -191,12 +193,6 @@ def _session(payload):
     return sid if isinstance(sid, str) and sid else "none"
 
 
-def _never_ran(transcript, call):
-    """The transcript holds an error result for `call`: refused, never run."""
-    pat = re.compile(r'"tool_use_id": ?"' + re.escape(call) + '"')
-    return any(pat.search(line) and re.search(r'"is_error": ?true', line) for line in transcript.splitlines())
-
-
 def written(doc):
     """The `issue-writes` test: {"writes": [(verb, issue number or None, repo or None)], "loop":
     whether one sits in a loop, "unread": whether one is a query the command does not write out},
@@ -240,43 +236,14 @@ def _ask(mode, label):
     return say("gi_ask", label=label, way=say("ask_way"))
 
 
-def door_open(doc, guard, found):
-    """The `door-open` handler, on UserPromptSubmit: the human's turn opens the door."""
-    yield Act("door-open", _session(doc.payload))   # a door that cannot open stays shut
-    return None
-
-
-def door_spend(doc, guard, found):
-    """The `door-spend` handler, on PostToolUse and PostToolUseFailure: the call ran (or tried
-    to), so the door is spent whatever the verdict was, and a failed create cannot be followed by
-    a second in the same turn. A call that cannot be read spends it too."""
-    if written(doc):
-        yield Act("door-spend", _session(doc.payload))
-    return None
-
-
 def _door(payload, session):
-    """(None, the door spend's (op, session, call)) when this call may take the human
-    turn's door; else (why it cannot, None). Nothing is taken here: the runner spends
-    it after the verdict."""
-    call = payload.get("tool_use_id")
-    call = re.sub(r"[^A-Za-z0-9_-]", "", call) if isinstance(call, str) else ""
+    """(None, the door spend's (session, slot)) when this call may take the human turn's
+    door; else (why it cannot, None). Nothing is taken here: the runner spends it after
+    the verdict. A transcript that cannot be read keeps the door shut."""
     try:
-        got = yield Need("door", session)
+        open_, slot = yield Need("door")
     except Exception:  # noqa: BLE001
         return SHUT, None
-    if got is True:
-        return None, ("claim", session, call)
-    # A standing claim: its call ran if it was spent; still holding with an error
-    # result means it was refused and never ran. No result yet: in flight. A
-    # result that is not an error ran, whatever its post hook did.
-    tp = payload.get("transcript_path")
-    if not got or not isinstance(tp, str) or not tp:
+    if not open_ or not slot:
         return SHUT, None
-    try:
-        transcript = yield Need("read", tp, paths.MAX_READ, True)   # the claim is recent: its result is near the end
-    except Exception:  # noqa: BLE001
-        return SHUT, None
-    if not _never_ran(transcript, got):
-        return SHUT, None
-    return None, ("take", session, call)
+    return None, (session, slot)
