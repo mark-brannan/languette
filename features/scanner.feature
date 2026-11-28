@@ -91,6 +91,18 @@ Feature: scanner
       """
     Then its texts are ["0:cat  HEREDOC \n"]
 
+  Scenario Outline: a here-string fed to a shell is executed text; fed to anything else it is data
+    When the scanner reads `<command>`
+    Then its texts are <texts>
+
+    Examples:
+      | command                        | texts                                           | note                                                  |
+      | bash <<< 'rm -rf x'            | ["0:bash <<< 'rm -rf x'\\n", "1:rm -rf x"]      | a redirection's operand, and still read               |
+      | sh <<< "rm -rf $d"             | ["0:sh <<< \"rm -rf $d\"\\n", "1:rm -rf $d"]    | double-quoted, its variable left for the guard        |
+      | cat <<< 'rm -rf x' \| sh       | ["0:cat <<< 'rm -rf x' \| sh\\n", "1:rm -rf x"] | piped on into a shell                                 |
+      | cat <<< 'rm -rf x'             | ["0:cat <<< 'rm -rf x'\\n"]                     | fed to cat, it is data                                |
+      | cat <<< 'rm -rf x'; bash -c ls | ["0:cat <<< 'rm -rf x'; bash -c ls\\n"]         | a shell in the next segment reads no stdin            |
+
   Scenario: a heredoc fed to a shell is executed text, queued after the command
     When the scanner reads:
       """

@@ -62,7 +62,7 @@ class Scan:
         if tree is None:
             self._lex(text)
             self._emit()
-        del self._cur, self._have, self._quoted, self._esc, self._skip, self._livecur
+        del self._cur, self._have, self._quoted, self._esc, self._skip, self._livecur, self._here
         self.shellseg = any(c is not None and self.w[c] in SHELL
                             for a, b in self.segments() for c in [seg_cmd(self, a, b)])
 
@@ -72,7 +72,9 @@ class Scan:
         self.subs = []                     # bodies of $(...) and `...` inside double quotes
         self.op = []                       # per word: a separator's operator text, else ""
         self.pipes = set()                 # the separators that are a | or |&
+        self.herestrings = []              # (index of the word after it, text) per <<< operand, quotes removed
         self._cur, self._have, self._quoted, self._skip, self._livecur = "", False, False, False, False
+        self._here = False
         self._esc = False
 
     def _region(self, src, node, a, b):
@@ -177,7 +179,9 @@ class Scan:
         if not self._have:
             return
         if self._skip:
-            self._skip = False
+            if self._here:                 # a here-string's operand: stdin text, read only where a shell takes it
+                self.herestrings.append((len(self.w), self._cur))
+            self._skip = self._here = False
         else:
             if self._quoted and _WS.search(self._cur):
                 self.w.append("$Q"); self.k.append("q"); self.q.append(self._cur)
@@ -189,7 +193,7 @@ class Scan:
     def _sep(self, op=""):
         """A separator; `op` is the operator text that made it (`;`, `&&`, `|`, `)`, ...),
         and consecutive operators pile up on one separator, so `op` reads `;}` for `; }`."""
-        self._skip = False
+        self._skip = self._here = False
         if not self.w:
             return
         if self.k[-1] == ";":
@@ -275,8 +279,10 @@ class Scan:
                     self._cur, self._have = "", False
                 else:
                     self._emit()
+                o = i
                 while at(i + 1) in ("<", ">", "|"):
                     i += 1
+                self._here = b[o:i + 1] == "<<<" and at(i + 1) != "&"
                 if at(i + 1) == "&":
                     i += 1
                     if at(i + 1) and at(i + 1) in "0123456789-":

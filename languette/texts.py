@@ -77,7 +77,8 @@ def texts_of(text, prose=PROSE, read=None):
     skipped only when it is led by a prose consumer, holds no executor, and no
     segment of its text is a shell. A command substitution inside double
     quotes runs whoever leads the segment, so its body is queued alone,
-    heredocs stripped, even where the words around it are prose. `prose`
+    heredocs stripped, even where the words around it are prose. A `<<<`
+    here-string a shell reads is queued too, as a heredoc fed to one is. `prose`
     widens the consumer set for a guard whose command names also appear as
     arguments (pkill -f). Past NESTED_CAP texts it raises TooMany rather
     than read some and pass the rest unread, so a pathological command can
@@ -101,12 +102,32 @@ def texts_of(text, prose=PROSE, read=None):
                         add(s.q[j])
         for t in s.subs:
             add(strip_heredocs(t))
+        for t in _shell_herestrings(s):
+            add(t)
         x += 1
     return out
 
 
 def _is_shell(word):
     return basename(word) in SHELL
+
+
+def _fed_to_shell(s, a, b):
+    """Does a shell read the stdin of segment a..b: it, or one piped on from it, holds
+    a shell word (sh, bash -s), or is an ssh whose quoted remote command holds one?"""
+    e = b
+    while e + 1 in s.pipes:
+        e = next(y for x, y in s.segments() if x == e + 2)
+    ssh = any(s.k[i] == "w" and s.w[i] == "ssh" for i in range(a, e + 1))
+    return any((s.k[i] == "w" and _is_shell(s.w[i])) or (ssh and s.k[i] == "q" and any(map(_is_shell, re.split(r"[\s;&|()]+", s.q[i]))))
+               for i in range(a, e + 1))
+
+
+def _shell_herestrings(s):
+    """The text of each `<<<` here-string in Scan `s` that a shell reads, by the rule a
+    heredoc fed to one is read (_fed_to_shell); one fed to anything else is data."""
+    return [t for a, b in s.segments() if _fed_to_shell(s, a, b)
+            for p, t in s.herestrings if a <= p <= b + 1]
 
 
 def shell_heredocs(text, scan=None):
@@ -119,12 +140,7 @@ def shell_heredocs(text, scan=None):
     s = (scan or lexer.Scan)(_heredocs(re.sub(r"\bHEREDOC\b", "HEREDOC_", text))[0])
     out, k = [], 0
     for a, b in s.segments():
-        e = b
-        while e + 1 in s.pipes:
-            e = next(y for x, y in s.segments() if x == e + 2)
-        ssh = any(s.k[i] == "w" and s.w[i] == "ssh" for i in range(a, e + 1))
-        shell = any((s.k[i] == "w" and _is_shell(s.w[i])) or (ssh and s.k[i] == "q" and any(map(_is_shell, re.split(r"[\s;&|()]+", s.q[i]))))
-                    for i in range(a, e + 1))
+        shell = _fed_to_shell(s, a, b)
         for j in range(a, b + 1):
             if s.k[j] == "w" and s.w[j] == "HEREDOC":
                 if shell and k < len(docs):
