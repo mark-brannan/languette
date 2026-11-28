@@ -279,6 +279,12 @@ What was measured and what was judged:
   by the reason's words, then read on four commands per bucket. The buckets
   not read in full are the large ones (guard-git-work-loss 126, guard-worktrees
   44). Treat the real counts as an estimate and the 747 as the figure with a measured floor of 585 (416 plus 169).
+- **guard-secrets is `0` under "looks false" because its 10 firings were not
+  read in full**, not because they were found harmless or clean: the guard's
+  reason is the same for a true and a false ask, so the split by the reason's
+  words cannot tell them apart. The `date -u` and test-cookie shapes from the
+  first section may sit among the 10. The audit takes guard-secrets in
+  with the 73 and reads the 10 first.
 - **guard-signed-comments** is all harness here, as the first section says it
   should be: with the App account every one of the 320 goes silent, 145 of
   them `gh api graphql` queries with no mutation. The replay's person account
@@ -298,8 +304,12 @@ What was measured and what was judged:
 
 - Of the 4,507 firings (the table's counts; 4,105 commands fired), about 2,100 need a fact the replay lacks (a repository,
   a transcript, a cwd); a live session would pass some of them.
+- The second run's split of 1,031 firings is 747 harness, 211 real as
+  designed and 73 real looking false. The 73 are the audit's rows, plus the
+  10 guard-secrets firings, still to be read.
 - Two guards fire on commands that are plainly harmless and need a look in
-  the audit: guard-signed-comments on a graphql read (592) and guard-secrets
+  the audit: guard-signed-comments on a graphql read (592, for a person's
+  account only: all 320 go silent with an App account) and guard-secrets
   on `date -u` and a test cookie (6 or more). guard-disks on `cd "$VAR"` then a
   relative redirect (about 175) is a fail-closed that costs the most common scratch pattern.
 - The rest are as designed: `sudo`, `git reset --hard`, `branch -D`, `add -A`,
