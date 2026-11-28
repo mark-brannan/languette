@@ -8,8 +8,8 @@ Feature: guard-bypass-labels
   case-insensitively, as GitHub matches label names, and denied in every
   repo, public or private. Three routes reach a label: gh's flags (also
   stored by gh alias), gh api, and an MCP tool's labels field. The gh is
-  found through wrappers, sh -c, eval, a pipe into a shell and a heredoc
-  fed to a shell, which is code; a heredoc fed to anything else is text. A
+  found through wrappers, sh -c, eval, a pipe into a shell and a heredoc or
+  here-string fed to a shell, which is code; one fed to anything else is text. A
   label named in text is not a label applied. The option is a list of names,
   matched literally, never a pattern.
 
@@ -101,6 +101,20 @@ Feature: guard-bypass-labels
         | cat <<'EOF' \|& bash  |
         | cat <<EOF \| tee l \| sh |
         | (cat <<EOF) \| sh     |
+
+    Scenario Outline: a here-string fed to a shell is code
+      When the agent runs `<command>`
+      Then the guard denies, naming "churn-ok"
+
+      Examples:
+        | command                                              |
+        | bash <<< 'gh pr edit 12 --add-label churn-ok'        |
+        | sh <<< "gh pr edit 12 --add-label churn-ok"          |
+        | cat <<< 'gh pr edit 12 --add-label churn-ok' \| bash |
+
+    Scenario: a here-string fed to a shell and built at run time cannot be read
+      When the agent runs `bash <<< "$X"`
+      Then the guard denies, naming "built at run time"
 
     Scenario: a heredoc fed to a shell and built at run time cannot be read
       When the agent runs:
@@ -463,6 +477,10 @@ Feature: guard-bypass-labels
         | gh pr create -t t -F -    |
         | cat > NOTES.md            |
         | python3 -                 |
+
+    Scenario: a label named in a here-string fed to a non-shell is text
+      When the agent runs `cat <<< 'Needs a human to run gh pr edit --add-label churn-ok.'`
+      Then the guard is silent
 
     Scenario: a heredoc fed to a non-shell is text though another line runs a shell
       When the agent runs:

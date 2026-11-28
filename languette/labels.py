@@ -314,18 +314,17 @@ def _bash(f, doc, cmd, cwd, env, depth=0, alone=True):
     # Its pipeline is its own segment and every segment piped on from it.
     top, k = scans[0][0], 0
     for a, b in top.segments():
-        e = b
-        while e + 1 in top.pipes:
-            e = next(y for x, y in top.segments() if x == e + 2)
+        shell = sw.fed_to_shell(top, a, b)
         for j in range(a, b + 1):
             if top.k[j] == "w" and re.fullmatch(r"HEREDOC\d*", top.w[j]):
-                shell = any(top.k[i] == "w" and top.w[i] in sw.SHELL for i in range(a, e + 1))
                 if shell and k < len(bodies) and depth < DEPTH:
                     if bodies[k][1]:
                         f.unseen.append("the heredoc fed to a shell is built at run time (an unquoted delimiter and a $ or backtick)")
                     else:
                         _bash(f, doc, bodies[k][0], cwd, env, depth + 1, ctx["alone"])
                 k += 1
+    if any(live for _, live in sw.shell_herestrings(top)):
+        f.unseen.append("the here-string fed to a shell is built at run time (a $ or backtick)")
 
 
 def _mcp(f, v, any_string, depth=0):
