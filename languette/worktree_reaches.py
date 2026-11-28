@@ -709,6 +709,7 @@ class _Session:
                     continue
                 got = yield Need("gitfile", top)
                 if got and c.at * 1e9 <= got[0] <= (c.done + SLACK) * 1e9:
+                    # The transcript's cwd is the shell's: it follows a persisted `cd` (checked on a real transcript).
                     later = [x for p in past[i:] for x in (p.after, None if p is c else p.cwd) if x]
                     own[top] = any(x == top or x.startswith(top.rstrip("/") + "/") for x in later)
         return own
