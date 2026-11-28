@@ -372,7 +372,7 @@ only if you turn on `record_decisions`.
 ### What languette writes
 
 Every write, by guard. No verdict reads back anything languette wrote on an
-earlier call: what the session did comes from Claude Code's own transcripts.
+earlier call: what happened earlier comes from Claude Code's own transcripts.
 
 | File | Guard | Default | Why it is written |
 |---|---|---|---|
@@ -395,7 +395,7 @@ for beyond the command, it declares:
 
 | Guard | Reads |
 |---|---|
-| `guard-git-work-loss` | git: whether the tree is clean, a linked worktree or in the scratchpad; the transcript, for which linked worktrees are the session's own |
+| `guard-git-work-loss` | git: whether the tree is clean, a linked worktree or in the scratchpad; the transcript, for which linked worktrees are this conversation's own |
 | `require-well-formed` | a shell parser; nothing runs the command |
 | `guard-recursive-delete` | the filesystem, and `LANGUETTE_RM_ALLOW` |
 | `ask-first` | the repo's list, the session transcript, the approvals spent |
@@ -410,8 +410,8 @@ for beyond the command, it declares:
 | `guard-private-terms` | the terms file, the files a post reads, and the checkout's `git remote` |
 | `guard-signed-comments` | the files a comment's body is read from, its two settings, and the gh login, from GitHub through `gh` |
 | `guard-bypass-labels` | the `bypass_labels` setting, and a file `gh api --input` names |
-| `guard-cross-session-send` | the payload's `session_id` and `permission_mode`, the transcripts, for what the session read and its subagents, and the agent-team config |
-| `guard-worktrees` | `$HOME`; git, for the repo's top level and where each path lands; the transcript, for the worktrees the session reached |
+| `guard-cross-session-send` | the payload's `session_id` and `permission_mode`, the transcripts, for what was read and which subagents are its own, and the agent-team config |
+| `guard-worktrees` | `$HOME`; git, for the repo's top level and where each path lands; the transcript, for the worktrees reached |
 
 A guard that crashes is a deny naming the guard; the runner holds that rule,
 so no guard has to.
