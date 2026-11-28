@@ -51,13 +51,16 @@ GLAB_API_VALUED = frozenset("-H --header --hostname --output --placeholder".spli
 
 # The forges, a row each (docs/design/forges.md): the client an agent runs,
 # the host the service answers on and the other names a remote's URL gives it,
-# the first label of a self-hosted install's host (gitlab.example.com), and
-# the shape of a repo's path there.
+# the first labels of a self-hosted install's host (gitlab.example.com), and
+# the shape of a repo's path there. Forgejo and Gitea are one row, as they
+# share one API: codeberg.org, gitea.com by its first label, asked through tea.
 FORGES = {
-    "github": {"cli": "gh", "host": "github.com", "aliases": ("ssh.github.com", "www.github.com"), "label": None,
+    "github": {"cli": "gh", "host": "github.com", "aliases": ("ssh.github.com", "www.github.com"), "labels": (),
                "repo": re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")},
     "gitlab": {"cli": "glab", "host": "gitlab.com", "aliases": ("altssh.gitlab.com", "www.gitlab.com"),
-               "label": "gitlab", "repo": re.compile(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)+")},
+               "labels": ("gitlab",), "repo": re.compile(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)+")},
+    "forgejo": {"cli": "tea", "host": "codeberg.org", "aliases": (), "labels": ("forgejo", "gitea"),
+                "repo": re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")},
 }
 # A remote's URL: scheme://[user@]host[:port]/path, or scp-like [user@]host:path.
 _REMOTE_URL = re.compile(r"(?:[A-Za-z][A-Za-z0-9+.-]*://(?:[^@/]*@)?(?P<url>[^/:@]+)(?::\d*)?/"
@@ -79,7 +82,7 @@ def remote(url):
     for forge, row in FORGES.items():
         if host in row["aliases"]:
             host = row["host"]
-        if host == row["host"] or row["label"] and host.split(".")[0] == row["label"] and "." in host:
+        if host == row["host"] or host.split(".")[0] in row["labels"] and "." in host:
             ok = row["repo"].fullmatch(repo) and not {".", ".."} & set(repo.split("/"))
             return Remote(forge, host, repo) if ok else None
     return None
