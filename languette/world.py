@@ -117,9 +117,13 @@ class World:
             logins = json.loads(self._stdout(["tea", "logins", "list", "--output", "json"], None, FORGE_TIMEOUT) or "")
         except ValueError:
             return None, None
+        def on_host(l):
+            try:                           # a URL urlsplit refuses (an unclosed IPv6 bracket) is on no host
+                return (urlsplit(str(l.get("url") or "")).hostname or "") == host
+            except ValueError:
+                return False
         login = next((l.get("name") for l in (logins if isinstance(logins, list) else ())
-                      if isinstance(l, dict) and isinstance(l.get("name"), str) and l["name"]
-                      and (urlsplit(str(l.get("url") or "")).hostname or "") == host), None)
+                      if isinstance(l, dict) and isinstance(l.get("name"), str) and l["name"] and on_host(l)), None)
         if login is None:
             return None, None
         try:
@@ -128,7 +132,7 @@ class World:
             body = json.loads(r.stdout)
         except (OSError, subprocess.SubprocessError, ValueError):
             return None, None
-        status = re.match(r"HTTP/[0-9.]+ ([0-9]{3})\b", r.stderr)
+        status = re.search(r"^HTTP/[0-9.]+ ([0-9]{3})\b", r.stderr, re.M)
         return (int(status[1]), body) if r.returncode == 0 and status else (None, None)
 
     def _pr_list(self, cwd, *argv):
