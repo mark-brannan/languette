@@ -63,6 +63,7 @@ class World:
     def __init__(self, env, payload):
         self.env, self.payload = env, payload
         self._seen = None                      # the transcripts' History (scan), read once
+        self._logins = None                    # tea's logins, read once (None: not yet)
         # (payload, door open) -> ({label: runs}, door taken): what the runner would have spent
         # for a past call (run.py sets it); the approvals replay asks it of each.
         self.wants_of = None
@@ -94,8 +95,8 @@ class World:
         key) at `host`, asked through the forge's client; (None, None) when it
         cannot say. The client's own host needs no --hostname."""
         row = sw.FORGES[forge]
-        if row["cli"] == "tea":
-            return self._tea_api(host, path)
+        if row["server"] == "login":
+            return self._login_api(row["cli"], host, path)
         argv = [row["cli"], "api", *(() if host == row["host"] else ("--hostname", host)), path]
         try:
             r = subprocess.run(argv, env=self.env, capture_output=True, text=True,
@@ -109,26 +110,36 @@ class World:
         said = body.get("status") or str(body.get("message") or "")[:3] if isinstance(body, dict) else ""
         return (int(said), body) if isinstance(said, str) and said.isdigit() else (None, None)
 
-    def _tea_api(self, host, path):
-        """_forge_api through tea, which names a server by its login, not its host, and
-        exits 0 whatever the status: the first login whose URL is on `host`, and the
+    def _tea_logins(self):
+        """tea's logins, read once per World: a list of dicts, [] when it cannot say."""
+        if self._logins is None:
+            try:
+                logins = json.loads(self._stdout(["tea", "logins", "list", "--output", "json"], None, FORGE_TIMEOUT) or "")
+            except ValueError:
+                logins = None
+            self._logins = [l for l in logins if isinstance(l, dict)] if isinstance(logins, list) else []
+        return self._logins
+
+    def _login_api(self, cli, host, path):
+        """_forge_api through a client that names a server by its login, not its host (tea),
+        and exits 0 whatever the status: the first login whose URL is on `host`, and the
         status from the line --include writes to stderr."""
-        try:
-            logins = json.loads(self._stdout(["tea", "logins", "list", "--output", "json"], None, FORGE_TIMEOUT) or "")
-        except ValueError:
-            return None, None
-        login = next((l.get("name") for l in (logins if isinstance(logins, list) else ())
-                      if isinstance(l, dict) and isinstance(l.get("name"), str) and l["name"]
-                      and (urlsplit(str(l.get("url") or "")).hostname or "") == host), None)
+        def on_host(l):
+            try:                           # a URL urlsplit refuses (an unclosed IPv6 bracket) is on no host
+                return (urlsplit(str(l.get("url") or "")).hostname or "") == host
+            except ValueError:
+                return False
+        login = next((l["name"] for l in self._tea_logins() if isinstance(l.get("name"), str) and l["name"]
+                      and on_host(l)), None)
         if login is None:
             return None, None
         try:
-            r = subprocess.run(["tea", "api", "--include", "--login", login, path], env=self.env,
+            r = subprocess.run([cli, "api", "--include", "--login", login, path], env=self.env,
                                capture_output=True, text=True, timeout=FORGE_TIMEOUT, stdin=subprocess.DEVNULL)
             body = json.loads(r.stdout)
         except (OSError, subprocess.SubprocessError, ValueError):
             return None, None
-        status = re.match(r"HTTP/[0-9.]+ ([0-9]{3})\b", r.stderr)
+        status = re.search(r"^HTTP/[0-9.]+ ([0-9]{3})\b", r.stderr, re.M)
         return (int(status[1]), body) if r.returncode == 0 and status else (None, None)
 
     def _pr_list(self, cwd, *argv):

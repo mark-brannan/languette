@@ -78,7 +78,9 @@ def tea(tmp_path):
 
 
 LOGINS = json.dumps([{"name": "work", "url": "https://forgejo.example.org", "ssh_host": "", "user": "u"},
-                     {"name": "cb", "url": "https://codeberg.org", "ssh_host": "", "user": "u"}])
+                     {"name": "cb", "url": "https://codeberg.org", "ssh_host": "", "user": "u"},
+                     {"name": "port", "url": "https://Gitea.example.com:3000/", "ssh_host": "", "user": "u"},
+                     {"name": "bad", "url": "https://[forgejo", "ssh_host": "", "user": "u"}])
 
 
 @pytest.mark.parametrize("host, logins, code, status, answer, argv, want", [
@@ -87,6 +89,8 @@ LOGINS = json.dumps([{"name": "work", "url": "https://forgejo.example.org", "ssh
     ("forgejo.example.org", LOGINS, 0, "HTTP/2.0 404 Not Found", {"message": "not found"},
      "tea api --include --login work p", 404),
     ("gitea.com", LOGINS, 0, "HTTP/1.1 200 OK", [], None, None),          # no login on that host
+    ("gitea.example.com", LOGINS, 0, "HTTP/1.1 200 OK", [], "tea api --include --login port p", 200),
+    ("codeberg.org", LOGINS, 0, "Warning: old config\nHTTP/1.1 200 OK", [], "tea api --include --login cb p", 200),
     ("codeberg.org", "not json", 0, "HTTP/1.1 200 OK", [], None, None),
     ("codeberg.org", LOGINS, 1, "Error: request failed", {}, "tea api --include --login cb p", None),
 ])

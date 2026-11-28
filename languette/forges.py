@@ -51,15 +51,16 @@ GLAB_API_VALUED = frozenset("-H --header --hostname --output --placeholder".spli
 
 # The forges, a row each (docs/design/forges.md): the client an agent runs,
 # the host the service answers on and the other names a remote's URL gives it,
+# how the client names a server (`host`, or the `login` it keeps for it),
 # the first labels of a self-hosted install's host (gitlab.example.com), and
 # the shape of a repo's path there. Forgejo and Gitea are one row, as they
 # share one API: codeberg.org, gitea.com by its first label, asked through tea.
 FORGES = {
-    "github": {"cli": "gh", "host": "github.com", "aliases": ("ssh.github.com", "www.github.com"), "labels": (),
+    "github": {"cli": "gh", "server": "host", "host": "github.com", "aliases": ("ssh.github.com", "www.github.com"), "labels": (),
                "repo": re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")},
-    "gitlab": {"cli": "glab", "host": "gitlab.com", "aliases": ("altssh.gitlab.com", "www.gitlab.com"),
+    "gitlab": {"cli": "glab", "server": "host", "host": "gitlab.com", "aliases": ("altssh.gitlab.com", "www.gitlab.com"),
                "labels": ("gitlab",), "repo": re.compile(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)+")},
-    "forgejo": {"cli": "tea", "host": "codeberg.org", "aliases": (), "labels": ("forgejo", "gitea"),
+    "forgejo": {"cli": "tea", "server": "login", "host": "codeberg.org", "aliases": (), "labels": ("forgejo", "gitea"),
                 "repo": re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")},
 }
 # A remote's URL: scheme://[user@]host[:port]/path, or scp-like [user@]host:path.
