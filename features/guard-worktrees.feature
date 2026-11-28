@@ -663,6 +663,7 @@ Feature: guard-worktrees
       And a linked worktree "{TMP}/repo/.claude/worktrees/theirs" of the repository at "{TMP}/repo"
       And the directory "{TMP}/repo/.claude/worktrees/theirs/sub"
       And a git repository at "{TMP}/other-clone"
+      And the session has a transcript
       And the working directory is "{TMP}/repo/.claude/worktrees/mine"
 
     @awk_only
@@ -1028,8 +1029,8 @@ Feature: guard-worktrees
       And the agent runs `cd mine`
       Then the guard is silent
 
-    Scenario: with no session id nothing is remembered
-      Given the payload carries no session id
+    Scenario: with no transcript nothing is remembered
+      Given the transcript is missing
       When the agent runs `git status`
       And the working directory is "{TMP}/other-clone"
       And the agent runs `git -C {TMP}/repo/.claude/worktrees/mine status`
@@ -1095,9 +1096,9 @@ Feature: guard-worktrees
       And the agent runs `cd ../added8`
       Then the guard denies
 
-    Scenario: with no record to write, an added worktree stays foreign
+    Scenario: with no transcript, an added worktree stays foreign
       Given the session is "s9"
-      And TMPDIR is "{TMP}/no-such-dir"
+      And the transcript is missing
       When the agent runs `git status`
       And the agent runs `git worktree add ../added9 -b added9`
       Then the guard is silent
@@ -1362,6 +1363,7 @@ Feature: guard-worktrees
     Scenario Outline: a directory named for the session outside its scratchpad is not its own
       Given a linked worktree "{TMP}/repo/.claude/worktrees/aaaaaaaa-1111-4222-8333-444444444444" of the repository at "{TMP}/repo"
       And the directory "{TMP}/repo/elsewhere/aaaaaaaa-1111-4222-8333-444444444444/w"
+      And the session started in "{TMP}"
       And the working directory is "<cwd>"
       When the agent runs `cd "$X" && git checkout some-branch`
       Then the guard denies, naming "can't tell which directory"
@@ -1386,18 +1388,19 @@ Feature: guard-worktrees
         | git -C {TMP}/repo -C "$X" checkout some-branch           |
         | cd - && git checkout some-branch                         |
 
-    # The record is what makes a worktree the session's own here: a worktree
-    # the shell stands in with nothing recorded (the session's first call, or
-    # one reached by a route the guard did not vouch for) keeps the deny.
-    Scenario: a worktree the session's record does not hold keeps the deny
+    # The transcript is what makes a worktree the session's own here: a worktree
+    # the shell stands in that no vouched route reached (the session started
+    # elsewhere and moved where the guard could not follow) keeps the deny.
+    Scenario: a worktree the session's transcript does not vouch for keeps the deny
+      Given the session started in "{TMP}"
       When the agent runs `cd "$SOMEWHERE" && git checkout some-branch`
       Then the guard denies, naming "can't tell which directory"
       When the working directory is "{TMP}/repo/.claude/worktrees/theirs"
       And the agent runs `cd "$SOMEWHERE" && git checkout some-branch`
       Then the guard denies, naming "can't tell which directory"
 
-    Scenario: with no session id there is no own worktree, and the deny stays
-      Given the payload carries no session id
+    Scenario: with no transcript there is no own worktree, and the deny stays
+      Given the transcript is missing
       When the agent runs `git status`
       And the agent runs `cd "$SOMEWHERE" && git checkout some-branch`
       Then the guard denies, naming "can't tell which directory"

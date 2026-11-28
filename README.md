@@ -365,26 +365,18 @@ secrets masked, in `$XDG_STATE_HOME/languette/decisions.jsonl`, readable only by
 
 ## Privacy and support
 
-Guards that need GitHub's answer ask through your own `gh`. Session state
-stays in local files. Decisions are recorded only if you turn on
-`record_decisions`.
+Guards that need GitHub's answer ask through your own `gh`. What a session
+did, a guard reads from Claude Code's own transcripts. Decisions are recorded
+only if you turn on `record_decisions`.
 
 ### What languette writes
 
-Every write, by guard. The first table is what a guard
-reads back to reach a verdict:
-
-| File | Guard | Default | Read back for |
-|---|---|---|---|
-| `$TMPDIR/languette-guard-github-issues.<session>` (and `.held`) | `guard-github-issues` | on | one issue write per human turn |
-| `$TMPDIR/languette-guard-cross-session-send.<session>` | `guard-cross-session-send` | on | whether untrusted content has been read, and which subagents are its own |
-| `$TMPDIR/languette-guard-worktrees.<session>[.<agent>]` (and `.arrive`) | `guard-worktrees`; read by `guard-git-work-loss` | opt-in | which linked worktrees were entered |
-| `~/.cache/languette/rulesets/<repo>/<branch>` | `guard-bypass-ruleset` | on | skipping the GitHub call for an hour after "needs a PR" |
-
-The second is what no verdict reads back:
+Every write, by guard. No verdict reads back anything languette wrote on an
+earlier call: what the session did comes from Claude Code's own transcripts.
 
 | File | Guard | Default | Why it is written |
 |---|---|---|---|
+| `$TMPDIR/languette-guard-github-issues.<session>.<turn>` | `guard-github-issues` | on | the turn's claim: made fresh, so of two writes in flight at once only one goes through; never read |
 | `~/.config/languette/redacted-terms.tsv` | `guard-private-terms` | on | your configuration; written at SessionStart only when missing |
 | `~/.local/state/languette/decisions.jsonl` | `record_decisions` | opt-in | for you to read |
 | `<transcript>.languette-ask` | `ask-first`, `guard-infra`, `guard-bypass-hooks`, `guard-github-issues` | on | a log of which call spent which approval |
@@ -403,7 +395,7 @@ for beyond the command, it declares:
 
 | Guard | Reads |
 |---|---|
-| `guard-git-work-loss` | git: whether the tree is clean, a linked worktree or in the scratchpad; guard-worktrees' record |
+| `guard-git-work-loss` | git: whether the tree is clean, a linked worktree or in the scratchpad; the transcript, for which linked worktrees are the session's own |
 | `require-well-formed` | a shell parser; nothing runs the command |
 | `guard-recursive-delete` | the filesystem, and `LANGUETTE_RM_ALLOW` |
 | `ask-first` | the repo's list, the session transcript, the approvals spent |
@@ -413,13 +405,13 @@ for beyond the command, it declares:
 | `guard-git-stacked-base` | GitHub, through `gh` |
 | `guard-duplicate-prs` | the issue's timeline on GitHub, through `gh`, a `--body-file` it posts, and the checkout's `git remote` |
 | `guard-review-threads` | the files a graphql call reads; each thread it resolves, and the gh login, from GitHub through `gh` |
-| `guard-bypass-ruleset` | git, for where a push lands, and GitHub's rules for the default branch, through `gh`, cached an hour |
-| `guard-github-issues` | the payload's `session_id`, the transcript, and a door file in `$TMPDIR` |
+| `guard-bypass-ruleset` | git, for where a push lands, and GitHub's rules for the default branch, through `gh`, asked on every such push |
+| `guard-github-issues` | the transcripts, for the human's turn and the writes since |
 | `guard-private-terms` | the terms file, the files a post reads, and the checkout's `git remote` |
 | `guard-signed-comments` | the files a comment's body is read from, its two settings, and the gh login, from GitHub through `gh` |
 | `guard-bypass-labels` | the `bypass_labels` setting, and a file `gh api --input` names |
-| `guard-cross-session-send` | the payload's `session_id` and `permission_mode`, a record per session in `$TMPDIR`, and the agent-team config |
-| `guard-worktrees` | `$HOME`; git, for the repo's top level and where each path lands; a record per session in `$TMPDIR` |
+| `guard-cross-session-send` | the payload's `session_id` and `permission_mode`, the transcripts, for what the session read and its subagents, and the agent-team config |
+| `guard-worktrees` | `$HOME`; git, for the repo's top level and where each path lands; the transcript, for the worktrees the session reached |
 
 A guard that crashes is a deny naming the guard; the runner holds that rule,
 so no guard has to.

@@ -392,11 +392,11 @@ Feature: guard-bypass-ruleset
     When the agent runs `(cd {TMP}/repo && git status) && git push origin HEAD`
     Then the guard denies, naming "requires a pull request"
 
-  Scenario: the answer is cached
+  Scenario: no answer is kept: a repeat push asks GitHub again
     When the agent runs `git push origin main`
     And the agent runs it again
     Then the guard denies
-    And the stub "gh" was called 1 times
+    And the stub "gh" was called 2 times
 
   # GitLab's rule is a protected branch: https://docs.gitlab.com/api/protected_branches/
   # (GET /projects/:id/protected_branches/:name; push_access_levels, access_level 0 is

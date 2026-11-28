@@ -3,8 +3,8 @@ set): two controls over where a session's git work lands. The spec is
 features/guard-worktrees.feature. The `worktree-reaches` test reads, from the call's words
 alone, what each control that is on judges: the checkout-home moves and the foreign words,
 with their cd and -C targets in order. The `own-places` handler follows the command's
-virtual cwd through them, asks git and the session's record where each lands, and gives
-the verdict.
+virtual cwd through them, asks git and the session's transcript where each lands, and
+gives the verdict.
 
   checkout-home  a `git`/`yadm`/`vcsh` checkout or switch that would move the branch
                  checked out in $HOME, when $HOME is itself a worktree; and
@@ -18,7 +18,7 @@ guard_worktrees is exactly true. A control is skipped when its own option
 reads, as the engine holds no switch per rule; the first control to deny wins, a deny
 outranks the other's ask, and a note is given only when neither objects. The two are one
 rule for that reason: the engine gives the first rule's finding, and would neither let the
-foreign deny outrank a checkout-home ask nor keep the foreign control's record on that call.
+foreign deny outrank a checkout-home ask.
 
 checkout-home. yadm and vcsh hardcode --work-tree=$HOME, so any such checkout/switch
 that is not a file restore (`checkout [<ref>] -- <path>`) is denied, from any
@@ -28,7 +28,7 @@ $HOME's worktree (`rev-parse --show-toplevel`), following a cd/pushd, chained
 --git-dir counts when it is $HOME's repo or any repo whose work tree is $HOME.
 A directory that cannot be resolved (a variable, `cd -`, a stale cwd) is a
 deny, with one exception: an allow with a note when the session's cwd is its
-own linked worktree (recorded, or under its scratchpad) or lies under its
+own linked worktree (vouched for, or under its scratchpad) or lies under its
 scratchpad, and every directory the command resolved before losing track is
 too. The scratchpad is the directory the harness made for the session, not
 any directory named for it. Tilde forms expand as the shell expands them: ~
@@ -36,8 +36,8 @@ from $HOME, ~user from the user database, ~+ from the directory the word is
 read in. A literal path that does not exist yet (after that expansion) is
 judged by the nearest directory above it that does, which must be an own
 place too. $HOME, a main checkout, a cwd that does not resolve, `cd -`, ~-,
-a directory-stack ~N, a ~user the lookup can't find, and a session's first
-call (nothing recorded yet) keep the deny. So does every cd or -C after a
+a directory-stack ~N, a ~user the lookup can't find, and a session whose
+transcript cannot be read keep the deny. So does every cd or -C after a
 command that may make a link or move, copy or unpack something into place
 (ln, mv, cp, rsync, tar, unzip, cpio, git mv): a path it touched need not
 land where it looks. A word that resolves into another session's worktree
@@ -66,15 +66,14 @@ reached in. Any path-shaped word (or the word after -C, or a cd target) that
 git resolves to a toplevel that is not this session's own and whose `.git` is
 a file (a linked worktree) is denied; main worktrees and other clones are
 allowed. A session's own: the cwd's toplevel; a linked worktree with a path
-component equal to the payload's session_id (its scratchpad); and toplevels
-recorded in ${TMPDIR:-/tmp}/languette-guard-worktrees.<session>[.<agent>]
-when reached by a route this guard vouches for (the session's first call, the
-call after EnterWorktree(name=...), a cd into a path that did not exist yet),
-or, at the session's next call, the path of an unconditional `git worktree
-add` this guard allowed while nothing stood there, when a `.git` file made
-since stands there. Each record line carries the inode of the worktree's
-`.git`; a record not
-owned by this user, or a symlink, is ignored. EnterWorktree(path=...) is
+component equal to the payload's session_id (its scratchpad); and the linked
+worktrees its own transcript (a subagent's, for a subagent) shows it reached by
+a route this guard vouches for (_Session._owned): the cwd it started in, the
+one EnterWorktree(name=...) left it in, or a worktree one of its calls made, a
+`git worktree add` path or cd target whose `.git` file was written while that
+call ran. A cwd alone vouches for nothing: a move the guard could not see
+changes it too. A worktree's `.git` made again since the session stood there
+is someone else's. Nothing is kept between calls. EnterWorktree(path=...) is
 denied outright. Redirection targets are not seen. The deny names a
 one-command recipe for the session's own worktree.
 """
@@ -83,10 +82,11 @@ import os
 import re
 from collections import namedtuple
 
-from languette import paths, scan as sw
+from languette import scan as sw
+from languette.document import Document
 from languette.messages import say
 from languette.refs import git_asker, remote_heads
-from languette.verdict import Act, Need, Refuse, ask, context, deny
+from languette.verdict import Need, Refuse, ask, context, deny
 
 # Each control's own switch, off only when exactly "false".
 CHECKOUT_HOME = "CLAUDE_PLUGIN_OPTION_GUARD_WORKTREES_CHECKOUT_HOME"
@@ -106,7 +106,6 @@ _CHEZMOI_VALUED = frozenset("-c --config --config-format -D --destination -S --s
                             "--mode --override-data --override-data-file --color --progress "
                             "--use-builtin-age --use-builtin-git".split())
 GETENT_TIMEOUT = 2
-_CTRL = re.compile(r"[\x00-\x1f\x7f]")
 _KEYWORD = frozenset("builtin command if then else elif while until do !".split())
 
 
@@ -436,7 +435,7 @@ def _checkout_home(doc, events, guard):
     def targets_home(d):
         return d == home or (yield from _git("/", "-C", d, "rev-parse", "--show-toplevel")) == home
 
-    sess = _Session(payload, env, "", home)
+    sess = _Session(payload, env, "", home, doc)
 
     def user_word(v):
         """A ~user word with the user's home put in, so each is looked up once."""
@@ -638,20 +637,24 @@ def _foreign_words(doc):
     return out
 
 
-class _Session:
-    """This session's own worktrees: the cwd's toplevel, its scratchpad, and
-    the per-session record, which World keeps (the `worktree` fact). Every
-    failure to read or write the record leaves the rule as strict as the cwd
-    alone."""
+# A command that may make a worktree: the only kind whose cd and add targets a replay reads.
+_ADDS = re.compile(r"\bworktree\s+add\b")
+# Seconds of play between a transcript entry's time and a .git file's ctime: the
+# transcript stamps an entry to the millisecond, the kernel a ctime to the nanosecond.
+SLACK = 0.002
 
-    def __init__(self, payload, env, own_top, home):
-        self.env, self.own_top, self.home = env, own_top, home
-        sid, aid = payload.get("session_id"), payload.get("agent_id")
+
+class _Session:
+    """This session's own worktrees: the cwd's toplevel, its scratchpad, and the linked
+    worktrees its transcript shows it reached by a route this guard vouches for (owned).
+    A transcript that cannot be read vouches for none, so the rule is as strict as the
+    cwd alone."""
+
+    def __init__(self, payload, env, own_top, home, doc=None):
+        self.env, self.own_top, self.home, self.doc = env, own_top, home, doc
+        sid = payload.get("session_id")
         self.sid = sid if isinstance(sid, str) else ""
-        self.rec, self.pad = None, None
-        if self.sid:
-            ids = (self.sid, aid) if isinstance(aid, str) and aid else (self.sid,)
-            self.rec = paths.session_file(env, "languette-guard-worktrees.", *ids)
+        self.pad, self.own, self.words = None, None, {}
 
     def under_scratch(self, d):
         return bool(self.sid) and f"/{self.sid}/" in f"/{d}/"
@@ -659,35 +662,103 @@ class _Session:
     def in_pad(self, d):
         """`d` is the scratchpad the harness made for this session, or under it."""
         if self.pad is None:
-            p = (yield Need("worktree", "scratchpad", self.sid)) if self.sid else None
+            p = (yield Need("scratchpad", self.sid)) if self.sid else None
             self.pad = ((yield from _canon(p)) if p else None) or ""
         return bool(self.pad) and (d == self.pad or d.startswith(self.pad.rstrip("/") + "/"))
 
-    def recorded(self, top):
-        if not self.rec:
-            return False
-        return (yield Need("worktree", "recorded", self.rec, top))
+    def recorded(self, top, stood=False):
+        """`top` is a linked worktree this session reached by a vouched route; with `stood`,
+        only one the transcript shows a cwd of this session's inside."""
+        if self.own is None:
+            self.own = yield from self._owned()
+        return top in self.own and (self.own[top] or not stood)
 
-    def leave(self, text):
-        """What the next call may adopt as its own: `enter`, the arrivals, or
-        `add<TAB><path>` for a worktree this call's `git worktree add` makes."""
-        if self.rec:
-            yield Act("worktree-leave", self.rec, text)
+    def _owned(self):
+        """{toplevel: whether a cwd of the transcript stood in it} for the linked worktrees
+        this agent's own transcript (the history fact, scope self) vouches for:
 
-    def arrive(self, own_linked):
-        """Record the cwd's toplevel when this call reached it by a vouched
-        route; consume the arrival the previous call left, exactly once."""
-        if not self.rec:
-            return
-        usable, adopt = yield Need("worktree", "arrive", self.rec, self.own_top if own_linked else "")
-        if not usable:
-            self.rec = None
-            return
-        if adopt and own_linked and not self.under_scratch(self.own_top) and not (yield from self.recorded(self.own_top)):
-            yield Act("worktree-keep", self.rec, self.own_top)
+          - the cwd of its first entry, and the cwd an EnterWorktree(name=...) that ran
+            left its result in, when the worktree's .git file is no newer than that entry:
+            one made again since is someone else's;
+          - a worktree a past Bash call made: a `git worktree add` path or a cd target
+            of a call whose command holds a `worktree add`, when the .git file there was
+            made while that call ran (its ctime between the call and its result).
+
+        A worktree a call made has a cwd stood in it when a later entry's cwd, or the cwd a
+        result left, is inside it."""
+        try:
+            past = yield Need("history", "calls", "self")
+            first = yield Need("history", "first")
+        except Exception:  # noqa: BLE001 -- no transcript: none vouched for
+            return {}
+        own, stands = {}, [first] if first else []
+        stands += [(c.after, c.done) for c in past if c.name == "EnterWorktree" and c.ran and c.done is not None
+                   and c.after and not (isinstance(c.input, dict) and c.input.get("path"))]
+        for cwd, at in stands:
+            top = yield from self._linked(cwd)
+            got = top and (yield Need("gitfile", top))
+            if got and got[0] <= (at + SLACK) * 1e9:
+                own[top] = True
+        for i, c in enumerate(past):
+            if not (c.name == "Bash" and c.ran and c.done is not None and isinstance(c.input, dict)
+                    and _ADDS.search(str(c.input.get("command")))):
+                continue
+            for d in (yield from self._named(c)):
+                top = yield from self._linked(d)
+                if not top or top in own:
+                    continue
+                got = yield Need("gitfile", top)
+                if got and c.at * 1e9 <= got[0] <= (c.done + SLACK) * 1e9:
+                    later = [x for p in past[i:] for x in (p.after, None if p is c else p.cwd) if x]
+                    own[top] = any(x == top or x.startswith(top.rstrip("/") + "/") for x in later)
+        return own
+
+    def _linked(self, d):
+        """The toplevel of `d` when it is a linked worktree (its .git a file), not $HOME's, else None."""
+        if not isinstance(d, str) or not d.startswith("/"):
+            return None
+        top = yield from _git("/", "-C", d, "rev-parse", "--show-toplevel")
+        if not top or top == self.home or not (yield Need("path", "isfile", os.path.join(top, ".git"))):
+            return None
+        return top
+
+    def _named(self, c):
+        """The directories a past Bash call's `git worktree add` paths and cd targets name, read
+        as the call read them, from its cwd: what it may have made a worktree at."""
+        cmd = c.input.get("command")
+        if cmd not in self.words:              # read once per text: the call's own, when it is the same
+            same = self.doc is not None and self.doc.command == cmd
+            try:
+                self.words[cmd] = _foreign_words(self.doc if same else Document(
+                    {"tool_name": "Bash", "tool_input": c.input, "cwd": c.cwd}, self.env))
+            except Exception:  # noqa: BLE001 -- a command that will not read names nothing
+                self.words[cmd] = []
+        words = self.words[cmd]
+        out, vcwd = [], c.cwd if isinstance(c.cwd, str) else ""
+        try:
+            for ev in words:
+                if ev[0] == "T":
+                    vcwd = c.cwd
+                elif ev[0] == "C" and vcwd:
+                    d, rest = yield from _resolve_dir(ev[1], vcwd, self.home, "")
+                    vcwd = "" if rest or not d else d
+                    if vcwd:
+                        out.append(vcwd)
+                elif ev[0] == "A" and vcwd:
+                    base = vcwd
+                    for x in ev[2]:
+                        base, rest = yield from _resolve_dir(x, base, self.home, "")
+                        if rest or not base:
+                            break
+                    d, rest = (yield from _resolve_dir(ev[1], base, self.home, "")) if base else ("", "")
+                    if d and not rest:
+                        out.append(d)
+        except Refuse:                         # a `..` past a missing directory: nothing more read
+            pass
+        return list(dict.fromkeys(out))
 
     def scratchpad(self):
-        d = (yield Need("worktree", "scratchpad", self.sid)) if self.sid else None
+        d = (yield Need("scratchpad", self.sid)) if self.sid else None
         return d or "<scratchpad>"
 
 
@@ -743,14 +814,12 @@ def _foreign(doc, words, guard):
     if not home:
         raise Refuse(say("wt_home_unresolved_owner", guard=guard))
     own_top = (yield from _git("/", "-C", pcwd, "rev-parse", "--show-toplevel")) or ""
-    sess = _Session(payload, env, own_top, home)
-    yield from sess.arrive(bool(own_top) and (yield Need("path", "isfile", os.path.join(own_top, ".git"))))
+    sess = _Session(payload, env, own_top, home, doc)
     ti = doc.tool_input if isinstance(doc.tool_input, dict) else {}
 
     if tool == "EnterWorktree":
         p = ti.get("path")
-        if not p:                              # a fresh worktree of the session's making: the next cwd is own
-            yield from sess.leave("enter")
+        if not p:                              # a fresh worktree of the session's making: the transcript shows it
             return
         recipe = yield from _recipe(sess, p)
         raise Refuse(say("wt_enter_existing", guard=guard, recipe=recipe))
@@ -778,35 +847,13 @@ def _foreign(doc, words, guard):
         return
     if tool != "Bash":
         return
-    arrivals, adds, vcwd, n = [], [], pcwd, 0
-
-    def add_target(word, cs):
-        """The canonical path a `git worktree add` will create, or None when it
-        can't be told or something that is a worktree already stands there."""
-        base = vcwd
-        for c in cs:
-            if not base:
-                break
-            d, rest = yield from _resolve_dir(c, base, home, guard)
-            base = "" if rest else d
-        if not base:
-            return None
-        d, rest = yield from _resolve_dir(word, base, home, guard)
-        if not d:
-            return None
-        p = d.rstrip("/") + "/" + os.path.normpath(rest) if rest else d
-        if _CTRL.search(p) or (yield Need("path", "lexists", p + "/.git")) or (rest and (yield Need("path", "lexists", p))):
-            return None
-        return None if sess.under_scratch(p) else p
+    vcwd, n = pcwd, 0
 
     for ev in words:
         if ev[0] == "T":
             vcwd = pcwd
             continue
-        if ev[0] == "A":
-            p = yield from add_target(ev[1], ev[2])
-            if p:
-                adds.append(p)
+        if ev[0] == "A":                       # a worktree it makes is its own once the transcript shows it
             continue
         kind, word = ev
         if not word:
@@ -825,12 +872,8 @@ def _foreign(doc, words, guard):
             vcwd = ""
         elif cd_rest:
             vcwd = cd_dir + "/" + cd_rest
-            arrivals.append(vcwd)
         else:
             vcwd = cd_dir
-    # Allowed. Leave this command's arrivals for the next call to consume.
-    if arrivals or adds:
-        yield from sess.leave("\n".join(arrivals + ["add\t" + p for p in adds]))
 
 
 def _command(doc):
@@ -857,18 +900,17 @@ def reaches(doc):
 
 def in_own_place(doc, top, linked):
     """`top` (a real path, not $HOME) is under this session's scratchpad, or is a linked
-    worktree (`linked`, git's own answer) that is the session's own: one it recorded, or
-    any, when no record is kept for the session (guard-worktrees' foreign control off, or
-    not yet run). For a guard that relaxes only where this session works."""
+    worktree (`linked`, git's own answer) that is the session's own: one its transcript
+    shows it reached by a route guard-worktrees vouches for, with a cwd of the session's
+    inside it (_Session.recorded, stood). For a guard that relaxes only where this session
+    works; it reads the same answer whether guard-worktrees is on or off."""
     home = (doc.env or {}).get("HOME") or ""
-    sess = _Session(doc.payload, doc.env or {}, "", home)
+    sess = _Session(doc.payload, doc.env or {}, "", home, doc)
     if (yield from sess.in_pad(top)):
         return True
     if not linked:
         return False
-    if not (sess.rec and (yield Need("worktree", "kept", sess.rec))):
-        return True
-    return (yield from sess.recorded(top))
+    return (yield from sess.recorded(top, stood=True))
 
 
 def own_places(doc, guard, found):

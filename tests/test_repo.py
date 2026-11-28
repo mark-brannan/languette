@@ -13,7 +13,7 @@ import pytest
 from hamcrest import assert_that, contains_string, empty, equal_to, is_, is_not
 
 import readme_table
-from harness import answered, hooks_json, hooks_json_commands, hooks_json_event_command, hooks_json_prompt_command
+from harness import answered, hooks_json, hooks_json_commands, hooks_json_event_command
 from languette import engine, run, scan
 from languette import comment_posts, issue_writes, opened_prs, posts
 from languette.world import World
@@ -81,33 +81,6 @@ def hooks_shape(text):
                     bad.append(f'{where}.type is {json.dumps(h.get("type"))}, want "command"')
                 elif not isinstance(h.get("command"), str) or not h["command"]:
                     bad.append(f"{where}.command is not a non-empty string")
-    return bad
-
-
-def prompt_hooks_shape(text):
-    """One line per way hooks.UserPromptSubmit is not what opens the guard-github-issues
-    door: a non-empty array of entries, each with a non-empty `hooks` array of
-    `type: "command"` objects, one of which runs guard-github-issues. Without it
-    the door never opens, and every identifier write is denied."""
-    try:
-        ups = json.loads(text)["hooks"]["UserPromptSubmit"]
-    except (ValueError, KeyError, TypeError):
-        return ["hooks.UserPromptSubmit is missing"]
-    if not isinstance(ups, list) or not ups:
-        return ["hooks.UserPromptSubmit is not a non-empty array"]
-    bad, door = [], 0
-    for i, e in enumerate(ups):
-        if not isinstance(e, dict) or not isinstance(e.get("hooks"), list) or not e["hooks"]:
-            bad.append(f"UserPromptSubmit[{i}].hooks is not a non-empty array")
-            continue
-        for j, h in enumerate(e["hooks"]):
-            if not isinstance(h, dict) or h.get("type") != "command" \
-                    or not isinstance(h.get("command"), str) or not h["command"]:
-                bad.append(f'UserPromptSubmit[{i}].hooks[{j}] is not a {{"type": "command", "command": "..."}} object')
-            elif re.search(r'languette/run\.py"(?! --guard)|languette/run\.py" --guard guard-github-issues\b', h["command"]):
-                door += 1
-    if not door:
-        bad.append("no UserPromptSubmit command runs guard-github-issues")
     return bad
 
 
@@ -279,12 +252,6 @@ def test_the_readme_table_is_the_scenarios_table():
     assert_that(readme_table.in_readme(), equal_to(readme_table.table()))
 
 
-def test_the_prompt_hook_has_the_shape_that_opens_the_door():
-    assert_that(prompt_hooks_shape((ROOT / "hooks/hooks.json").read_text()), empty())
-    assert_that("--guard" in hooks_json_prompt_command(), is_(False))
-    assert_that(run.wired("UserPromptSubmit", None), equal_to([run.GUARD["guard-github-issues"]]))
-
-
 def test_a_rule_set_names_under_on_every_state_event_run_wires_its_guard_to():
     # An event run.py wires a guard to and its on leaves out goes to the rules, which record nothing.
     for g in {g for _, _, gs in run.GUARDS for g in gs if isinstance(g, engine.Guard)}:
@@ -292,20 +259,11 @@ def test_a_rule_set_names_under_on_every_state_event_run_wires_its_guard_to():
         assert_that((g.NAME, events), equal_to((g.NAME, set(g.RULE_SET.get("on", {})))))
 
 
-def test_the_state_hooks_run_one_command_on_the_tools_run_keeps_state_for():
-    # Each state event's entry is written out by hand in hooks.json; one that drifts from the
-    # others fails open on that event alone, and a matcher narrower than run's misses a read.
-    hj = json.loads((ROOT / "hooks/hooks.json").read_text())["hooks"]
-    commands = [(ev, h["command"]) for ev in engine.STATE_EVENTS for e in hj[ev] for h in e["hooks"]]
-    assert_that(sorted({ev for ev, _ in commands}), equal_to(sorted(engine.STATE_EVENTS)))
-    assert_that(len({c for _, c in commands}), equal_to(1))
-    tools = {t for ev in ("PostToolUse", "PostToolUseFailure") for e in hj[ev] for t in e["matcher"].split("|")}
-    tools |= {"Read", "Edit", "Glob", "SendMessage", "WebFetchX", "mcp__github__create_issue"}
-    for ev in ("PostToolUse", "PostToolUseFailure"):
-        [matcher] = [e["matcher"] for e in hj[ev]]
-        for tool in sorted(tools):
-            assert_that((ev, tool, bool(re.fullmatch(matcher, tool))),
-                        equal_to((ev, tool, bool(run._SEND_STATE_TOOLS.match(tool)))))
+def test_hooks_json_hooks_exactly_the_events_run_wires_a_guard_to():
+    # An event hooked with no guard behind it is a process per call for nothing; one run wires
+    # and hooks.json leaves out never reaches its guard. No guard keeps state on a call's result.
+    assert_that(sorted(hooks_json()), equal_to(sorted({ev for ev, _, _ in run.GUARDS})))
+    assert_that(sorted(hooks_json()), equal_to(["PreToolUse", "SessionStart"]))
 
 
 def test_the_readme_lists_every_guard_run_wires():
@@ -313,28 +271,6 @@ def test_the_readme_lists_every_guard_run_wires():
     bullets = re.findall(r"^- \[?`([\w-]+)`(.*)$", section, re.M)
     wired = {name for name, rest in bullets if "(planned)" not in rest}
     assert_that(sorted(wired), equal_to(sorted({g.NAME for _, _, gs in run.GUARDS for g in gs})))
-
-
-def _prompt_hooks(*hooks):
-    return json.dumps({"hooks": {"UserPromptSubmit": [{"hooks": list(hooks)}]}})
-
-
-_DOOR = 'python3 -I "${CLAUDE_PLUGIN_ROOT}/languette/run.py" --guard guard-github-issues'
-
-
-@pytest.mark.parametrize("wrong", [
-    '{"hooks": {"PreToolUse": []}}',
-    '{"hooks": {"UserPromptSubmit": []}}',
-    '{"hooks": {"UserPromptSubmit": [{"hooks": []}]}}',
-    _prompt_hooks({"command": _DOOR}),
-    _prompt_hooks({"type": "prompt", "command": _DOOR}),
-    _prompt_hooks({"type": "command", "command": ""}),
-    # The mutation this guards: the prompt hook running some other guard.
-    _prompt_hooks({"type": "command", "command": 'python3 -I "${CLAUDE_PLUGIN_ROOT}/languette/run.py" --guard ask-first'}),
-    "not json",
-])
-def test_the_prompt_shape_check_rejects(wrong):
-    assert_that(prompt_hooks_shape(wrong), is_not(empty()))
 
 
 def _mcp_suffixes(tools):

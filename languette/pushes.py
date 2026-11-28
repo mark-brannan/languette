@@ -9,9 +9,7 @@ doors are watched:
 - a `git push` (or `yadm push`, `vcsh <repo> push`) that lands on the remote's default branch,
   when GitHub says that branch requires a pull request: a ruleset with a
   `pull_request` rule, or classic branch protection with required reviews.
-  Only a "requires a pull request" answer is cached, for an hour under
-  $XDG_CACHE_HOME/languette/rulesets; a file the agent can write can then
-  only make the guard stricter, never silent.
+  GitHub is asked on every such push: no answer is kept between calls.
 - `gh pr merge --admin`, which exists only to merge past a PR's rules.
 
 On GitLab the rule is a protected branch: one no role below Administrator may
@@ -52,9 +50,8 @@ from urllib.parse import quote
 from languette import scan as sw
 from languette.refs import default_branches, git_asker
 from languette.messages import say
-from languette.verdict import Act, Need, Refuse, ask, deny
+from languette.verdict import Need, Refuse, ask, deny
 
-TTL = 3600
 
 _EXPORT = frozenset("export declare typeset".split())
 _ALL = frozenset("--all --branches --mirror".split())
@@ -421,9 +418,6 @@ def _says(body, words):
 
 def _requires_pr(slug, branch):
     """"pr", "open", or None when GitHub can't answer."""
-    cached = yield Need("ruleset-cache", slug, branch)
-    if cached and cached[1] == "pr" and (yield Need("clock")) - cached[0] < TTL:
-        return "pr"
     b = quote(branch, safe="")
     code, body = yield Need("forge-api", "github", "github.com", f"repos/{slug}/rules/branches/{b}")
     if code == 200 and isinstance(body, list) and any(isinstance(r, dict) and r.get("type") == "pull_request"
@@ -442,8 +436,6 @@ def _requires_pr(slug, branch):
             got = "open"                       # no branch, and the rules endpoint already said no ruleset
         else:
             return None
-    if got == "pr":
-        yield Act("ruleset-keep", slug, branch, got)
     return got
 
 
@@ -466,10 +458,6 @@ def _requires_mr(host, slug, branch):
     Administrator may push to takes a merge request; a user, group or deploy key allowed to
     push there anyway (or a custom role) is that rule's bypass, as a ruleset's bypass actor is on GitHub.
     A branch protected only by a wildcard name answers 404 by name, so the list is matched."""
-    key = f"{host}/{slug}"
-    cached = yield Need("ruleset-cache", key, branch)
-    if cached and cached[1] == "pr" and (yield Need("clock")) - cached[0] < TTL:
-        return "pr"
     proj = f"projects/{quote(slug, safe='')}/protected_branches"
     code, body = yield Need("forge-api", "gitlab", host, f"{proj}/{quote(branch, safe='')}")
     if code == 200 and isinstance(body, dict) and isinstance(body.get("push_access_levels"), list):
@@ -485,8 +473,6 @@ def _requires_mr(host, slug, branch):
         got = "open" if not hits or "open" in hits else "pr"   # the most permissive matching rule applies
     else:
         return None
-    if got == "pr":
-        yield Act("ruleset-keep", key, branch, got)
     return got
 
 
@@ -561,7 +547,7 @@ def pushed(doc):
 
 def branch_rules(doc, guard, found):
     """The `branch-rules` handler: an admin merge is denied; a push that lands on the remote's
-    default branch asks GitHub, through the cache, whether that branch requires a pull
+    default branch asks GitHub whether that branch requires a pull
     request, and is denied when it does; it asks when GitHub or the walk cannot tell."""
     if found["admin"]:
         return deny(say("ruleset_admin"))
