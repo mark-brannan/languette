@@ -234,7 +234,7 @@ is fake (harness). It is a second, smaller run, not a recount of the first.
 |---|---|
 | Corpus | 6,000 of the 12,038 distinct Bash commands in this machine's recorded sessions (4,865 transcripts), shuffled with a fixed seed. Not the October corpus, which was not on hand: so the rates differ (893 of 6,000 fired, 14.9%, against 11.3%) and the two runs' counts do not add. |
 | Code | `main` at `519b240`, the same guards on as above, no signature set. |
-| Cost | 148 s for all 6,000 commands in both worlds with the per-guard reruns, then about 40 s for a third pass on the firings, one process (machine load 8 to 9). Under the five-minute line, so the corpus was sampled, not walked. |
+| Cost | 148 s for all 6,000 commands in both worlds with the per-guard reruns, then about 40 s for a third pass on the firings, one process (machine load 8 to 9). The corpus was sampled, not walked, to keep the run short. |
 | Worlds | **A**, the replay's world: an empty directory that is no repository, the `gh` stub answering as a person. **B**, a faithful one: a real git repository on a feature branch with an `origin`, and the stub answering as an App account, as an agent's session does. |
 | Firings | 1,031 across the 893 commands, per guard run alone. |
 
@@ -278,7 +278,7 @@ What was measured and what was judged:
 - **Judged**: the split of what stayed in B into the other harness kinds and the two real kinds is
   by the reason's words, then read on four commands per bucket. The buckets
   not read in full are the large ones (guard-git-work-loss 126, guard-worktrees
-  44 that stayed in B) and guard-secrets (10, below). Treat the real counts as an estimate and the 747 as the figure with a measured floor of 585 (416 plus 169).
+  44, by inference the ones that stayed in B) and guard-secrets (10, below). Treat the real counts as an estimate and the 747 as the figure with a measured floor of 585 (416 plus 169).
 - **guard-secrets is `0` under "looks false" because its 10 firings were not
   read in full**, not because they were read and found to be true asks: the guard's
   reason is the same for a true and a false ask, so the split by the reason's
@@ -309,7 +309,7 @@ What was measured and what was judged:
   10 guard-secrets firings, still to be read.
 - Two guards fire on commands that are plainly harmless and need a look in
   the audit: guard-signed-comments on a graphql read (592, for a person's
-  account only: all 320 go silent with an App account) and guard-secrets
+  account only: all 320 of its second-run firings go silent with an App account) and guard-secrets
   on `date -u` and a test cookie (6 or more). guard-disks on `cd "$VAR"` then a
   relative redirect (about 175) is a fail-closed that costs the most common scratch pattern.
 - The rest are as designed: `sudo`, `git reset --hard`, `branch -D`, `add -A`,
