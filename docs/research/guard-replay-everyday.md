@@ -278,9 +278,9 @@ What was measured and what was judged:
 - **Judged**: the split of what stayed in B into the other harness kinds and the two real kinds is
   by the reason's words, then read on four commands per bucket. The buckets
   not read in full are the large ones (guard-git-work-loss 126, guard-worktrees
-  44). Treat the real counts as an estimate and the 747 as the figure with a measured floor of 585 (416 plus 169).
+  44 that stayed in B) and guard-secrets (10, below). Treat the real counts as an estimate and the 747 as the figure with a measured floor of 585 (416 plus 169).
 - **guard-secrets is `0` under "looks false" because its 10 firings were not
-  read in full**, not because they were found harmless or clean: the guard's
+  read in full**, not because they were read and found to be true asks: the guard's
   reason is the same for a true and a false ask, so the split by the reason's
   words cannot tell them apart. The `date -u` and test-cookie shapes from the
   first section may sit among the 10. The audit takes guard-secrets in
