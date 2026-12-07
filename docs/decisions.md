@@ -4,6 +4,24 @@ Decisions that settle languette's public interface. The README says what the
 interface is; this file says what was decided and why, one line each. Every
 line is the maintainer's (@mark-brannan) unless it says otherwise.
 
+## The public import: 2026-12-06
+
+- Languette offers a Python import of public parts, still experimental, with
+  a qualified promise, in [#446](https://github.com/mark-brannan/languette/issues/446)'s
+  words: "You may import these parts and build on them. We aim to keep them
+  stable, but they are experimental, and a release may change them if it has
+  to."
+- The parts: `from languette.public import Document, Scan, Unparseable,
+  match_rule, load_rules, BadRules`, one re-exporting module with `__all__`,
+  the promise in its docstring, a test pinning the list. `Scan`'s promise
+  covers `w k q segments() rung` only; `Unparseable`'s subclasses are reached
+  through it.
+- Open: what AGPL-3.0-or-later asks of a gate that imports languette.
+- Why (the agent's reading, not a quote): reusing the parse and the matcher
+  took reading private modules; one documented module gives the promise one
+  place to live while the rest keeps moving.
+- Design: [docs/design/public.md](design/public.md).
+
 ## Python floor: 2026-11-17
 
 - Languette runs on python3 3.9 or newer, the python3 macOS ships; CI's macOS
