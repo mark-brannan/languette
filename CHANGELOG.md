@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.0.32](https://github.com/mark-brannan/languette/compare/v0.0.31...v0.0.32) (2026-12-07)
+
+
+### Features
+
+* **public:** import languette's public parts from Python ([#447](https://github.com/mark-brannan/languette/issues/447)) ([14c34d9](https://github.com/mark-brannan/languette/commit/14c34d93f19558f6b683ab48d30524e9fe65c621))
+
 ## [0.0.31](https://github.com/mark-brannan/languette/compare/v0.0.30...v0.0.31) (2026-11-28)
 
 
