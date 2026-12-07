@@ -77,11 +77,11 @@ FACT_KINDS = {"git", "forge-api", "pr-list", "which", "read", "path", "physical"
 # as the README's "What languette writes" lists them: none. The list only shrinks: a new fact kind
 # is a read-after-write until it is shown to be one of FACT_KINDS.
 KNOWN_READ_AFTER_WRITE = {}
-# The acts and spends World makes after a verdict, at most. door: guard-github-issues' claim, made
-# with O_EXCL so one of two racing writes wins, and never read.
 # The parts languette offers for import, under the promise in languette/public.py.
 PUBLIC = {"Document", "Scan", "Unparseable", "match_rule", "load_rules", "BadRules"}
 
+# The acts and spends World makes after a verdict, at most. door: guard-github-issues' claim, made
+# with O_EXCL so one of two racing writes wins, and never read.
 KNOWN_WRITES = {"terms-init", "approvals", "door"}
 
 
