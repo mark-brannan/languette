@@ -16,9 +16,11 @@ The promise covers the names in __all__ and nothing else languette holds:
   Catching it catches its kin too: RunFailed, TooBig and TooMany.
 - match_rule(doc, match): (how many times the command runs `match`, whether
   any text holds a loop word, a stop said or None). A match holds `cmd` and any
-  of `args`, `flags`, `script`, `at`, `except`.
+  of `args`, `flags`, `script`. match_rule also reads `at` and `except`.
 - load_rules(cfg, key): the one check of a rule set, or BadRules naming the
   fault. match_rule ignores a key it does not know, so load before you match.
+  It accepts `at` or `except` only where `match_keys=` names them, as in
+  match_keys=("args", "cmd", "flags", "script", "except").
 
 match_rule has no "can't tell": a word it cannot read, `eval "$X"`'s, counts
 as no run. A gate built on it covers that case itself.
