@@ -1,8 +1,8 @@
 """languette's public parts, for a gate of your own (docs/design/public.md).
 
-Experimental, with this promise: "you're allowed to import these things from
-languette and reuse them. We might break you at some point, if we need to, but
-we're hoping these things remain stable (fingers crossed)".
+Experimental, with this promise: "You may import these parts and build on
+them. We aim to keep them stable, but they are experimental, and a release may
+change them if it has to."
 
     from languette.public import Document, Scan, Unparseable, match_rule, load_rules, BadRules
 

@@ -130,8 +130,8 @@ $ echo 'rm -rf build && sh -c "git push --force"' | python3 -m languette scan | 
 
 ### Import it from Python (experimental)
 
-> you're allowed to import these things from languette and reuse them. We might break you at
-> some point, if we need to, but we're hoping these things remain stable (fingers crossed)
+> You may import these parts and build on them. We aim to keep them stable, but they are
+> experimental, and a release may change them if it has to.
 
 ```python
 # pip install languette beside your gate

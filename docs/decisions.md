@@ -7,12 +7,10 @@ line is the maintainer's (@mark-brannan) unless it says otherwise.
 ## The public import: 2026-12-06
 
 - Languette offers a Python import of public parts, still experimental, with
-  a qualified promise ([#446](https://github.com/mark-brannan/languette/issues/446)):
-  "We can remain 'experimental' but we would explicitly offer qualified
-  promise, an intention along these lines: 'Hey look, you're allowed to import
-  these things from languette and reuse them. We might break you at some
-  point, if we need to, but we're hoping these things remain stable (fingers
-  crossed)'".
+  a qualified promise, in [#446](https://github.com/mark-brannan/languette/issues/446)'s
+  words: "You may import these parts and build on them. We aim to keep them
+  stable, but they are experimental, and a release may change them if it has
+  to."
 - The parts: `from languette.public import Document, Scan, Unparseable,
   match_rule, load_rules, BadRules`, one re-exporting module with `__all__`,
   the promise in its docstring, a test pinning the list. `Scan`'s promise
