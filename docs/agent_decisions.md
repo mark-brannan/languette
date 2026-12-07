@@ -827,3 +827,6 @@ heading is the UTC stamp, so `agent_decisions.md#<stamp>` links one entry.
 
 ### 20261118t061709z
 - No 3.10 CI leg: 3.10 takes the same sre_parse branch the macOS 3.9 leg runs Undo: add 3.10 to the ubuntu python list ([#437](https://github.com/mark-brannan/languette/pull/437#discussion_r4609692470)) ([#437](https://github.com/mark-brannan/languette/pull/437))
+
+### 20261207t065307z
+- README section for the public import sits under Install, after languette scan match_rule's missing can't-tell named as the importer's to cover in docstring and design doc decisions line marks the AGPL question for importers as open README wording fitted to the 40-word change cap ([#447](https://github.com/mark-brannan/languette/pull/447))
