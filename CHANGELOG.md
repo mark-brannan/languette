@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.0.31](https://github.com/mark-brannan/languette/compare/v0.0.30...v0.0.31) (2026-11-28)
+
+
+### ⚠ BREAKING CHANGES
+
+* a session with no transcript keeps the issue door shut and owns no linked worktree. guard-git-work-loss relaxes in a linked worktree only when the transcript vouches for it. A repeat push to a default branch asks GitHub every time.
+
+### Features
+
+* guards read the transcript, never state they wrote ([#444](https://github.com/mark-brannan/languette/issues/444)) ([0f76ee1](https://github.com/mark-brannan/languette/commit/0f76ee1090c98d1df3a536bb3b03b41885612d74))
+
 ## [0.0.30](https://github.com/mark-brannan/languette/compare/v0.0.29...v0.0.30) (2026-11-18)
 
 
