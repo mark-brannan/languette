@@ -365,6 +365,7 @@ Feature: guard-infra
       Then the guard denies, naming "cannot read the session transcript"
 
     Scenario: the payload names no transcript
+      Given the payload names no transcript
       When the agent calls tool "Bash" with input `{"command": "terraform destroy"}`
       Then the guard denies, naming "cannot read the session transcript"
 

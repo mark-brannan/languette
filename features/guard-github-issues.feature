@@ -1,27 +1,28 @@
 @python
 Feature: guard-github-issues
   One GitHub issue create, transfer or delete per human turn. The human's
-  own turn is the door: it opens on UserPromptSubmit and the first identifier
-  write of that turn to run spends it. The door is named apart from any other
-  plugin's copy of this hook, so the two never spend each other's.
+  own turn is the door: it opens when the human speaks and the first identifier
+  write of that turn to run spends it. Both are read from the session's
+  transcripts, Claude Code's own record, never from a file languette wrote.
 
   Why. An issue number is an identifier things link to where no agent can
   see, so minting or moving one is a one-way door: one
   create, transfer or delete per human turn, never two in one call, never one
   in a loop.
 
-  Claimed before the call, spent after it. PreToolUse claims the door by
-  renaming it to `<door>.held`, which only one call can win, and writes its
-  tool_use_id there; PostToolUse and PostToolUseFailure delete the claim once
-  the call has run. A claim whose call already has a result in the
-  transcript, but was never spent, belongs to a call another guard denied: it
-  never ran, so the next write takes the claim over. Each guard is its own
-  hook process and cannot see the others' verdicts; spending at PreToolUse
-  shut the door on a create another guard denied, with nothing posted. A
-  claim whose call has no result yet is still in flight, and a second write
-  is denied. The door is replaced, never followed: a symlink planted at the
-  door path must not be written through. After the call a deny has nothing
-  left to refuse, so an unreadable call fails closed by spending the door.
+  Read from the transcript. The door opens at the human's turn in the main
+  transcript; a subagent's prompt is its parent's text, never a turn. An
+  identifier write since then shuts it once it ran, or while it has no result
+  yet and is still in flight; one whose result shows it never ran (another
+  guard denied it, the user declined it) shuts nothing. A subagent's writes
+  count, from its own transcript. Each guard is its own hook process and
+  cannot see the others' verdicts, so nothing is spent at PreToolUse but the
+  claim: two writes in flight at once, from the main thread and a subagent,
+  both find the door open, and a claim made afresh under $TMPDIR, named for
+  the turn and the writes in it that never ran, lets only one through. The
+  claim is never read back, and it carries a languette- prefix, so another
+  plugin's copy of this hook never takes it. A session with no transcript
+  keeps the door shut.
 
   Counts as an identifier write: `gh issue create|new|transfer|delete`; a
   `gh api` POST to repos/o/r/issues; a graphql createIssue, transferIssue or
@@ -31,9 +32,7 @@ Feature: guard-github-issues
   its mutation; the MCP create_issue, transfer_issue, delete_issue, and
   issue_write with method create. The command is read through the shell
   scanner, so `sh -c`, `eval` and `xargs` bodies are seen; a script file is
-  not. The door is named apart from any other plugin's copy because the
-  same session_id can run both plugins, and a shared name would let one
-  plugin's UserPromptSubmit spend the other's door.
+  not.
 
   A shut door has a second key: the user's yes through AskUserQuestion, to
   an option labelled exactly for the write: its verb, and the issue when the
@@ -46,6 +45,9 @@ Feature: guard-github-issues
 
   This is a gate, so it fails closed: a call that mentions an issue and
   cannot be read is denied.
+
+  Background:
+    Given the session has a transcript
 
   Scenario Outline: never an identifier write, door shut or not
     When the agent runs `<command>`
@@ -270,11 +272,24 @@ Feature: guard-github-issues
     And the agent runs `gh issue create -t u -b c`
     Then the guard denies
 
-  Scenario: a claim planted as a link is removed, not written through
-    Given the door file is a symlink to "{TMP}/victim"
-    When the agent runs `gh issue create -t t -b b`
-    Then the guard is silent
-    And "{TMP}/victim" still holds "keep"
+  Scenario: a subagent's prompt is not a human turn
+    When subagent "agent-abc123" starts
+    And the agent runs `gh issue create -t t -b b`
+    Then the guard denies
+
+  Scenario: a write a subagent ran this turn spends the door
+    When the human speaks, opening the door
+    And the call comes from subagent "agent-abc123"
+    And the agent runs `gh issue create -t t -b b`
+    And the call comes from the session itself
+    And the agent runs `gh issue create -t u -b c`
+    Then the guard denies
+
+  Scenario: a session with no transcript keeps the door shut
+    Given the transcript is missing
+    When the human speaks, opening the door
+    And the agent runs `gh issue create -t t -b b`
+    Then the guard denies
 
   Scenario: another session's turn does not open this one's door
     Given the session is "s2"
@@ -313,13 +328,6 @@ Feature: guard-github-issues
     And the agent runs `gh issue create -t t -b b`
     Then the guard is silent
     And another plugin's door file is still present
-
-  Scenario: a symlink planted at the door path is replaced, not written through
-    Given the door file is a symlink to "{TMP}/victim"
-    When the human speaks, opening the door
-    Then the door file is a plain file and "{TMP}/victim" still holds "keep"
-    When the agent runs `gh issue create -t t -b b`
-    Then the guard is silent
 
   Rule: a shut door opens once for each yes the user gives through AskUserQuestion
 

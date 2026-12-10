@@ -71,10 +71,9 @@ try:
         return g
 
     # (hook event, tool name pattern or None for an event with no tool, guards in
-    # the order they judge). guard-cross-session-send judges SendMessage; on the
-    # other events it only keeps its per-session state, and never objects.
+    # the order they judge). SessionStart only writes guard-private-terms' default
+    # terms file, and never objects.
     STATE_EVENTS = engine.STATE_EVENTS
-    _SEND_STATE_TOOLS = re.compile(r"(?:WebFetch|WebSearch|Bash|Agent|mcp__.+)\Z")
     _WIRING = (
         ("PreToolUse", re.compile(r"Bash\Z"), ("require-well-formed", "guard-git-work-loss", "guard-recursive-delete",
                                                "ask-first", "deny-always", "guard-bypass-hooks", "guard-infra",
@@ -89,19 +88,12 @@ try:
         ("PreToolUse", comment_posts.TOOLS, ("guard-signed-comments",)),
         ("PreToolUse", re.compile(r"(?:Bash|Edit|Write|MultiEdit|NotebookEdit|EnterWorktree)\Z"), ("guard-worktrees",)),
         ("PreToolUse", re.compile(r"SendMessage\Z"), ("guard-cross-session-send",)),
-        ("PostToolUse", _SEND_STATE_TOOLS, ("guard-cross-session-send",)),
-        ("PostToolUseFailure", _SEND_STATE_TOOLS, ("guard-cross-session-send",)),
-        ("SubagentStart", None, ("guard-cross-session-send",)),
-        ("SessionStart", None, ("guard-cross-session-send", "guard-private-terms")),
-        # guard-github-issues' door: a human turn opens it, a write that ran spends it.
-        ("UserPromptSubmit", None, ("guard-github-issues",)),
-        ("PostToolUse", issue_writes.TOOLS, ("guard-github-issues",)),
-        ("PostToolUseFailure", issue_writes.TOOLS, ("guard-github-issues",)),
+        ("SessionStart", None, ("guard-private-terms",)),
     )
     # Every guard by name, loaded once: the wiring above is the one list of them.
     GUARD = {n: _load(n) for n in dict.fromkeys(n for _, _, ns in _WIRING for n in ns)}
     GUARDS = tuple((ev, rx, tuple(GUARD[n] for n in ns)) for ev, rx, ns in _WIRING)
-    require_well_formed, guard_cross_session_send = GUARD["require-well-formed"], GUARD["guard-cross-session-send"]
+    require_well_formed = GUARD["require-well-formed"]
 except Exception as e:  # noqa: BLE001
     try:
         _why = say("guard_load_failed", kind=type(e).__name__, err=e)
@@ -174,7 +166,7 @@ def respond(stdin_text, env, only=None):
     JSON line. `env` is what the guards read in place of os.environ. The
     guards' Acts are done after the verdict, and with record_decisions on, the
     call is recorded (record.py)."""
-    return _answer(_read(stdin_text), env, only)[0]
+    return _answer(_read(stdin_text), env, only)
 
 
 def _read(stdin_text):
@@ -187,8 +179,7 @@ def _read(stdin_text):
 
 
 def _answer(payload, env, only):
-    """(respond's stdout, whether guard-cross-session-send crashed or objected) for
-    `payload`, _read's result. Its state handlers never object, so a finding is a failure."""
+    """respond's stdout for `payload`, _read's result."""
     out, judged = _respond(payload, env, only)
     world, payload, findings, acts, doc = judged
     for a in acts:
@@ -198,7 +189,7 @@ def _answer(payload, env, only):
             world.keep(record.build(doc, only, findings, _verdict(out), extra=_project_rules(world, payload, env)))
         except Exception:  # noqa: BLE001 -- a record never changes the verdict
             pass
-    return out, any(crashed or r is not None for name, r, crashed in findings if name == guard_cross_session_send.NAME)
+    return out
 
 
 def _project_rules(world, payload, env):
@@ -258,6 +249,7 @@ def _respond(payload, env, only):
             guards = [g for g in guards if g is require_well_formed]
     world = World(env, payload)
     world.wants_of = _past_wants(world, env)
+    world.door_of = _past_door(world, env)
     world.door_tools = issue_writes.TOOLS
     findings, acts = [], []
     for g in guards:
@@ -276,7 +268,7 @@ _REPLAY_FACTS = frozenset(("read", "path", "physical", "which", "clock", "hostna
 
 class _Replay:
     """The world a past call is judged again in: today's read-only facts, the user's
-    yes taken as given, and guard-github-issues' door as the transcript left it."""
+    yes taken as given, and guard-github-issues' door as the replay has it so far."""
 
     def __init__(self, world, door):
         self.world, self.door = world, door
@@ -285,7 +277,7 @@ class _Replay:
         if need.kind == "approvals":
             return {label: [None] * n for label, n in need.args[0].items()}
         if need.kind == "door":
-            return self.door or ""
+            return bool(self.door), "replay"
         if need.kind not in _REPLAY_FACTS:
             raise LookupError(f"not asked again for a past call: {need!r}")
         return self.world.answer(need)
@@ -311,6 +303,20 @@ def _past_wants(world, env):
                 took = took or kind == "door"
         return wants, took
     return wants_of
+
+
+def _past_door(world, env):
+    """World's door_of, for the door's replay: given a past call's payload, whether
+    guard-github-issues, judging it again with the door open, would have taken it. That guard
+    alone: the door is its spend, and no other guard's finding changes it."""
+    g = GUARD["guard-github-issues"]
+
+    def door_of(payload):
+        if not _on(g, env):
+            return False
+        r, _ = _finding(g, Document(payload, env), _Replay(world, True), [])
+        return isinstance(r, dict) and any(kind == "door" for kind, *_ in r.get(SPEND) or ())
+    return door_of
 
 
 def _spend(world, event, findings, fields):
@@ -345,18 +351,6 @@ def _spend(world, event, findings, fields):
     return fields
 
 
-def _state_failed(payload, env):
-    """A state-keeping hook (PostToolUse and the rest) that crashed or objected leaves
-    guard-cross-session-send's file saying the session has read something unknown, so
-    its door stays shut rather than open on a stale record. With that guard's option
-    off, nothing reads the file, so none is written (hooks.json's sh fallback agrees)."""
-    if not _on(guard_cross_session_send, env):
-        return
-    sid = payload.get("session_id") if isinstance(payload, dict) else None
-    if isinstance(sid, str) and sid:
-        World(env, payload).act(Act("send-fail", sid))
-
-
 def main(argv):
     only = argv[argv.index("--guard") + 1] if "--guard" in argv[:-1] else None
     try:
@@ -366,16 +360,13 @@ def main(argv):
     payload = _read(stdin_text)
     event = payload.get("hook_event_name") if isinstance(payload, dict) else None
     if event in STATE_EVENTS:
-        # These events carry no decision: whatever the guards say is kept off stdout,
-        # and guard-cross-session-send crashing or objecting is a failure though the verdict is silence.
+        # These events carry no decision: whatever the guards say is kept off stdout.
         try:
-            out, failed = _answer(payload, os.environ, only)
+            _answer(payload, os.environ, only)
         except Exception:  # noqa: BLE001
-            out, failed = "", True
-        if out or failed:
-            _state_failed(payload, os.environ)
+            pass
         return 0
-    sys.stdout.write(_answer(payload, os.environ, only)[0])
+    sys.stdout.write(_answer(payload, os.environ, only))
     return 0
 
 

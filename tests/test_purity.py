@@ -85,8 +85,6 @@ METHODS = {"read_text", "read_bytes", "write_text", "write_bytes", "iterdir", "r
 # only shrinks. A direct read never goes on it: every read a guard makes is a
 # Need (#114), and test_no_guard_is_let_off_a_direct_read holds it there.
 KNOWN = {
-    # A Need that writes as it reads, under a rename.
-    "worktree_reaches.py": ["Need worktree arrive"],
     # The parser ladder's shfmt rung (docs/decisions.md, "Runtime dependencies").
     "ladder.py": ["import shutil", "import subprocess", "subprocess.run", "subprocess.TimeoutExpired", "shutil.which"],
 }

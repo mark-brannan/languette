@@ -109,14 +109,14 @@ def test_an_event_on_names_goes_to_its_handler_and_the_rules_judge_the_rest(monk
 
     def handler(doc, guard, found):
         seen.append((doc.event, guard, found))
-        yield Act("door-open", "s")
+        yield Act("terms-init")
         return None
     monkeypatch.setitem(primitives.HANDLERS, "h", handler)
     guard = engine.Guard(types.SimpleNamespace(RULE_SET={**GOOD, "on": {"PostToolUse": "h"}},
                                                __name__="languette.rules.guard_x"))
     call = {"tool_name": "Bash", "tool_input": {"command": "foo"}, "cwd": "/"}
     check = guard.check(Document({**call, "hook_event_name": "PostToolUse"}, {}))
-    assert_that(drive(check), equal_to(([Act("door-open", "s")], None)))
+    assert_that(drive(check), equal_to(([Act("terms-init")], None)))
     assert_that(seen, equal_to([("PostToolUse", "guard-x", {})]))
     assert_that(drive(guard.check(Document(call, {})))[1]["permissionDecision"], equal_to("deny"))   # the rules judge PreToolUse: foo is denied
 

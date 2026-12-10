@@ -1,6 +1,6 @@
-"""guard-worktrees where features/guard-worktrees.feature cannot reach: the
-per-session record edited on disk, a tool taken off PATH, and a deny whose
-output must stay valid JSON. Each test runs the hook as hooks.json does, by an
+"""guard-worktrees where features/guard-worktrees.feature cannot reach: a
+transcript written by hand around worktrees made and made again, a tool taken
+off PATH, and a deny whose output must stay valid JSON. Each test runs the hook as hooks.json does, by an
 absolute python3 with the payload on stdin, against a throwaway repo with real
 linked worktrees: the guard asks git what a path is, so only paths git really
 answers about mean anything."""
@@ -10,7 +10,8 @@ import os
 import shutil
 import subprocess
 import sys
-from pathlib import Path
+import time
+from datetime import datetime, timezone
 
 import pytest
 from paths import ROOT
@@ -22,7 +23,7 @@ GIT = ["git", "-c", "user.email=t@e", "-c", "user.name=t"]
 @pytest.fixture
 def fx(tmp_path):
     """A repo with linked worktrees `mine` and `theirs`, an unrelated clone, and
-    TMPDIR (where the hook keeps its records) inside tmp_path."""
+    TMPDIR inside tmp_path."""
     t = tmp_path.resolve()
     repo = t / "repo"
     subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
@@ -55,58 +56,79 @@ def _hook(payload, env):
     return json.loads(out)["hookSpecificOutput"]["permissionDecision"] if out.strip() else "allow"
 
 
-def test_a_record_whose_inode_is_stale_is_not_own(fx):
-    s, new3 = "11111111-0000-4000-8000-000000000003", fx["wts"] / "new3"
-    env = _env(fx)
-    assert _hook(_bash("git status", fx["mine"], s), env) == "allow"
-    assert _hook(_bash(f"git worktree add -b new3 {new3} && cd {new3}", fx["mine"], s), env) == "allow"
-    subprocess.run(["git", "-C", str(fx["repo"]), "worktree", "add", "-q", "-b", "new3", str(new3)], check=True)
-    assert _hook(_bash("git status", new3, s), env) == "allow"
-    assert _hook(_bash(f"git -C {new3} status", fx["clone"], s), env) == "allow"
-    rec = fx["records"] / f"languette-guard-worktrees.{s}"
-    lines = [line.split("\t") for line in rec.read_text().splitlines()]
-    assert any(f[0] == str(new3) for f in lines)
-    # A worktree removed and re-created at the recorded path has another .git inode.
-    rec.write_text("".join("\t".join([f[0], "1", *f[2:]] if f[0] == str(new3) else f) + "\n" for f in lines))
-    assert _hook(_bash(f"git -C {new3} status", fx["clone"], s), env) == "deny"
+def _stamp(t=None):
+    t = time.time() if t is None else t
+    return datetime.fromtimestamp(t, timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
-def test_an_added_worktree_is_recorded_at_the_next_call_by_its_inode(fx):
-    """The add leaves its path for the next call, which records it only when a
-    gitfile made since stands there, bound to that gitfile's inode."""
-    s, new4 = "11111111-0000-4000-8000-000000000004", fx["wts"] / "new4"
-    env = _env(fx)
-    rec = fx["records"] / f"languette-guard-worktrees.{s}"
-    assert _hook(_bash("git status", fx["mine"], s), env) == "allow"
-    assert _hook(_bash("git worktree add ../new4 -b new4", fx["mine"], s), env) == "allow"
-    assert f"add\t{new4}" in Path(f"{rec}.arrive").read_text().splitlines()
-    subprocess.run(["git", "-C", str(fx["repo"]), "worktree", "add", "-q", "-b", "new4", str(new4)], check=True)
-    assert _hook(_bash("cd ../new4", fx["mine"], s), env) == "allow"
-    assert f"{new4}\t{(new4 / '.git').stat().st_ino}" in rec.read_text().splitlines()
+class _Transcript:
+    """A session's transcript as Claude Code writes it, by hand: each hook run below is handed its path."""
+
+    def __init__(self, fx, start):
+        self.path, self.n = fx["tmp"] / "t.jsonl", 0
+        self._add({"type": "user", "cwd": str(start), "message": {"role": "user", "content": "go"}})
+
+    def _add(self, rec, t=None):
+        with self.path.open("a") as f:
+            f.write(json.dumps({**rec, "timestamp": _stamp(t)}) + "\n")
+
+    def call(self, command, cwd, name="Bash", inp=None):
+        """A call that is about to run: its tool_use, and the payload its hook gets."""
+        self.n += 1
+        call, inp = f"toolu_{self.n}", inp if inp is not None else {"command": command}
+        self._add({"type": "assistant", "cwd": str(cwd), "message": {"role": "assistant", "content": [
+            {"type": "tool_use", "id": call, "name": name, "input": inp}]}})
+        return json.dumps({"tool_name": name, "tool_input": inp, "cwd": str(cwd), "session_id": "s",
+                           "tool_use_id": call, "transcript_path": str(self.path)})
+
+    def ran(self, cwd):
+        """The last call ran: its result, carrying the cwd it left."""
+        self._add({"type": "user", "cwd": str(cwd), "message": {"role": "user", "content": [
+            {"type": "tool_result", "tool_use_id": f"toolu_{self.n}", "content": "ok"}]}})
 
 
-def test_an_add_line_for_a_worktree_older_than_it_records_nothing(fx):
-    """A gitfile that stood before the add was left is someone else's."""
-    s = "11111111-0000-4000-8000-000000000005"
-    env = _env(fx)
-    rec = fx["records"] / f"languette-guard-worktrees.{s}"
-    assert _hook(_bash("git status", fx["mine"], s), env) == "allow"
-    Path(f"{rec}.arrive").write_text(f"add\t{fx['theirs']}\n")
-    assert _hook(_bash("cd ../theirs", fx["mine"], s), env) == "deny"
-    assert str(fx["theirs"]) not in rec.read_text()
+def _add_worktree(fx, path):
+    subprocess.run(["git", "-C", str(fx["repo"]), "worktree", "add", "-q", "-b", path.name, str(path)], check=True)
 
 
-def test_a_symlinked_record_grants_nothing(fx):
-    """A shared /tmp could plant one."""
-    s = "11111111-0000-4000-8000-000000000007"
-    planted = fx["tmp"] / "planted"
-    planted.write_text(f"{fx['theirs']}\t{(fx['theirs'] / '.git').stat().st_ino}\n")
-    (fx["records"] / f"languette-guard-worktrees.{s}").symlink_to(planted)
-    assert _hook(_bash(f"git -C {fx['theirs']} status", fx["mine"], s), _env(fx)) == "deny"
-    # The same lines as a plain file are honoured, so the deny above is the symlink's.
-    s8 = "11111111-0000-4000-8000-000000000008"
-    shutil.copy(planted, fx["records"] / f"languette-guard-worktrees.{s8}")
-    assert _hook(_bash(f"git -C {fx['theirs']} status", fx["mine"], s8), _env(fx)) == "allow"
+def test_a_worktree_made_while_the_call_that_named_it_ran_is_own(fx):
+    new4, env, t = fx["wts"] / "new4", _env(fx), _Transcript(fx, fx["mine"])
+    assert _hook(t.call("git worktree add ../new4 -b new4", fx["mine"]), env) == "allow"
+    _add_worktree(fx, new4)
+    t.ran(fx["mine"])
+    assert _hook(t.call(f"git -C {new4} status", fx["clone"]), env) == "allow"
+
+
+def test_a_worktree_made_after_the_call_that_named_it_is_not_own(fx):
+    """Its result was in before the .git file was written: some other hand made it."""
+    new5, env, t = fx["wts"] / "new5", _env(fx), _Transcript(fx, fx["mine"])
+    assert _hook(t.call("git worktree add ../new5 -b new5", fx["mine"]), env) == "allow"
+    t.ran(fx["mine"])
+    time.sleep(0.01)
+    _add_worktree(fx, new5)
+    assert _hook(t.call(f"git -C {new5} status", fx["clone"]), env) == "deny"
+
+
+def test_a_worktree_made_again_since_the_session_stood_in_it_is_not_own(fx):
+    """The session started in it; removed and made again at that path, its .git is newer than
+    the session's first entry, so it is someone else's: what the record's inode once said."""
+    new6, env = fx["wts"] / "new6", _env(fx)
+    _add_worktree(fx, new6)
+    t = _Transcript(fx, new6)
+    assert _hook(t.call(f"git -C {new6} status", fx["clone"]), env) == "allow"
+    subprocess.run(["git", "-C", str(fx["repo"]), "worktree", "remove", "--force", str(new6)], check=True)
+    subprocess.run(["git", "-C", str(fx["repo"]), "branch", "-D", "new6"], check=True, capture_output=True)
+    time.sleep(0.01)
+    _add_worktree(fx, new6)
+    assert _hook(t.call(f"git -C {new6} status", fx["clone"]), env) == "deny"
+
+
+def test_a_session_that_only_stood_in_a_worktree_by_an_unseen_move_does_not_own_it(fx):
+    """A cwd alone vouches for nothing: a later entry's cwd in theirs is not a route."""
+    env, t = _env(fx), _Transcript(fx, fx["mine"])
+    assert _hook(t.call("git status", fx["theirs"]), env) == "allow"
+    t.ran(fx["theirs"])
+    assert _hook(t.call(f"git -C {fx['theirs']} status", fx["clone"]), env) == "deny"
 
 
 def test_nothing_on_path_fails_closed_with_valid_json(fx):
