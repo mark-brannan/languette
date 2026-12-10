@@ -37,6 +37,7 @@ Feature: guard-infra
         | az group delete --name rg                                                      | az ... show                        |
         | kubectl delete namespace prod                                                  | --dry-run=server                   |
         | helm uninstall web                                                             | helm uninstall <release> --dry-run |
+        | eksctl delete cluster --name prod                                              | eksctl get                         |
 
       @also_guard-recursive-delete
       Examples:
@@ -62,6 +63,7 @@ Feature: guard-infra
         | az vm delete -n vm -g rg --yes                    | Run az delete                   |
         | kubectl delete pod web-1                          | Run kubectl delete              |
         | helm delete web                                   | Run helm uninstall              |
+        | eksctl delete nodegroup --cluster c --name ng     | Run eksctl delete               |
 
       @also_guard-recursive-delete
       Examples:
@@ -117,6 +119,9 @@ Feature: guard-infra
         | helm del web                                                   | del alias                                     |
         | helm un web                                                    | un alias                                      |
         | helm uninstall web --dry-run=false                             | dry-run switched off                          |
+        | eksctl delete cluster -f cluster.yaml --wait                   | eksctl, from a config file                    |
+        | eksctl delete nodegroup --cluster c --name ng                  | no --approve only plans, and is asked too     |
+        | eksctl delete iamserviceaccount --cluster c --name s --approve | any resource                                  |
 
       @also_guard-sudo
       Examples:
@@ -181,6 +186,8 @@ Feature: guard-infra
         | helm uninstall web --dry-run                             | dry run                             |
         | helm plugin uninstall diff                               | a plugin, not a release             |
         | helm list                                                |                                     |
+        | eksctl get cluster                                       |                                     |
+        | eksctl delete cluster --name prod --help                 | help                                |
 
       @also_guard-recursive-delete
       Examples:
@@ -358,6 +365,7 @@ Feature: guard-infra
       Then the guard denies, naming "cannot read the session transcript"
 
     Scenario: the payload names no transcript
+      Given the payload names no transcript
       When the agent calls tool "Bash" with input `{"command": "terraform destroy"}`
       Then the guard denies, naming "cannot read the session transcript"
 

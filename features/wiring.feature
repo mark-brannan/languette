@@ -59,11 +59,11 @@ Feature: wiring
     Then the guard denies
 
 
-  # The prompt hook is the only thing that opens the door. Dropped or
-  # mis-argumented in hooks.json, the PreToolUse hook would deny every create.
-  Scenario: the hooks.json prompt hook opens the door the hooks.json guard-github-issues hook spends
+  # The door is the human's turn in the transcript: no hook of its own opens it.
+  Scenario: the hooks.json command for guard-github-issues lets the turn's first write through
     Given the hook is the hooks.json command for "guard-github-issues"
-    When the human speaks, through the hooks.json prompt hook
+    And the session has a transcript
+    When the human speaks
     And the agent runs `gh issue create -t t -b b`
     Then the guard is silent
 
@@ -519,50 +519,17 @@ Feature: wiring
       | denies    | CLAUDE_PLUGIN_ROOT is "/nonexistent"                       |
       | denies    | the plugin's script for "guard-cross-session-send" crashes |
 
-  # Its state hooks never object; one that fails leaves an open door in place
-  # of the session's state, since no state reads as a closed one.
-  Scenario: the hooks.json PostToolUse command for guard-cross-session-send opens the door
-    Given the hook is the hooks.json PostToolUse command for "guard-cross-session-send"
-    And the cross-session state file holds `{"subagents": [], "read": null}`
-    When Claude Code fires PostToolUse for tool "WebFetch"
-    Then the guard is silent
-    And the cross-session state file names "WebFetch"
-
-  Scenario Outline: a guard-cross-session-send state hook that fails leaves the door open
-    Given the hook is the hooks.json <event> command for "guard-cross-session-send"
-    And the cross-session state file holds `{"subagents": [], "read": null}`
+  # SessionStart is the one event languette hooks that is not a call: guard-private-terms
+  # writes its default terms file there. The hook never prints, whatever run.py does.
+  Scenario Outline: the hooks.json SessionStart command never prints
+    Given the hook is the hooks.json SessionStart command for "guard-private-terms"
     And <setup>
-    When Claude Code fires <event> for tool "WebFetch"
+    When the session starts from "startup"
     Then the guard is silent
-    And the cross-session state file names "an unknown tool (a state hook failed)"
 
     Examples:
-      | event         | setup                                                            |
-      | PostToolUse   | the plugin's script for "guard-cross-session-send" crashes       |
-      | PostToolUse   | CLAUDE_PLUGIN_ROOT is "/nonexistent"                             |
-      | PostToolUse   | the plugin's script for "guard-cross-session-send" prints a deny |
-      | SessionStart  | the plugin's script for "guard-cross-session-send" crashes       |
-      | SubagentStart | PATH holds only "sh cat printf dirname sed head rm"              |
-
-  # The Python failure path and the sh fallback agree: with the option off, no file is written.
-  Scenario Outline: a guard-cross-session-send state hook that fails inside run.py leaves the door open
-    Given the hook is the hooks.json PostToolUse command for "guard-cross-session-send"
-    And the cross-session state file holds `{"subagents": [], "read": null}`
-    And <setup>
-    When Claude Code fires PostToolUse for tool "WebFetch"
-    Then the guard is silent
-    And the cross-session state file names "an unknown tool (a state hook failed)"
-
-    Examples:
-      | setup                                                                       |
-      | the plugin's script for "guard-cross-session-send" fails after reading its payload |
-      | the real run.py, whose guard-cross-session-send state handler raises        |
-      | the real run.py, whose guard-cross-session-send rule set does not load      |
-
-  Scenario: a guard-cross-session-send state hook that fails inside run.py writes no file when the option is false
-    Given the hook is the hooks.json PostToolUse command for "guard-cross-session-send"
-    And the plugin's script for "guard-cross-session-send" fails after reading its payload
-    And CLAUDE_PLUGIN_OPTION_GUARD_CROSS_SESSION_SEND is "false"
-    When Claude Code fires PostToolUse for tool "WebFetch"
-    Then the guard is silent
-    And the cross-session state file is gone
+      | setup                                                       |
+      | CLAUDE_PLUGIN_ROOT is "/nonexistent"                        |
+      | the plugin's script for "guard-private-terms" crashes       |
+      | the plugin's script for "guard-private-terms" prints a deny |
+      | PATH holds only "sh"                                        |

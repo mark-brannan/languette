@@ -678,9 +678,8 @@ TESTS = {"power-word": power_word, "fork-bomb": fork_bomb, "pipe-to-shell": pipe
 HANDLERS = {"hooks-approval": hook_skips.approval, "open-prs": branch_deletions.open_prs,
             "infra-approval": infra_runs.approval, "listed-approval": listed_runs.approval,
             "branch-rules": pushes.branch_rules,
-            "send-door": untrusted_reads.door, "session-keep": untrusted_reads.keep,
-            "issue-door": issue_writes.door, "door-open": issue_writes.door_open,
-            "door-spend": issue_writes.door_spend, "issue-timelines": opened_prs.timelines,
+            "send-door": untrusted_reads.door,
+            "issue-door": issue_writes.door, "issue-timelines": opened_prs.timelines,
             "terms-init": posts.terms_init, "tree-state": work_losses.tree_state,
             "own-places": worktree_reaches.own_places, "thread-replies": thread_resolves.replies,
             "signatures": comment_posts.signatures}

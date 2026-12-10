@@ -13,21 +13,21 @@ teammates, and to "main", which is ordinary and passes.
     bypassPermissions, nothing untrusted read                  -> no objection
     any other mode                                             -> ask, showing target and first line
 
-Per-session state, kept by World under $TMPDIR and keyed by session_id, is fed
-by the same guard on other events. PostToolUse (and PostToolUseFailure) on a
-network read opens the door, and stays open for the session: the text is
-still in its context. Only SessionStart for a new or cleared session writes a
-closed door; a missing or unreadable file is unknown, which denies where no
-prompt can fire and asks elsewhere. A resumed or compacted session keeps the
-file it has, and with none stays unknown. PostToolUse on Agent records the subagent's
-name and id (SubagentStart carries the id, not the name); SubagentStart
-records the id too. Teammates are read from the session's team config,
-~/.claude/teams/session-<first 8 of session_id>/config.json (the agent-teams
-docs' layout).
+What the session read, and which subagents are its own, come from its transcripts,
+Claude Code's own record (the `history` fact): the main transcript and each
+subagent's. A past call that ran (or has no result yet) and is a network read, by
+the same test a call is read with here (untrusted_read), opens the door for the
+session: the text is still in its context. A cleared session starts a new
+transcript, and a compacted one keeps the old, so both fall out. Its own subagents
+are the names its Agent calls gave and the ids of the subagent transcripts beside
+its own. A payload with no transcript, or one that cannot be read, is unknown, which
+denies where no prompt can fire and asks elsewhere. Teammates are read from the
+session's team config, ~/.claude/teams/session-<first 8 of session_id>/config.json
+(the agent-teams docs' layout).
 
-Both files are ones the guarded agent can write, or delete, with an ordinary
-file tool: like guard-github-issues' door, this guards against an agent
-relaying by accident, not one working to get round it.
+The transcripts and the team config are files the guarded agent can write with an
+ordinary file tool: this guards against an agent relaying by accident, not one
+working to get round it.
 """
 
 import json
@@ -35,9 +35,10 @@ import os
 import re
 
 from languette import scan as sw
+from languette.document import Document
 from languette.paths import MAX_READ, config_dir
 from languette.messages import say
-from languette.verdict import Act, Need, ask, deny
+from languette.verdict import Need, ask, deny
 
 FIRST_LINE = 80
 _FETCH = re.compile(r"(?:^|/)fetch\Z")      # BSD fetch, at command position only: never `git fetch`
@@ -67,8 +68,6 @@ _MCP_WRITE = frozenset("write create update delete add remove push merge set edi
 # but a prompt is not. dontAsk is left out: it falls through to the ask path,
 # where verdict turns the ask into a deny (languette.verdict.NO_PROMPT).
 _UNSEEN_ASK = frozenset({"bypassPermissions"})
-# SessionStart sources that begin a context without what an earlier one read.
-_FRESH = frozenset({"startup", "clear"})
 _REF = re.compile(r" \[[^\]\n]*\]\Z")
 
 _WAY_OUT = say("cross_session_way_out")
@@ -144,15 +143,6 @@ def untrusted_read(doc):
     return f"Bash {what}" if what else None
 
 
-def spawned(doc):
-    """The names and ids an Agent call's PostToolUse shows for the subagent it started."""
-    ti, tr = doc.tool_input, doc.payload.get("tool_response")
-    out = [ti.get("name")] if isinstance(ti, dict) else []
-    if isinstance(tr, dict):
-        out += [tr.get("agentId"), tr.get("agent_id")]
-    return [x for x in out if isinstance(x, str) and x]
-
-
 def _teammates(text):
     """Names and agent ids of the members of a team config."""
     cfg = json.loads(text)
@@ -184,35 +174,31 @@ def _first_line(message):
     return f'"{_shown(lines[0])}"{more}'
 
 
-def _record(doc, event):
-    """(op, arg) for World's send-keep, or None when the event changes nothing."""
-    payload = doc.payload
-    if event == "SessionStart":
-        return ("clear", None) if payload.get("source") in _FRESH else None
-    if event == "SubagentStart":
-        aid = payload.get("agent_id")
-        return ("names", [aid]) if isinstance(aid, str) and aid else None
-    if doc.tool == "Agent":
-        names = spawned(doc)
-        return ("names", names) if names else None
-    what = untrusted_read(doc)
-    return ("read", what) if what else None
-
-
 def _sid(doc):
     sid = doc.payload.get("session_id")
     return sid if isinstance(sid, str) and sid else None
 
 
-# --- the state hooks: record, never object ------------------------------------
+def _own_agents(past, ids):
+    """The names this session's Agent calls gave its subagents, and their ids."""
+    names = {c.input.get("name") for c in past if c.name == "Agent" and c.ran and isinstance(c.input, dict)}
+    return {x for x in names | set(ids) if isinstance(x, str) and x}
 
-def keep(doc, guard, found):
-    """The `session-keep` handler, on every state event the rule set's `on` names: writes what
-    the event records for a known session, and never objects."""
-    sid = _sid(doc)
-    rec = _record(doc, doc.event) if sid and doc.event != "PreToolUse" else None   # a call yet to run: nothing
-    if rec:
-        yield Act("send-keep", sid, *rec)      # a write that fails leaves an open door (World._send_keep)
+
+def _read_so_far(past, env):
+    """The tool of the first past call that read untrusted content, as the deny names it, or None.
+    Each is read as its own call would be, a payload of its tool and input; a call made again
+    with the same input is read once."""
+    seen = set()
+    for c in past:
+        key = json.dumps([c.name, c.input], sort_keys=True, default=str)
+        if not c.ran or key in seen:
+            continue
+        seen.add(key)
+        what = untrusted_read(Document({"hook_event_name": "PostToolUse", "tool_name": c.name,
+                                        "tool_input": c.input, "cwd": c.cwd}, env))
+        if what:
+            return what
     return None
 
 
@@ -230,18 +216,18 @@ def sent(doc):
 
 def door(doc, guard, found):
     """The `send-door` handler: a send to this session's own subagent or teammate passes; any
-    other target is judged by what the session's record says it read, and the permission mode."""
+    other target is judged by what the session's transcripts show it read, and the permission mode."""
     env, sid, to = doc.env, _sid(doc), found["to"]
     ti = doc.tool_input if isinstance(doc.tool_input, dict) else {}
-    state, lost = None, sid is None
-    if sid is not None:
-        try:
-            state = yield Need("send-state", sid)
-        except Exception:  # noqa: BLE001 -- missing, a link, someone else's, or garbled: the door is unknown
-            lost = True
-    # A " [ref]" picks one agent among several of a name; none is recorded, so
+    past, lost = [], False
+    try:
+        past = yield Need("history", "calls", "session")
+        ids = yield Need("history", "subagents")
+    except Exception:  # noqa: BLE001 -- no transcript, or one that cannot be read: the door is unknown
+        lost, ids = True, []
+    # A " [ref]" picks one agent among several of a name; the transcripts give none, so
     # an in-session match is exact: a ref'd name is another session's.
-    if to and isinstance(state, dict) and to in state.get("subagents", ()):
+    if to and to in _own_agents(past, ids):
         return None
     if to and not _REF.search(to) and sid is not None:
         try:
@@ -251,13 +237,13 @@ def door(doc, guard, found):
                 return None
         except Exception:  # noqa: BLE001 -- no team, or one this guard cannot read: no teammates known
             pass
-    closed = not lost and state.get("read") is None
     mode = doc.mode
     target = f"`{_shown(to)}`" if to else "an unnamed target"
     if mode in _UNSEEN_ASK or not isinstance(mode, str):
-        if closed:
+        read = None if lost else _read_so_far(past, env)   # only here: each past call is read again
+        if not lost and read is None:
             return None if mode in _UNSEEN_ASK else _ask_user(guard, target, ti)
-        why = (f"this session read untrusted content ({state['read']})" if not lost
+        why = (f"this session read untrusted content ({read})" if not lost
                else "this guard cannot tell whether this session read untrusted content")
         return deny(say("cross_session_deny", guard=guard, target=target, why=why,
                         mode=mode or "an unknown permission mode", way_out=_WAY_OUT))

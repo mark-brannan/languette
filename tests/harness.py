@@ -106,6 +106,9 @@ class Ctx:
         self._doordir = None
         self.calls = 0                         # tool_use_id in the payload: one per call, as Claude Code gives
         self.logged = set()                    # the calls whose tool_use is in the transcript
+        self.agents = {}                       # call -> the subagent whose transcript holds it, or None
+        self.pending = None                    # (payload, event): a call that ran, its result not yet recorded
+        self.names_transcript = True           # transcript_path in the payload, when there is a transcript
         self.stdin = self.verdict = self.scanned = None
         self.crashed = set()                   # in-process: the guards whose check raised on the last call
         self._dirs = []
@@ -134,11 +137,22 @@ class Ctx:
             os.symlink(ROOT / "tests/stubs" / name, os.path.join(d, name))
         return d
 
+    def transcript(self):
+        """The session's main transcript, or None with no project: t.jsonl for session s1 (or
+        none), t-<session>.jsonl for any other, as each session has its own."""
+        if not self.proj:
+            return None
+        return Path(self.proj, "t.jsonl" if self.session in (None, "s1") else f"t-{self.session}.jsonl")
+
+    def subagent_transcript(self, agent):
+        """Where Claude Code writes subagent `agent`'s own calls, beside the main transcript."""
+        tp = self.transcript()
+        return tp.with_suffix("") / "subagents" / f"agent-{agent}.jsonl"
+
     def doordir(self):
-        # Lazy and once per scenario: the guard-github-issues state lives at
-        # $TMPDIR/languette-guard-github-issues.<session>, and a scenario that opens
-        # the door in one step and spends it in another needs that file to
-        # survive across subprocess calls.
+        # Lazy and once per scenario: guard-github-issues' claims live under
+        # $TMPDIR, and a scenario whose writes race across subprocess calls needs
+        # them to survive between calls.
         if self._doordir is None:
             self._doordir = self.mkdtemp()
         return self._doordir
@@ -168,13 +182,13 @@ class Ctx:
         self.calls += 1
         p = {"tool_name": "Bash", "tool_input": {"command": self.expand(command)}, "cwd": self.expand(self.cwd),
              "session_id": self.session, "tool_use_id": f"toolu_call{self.calls}"}
-        if self.proj:
-            p["transcript_path"] = f"{self.proj}/t.jsonl"
         return json.dumps(self.as_sent(p))
 
     def as_sent(self, p):
         """`p` with what Claude Code puts in every payload: the cwd, and the mode when set."""
         p.setdefault("cwd", self.expand(self.cwd))
+        if self.transcript() and self.names_transcript:
+            p.setdefault("transcript_path", str(self.transcript()))
         if self.session is None:
             p.pop("session_id", None)
         if self.agent:
@@ -196,14 +210,44 @@ class Ctx:
             env["XDG_CACHE_HOME"] = self.cache
         return env
 
-    def _log(self, rec):
-        """Append `rec` to the session's transcript, stamped, as Claude Code writes it; nothing
-        when the scenario has none."""
-        tp = Path(self.proj, "t.jsonl") if self.proj else None
-        if tp and tp.exists():
-            now = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
-            with tp.open("a") as f:
-                f.write(json.dumps({**rec, "timestamp": now}) + "\n")
+    def _log(self, rec, agent=None):
+        """Append `rec` to the session's transcript, stamped, as Claude Code writes it: a
+        subagent's to its own file, begun with its prompt; nothing when the scenario has none."""
+        tp = self.transcript()
+        if not (tp and tp.exists()):
+            return
+        now = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+        if agent:
+            tp = self.subagent_transcript(agent)
+            if not tp.exists():
+                tp.parent.mkdir(parents=True, exist_ok=True)
+                tp.write_text(json.dumps({"type": "user", "isSidechain": True, "agentId": agent, "cwd": rec.get("cwd"),
+                                          "message": {"role": "user", "content": "the task"}, "timestamp": now}) + "\n")
+        with tp.open("a") as f:
+            f.write(json.dumps({**rec, "timestamp": now}) + "\n")
+
+    def log_result(self, p, event):
+        """A call that ran: its result is recorded once it has run, so not before the next event
+        (whatever a step makes in between, the call made), carrying the cwd that event comes
+        from, the one the call left the session in."""
+        self.flush()
+        self.pending = (p, event)
+
+    def flush(self, cwd=None):
+        """Record the pending result, if any: its tool_use, when no PreToolUse logged it, then
+        the result, with `cwd`, or the call's own when none is given."""
+        if not self.pending:
+            return
+        (p, event), self.pending = self.pending, None
+        call = p.get("tool_use_id") or f"toolu_post{len(self.logged)}"
+        if call not in self.logged:
+            self.logged.add(call)
+            self._log({"type": "assistant", "cwd": p.get("cwd"), "message": {"role": "assistant", "content": [
+                {"type": "tool_use", "id": call, "name": p.get("tool_name"), "input": p.get("tool_input")}]}},
+                p.get("agent_id"))
+        self._log({"type": "user", "cwd": cwd or p.get("cwd"), "message": {"role": "user", "content": [
+            {"type": "tool_result", "tool_use_id": call, "content": "...", "is_error": event == "PostToolUseFailure"}]},
+            "toolUseResult": p.get("tool_response")}, p.get("agent_id"))
 
     def _logged(self, stdin):
         """`stdin` with a tool_use_id, as Claude Code always sends one, once its call or the human's
@@ -215,10 +259,21 @@ class Ctx:
             return stdin, None
         if not isinstance(p, dict):
             return stdin, None
+        self.flush(p.get("cwd") if isinstance(p.get("cwd"), str) else None)
         event = p.get("hook_event_name") or (EVENTS[self.arg] if self.arg else "PreToolUse")
         if event == "UserPromptSubmit":
-            self._log({"type": "user", "origin": {"kind": "human"},
+            self.calls += 1
+            self._log({"type": "user", "origin": {"kind": "human"}, "uuid": f"prompt{self.calls}", "cwd": p.get("cwd"),
                        "message": {"role": "user", "content": str(p.get("prompt", ""))}})
+        if event == "SessionStart" and p.get("source") in ("startup", "clear") and self.transcript():
+            # A new or cleared session is a new transcript, its subagents' with it.
+            self.transcript().write_text("")
+            shutil.rmtree(self.transcript().with_suffix(""), ignore_errors=True)
+        if event == "SubagentStart" and isinstance(p.get("agent_id"), str):
+            self._log({"type": "user", "cwd": p.get("cwd"), "message": {"role": "user", "content": "started"}},
+                      p["agent_id"])
+        if event in ("PostToolUse", "PostToolUseFailure") and isinstance(p.get("tool_name"), str):
+            self.log_result(p, event)
         if event != "PreToolUse" or not isinstance(p.get("tool_name"), str):
             return stdin, None
         if not p.get("tool_use_id"):
@@ -228,7 +283,9 @@ class Ctx:
         if p["tool_use_id"] not in self.logged:
             self.logged.add(p["tool_use_id"])
             self._log({"type": "assistant", "cwd": p.get("cwd"), "message": {"role": "assistant", "content": [
-                {"type": "tool_use", "id": p["tool_use_id"], "name": p["tool_name"], "input": p.get("tool_input")}]}})
+                {"type": "tool_use", "id": p["tool_use_id"], "name": p["tool_name"], "input": p.get("tool_input")}]}},
+                p.get("agent_id"))
+        self.agents[p["tool_use_id"]] = p.get("agent_id")
         return stdin, p["tool_use_id"]
 
     def _refused(self, call, out):
@@ -236,7 +293,8 @@ class Ctx:
         v = Verdict(out)
         if call and v.decision == "deny":
             self._log({"type": "user", "message": {"role": "user", "content": [
-                {"type": "tool_result", "tool_use_id": call, "content": v.reason, "is_error": True}]}})
+                {"type": "tool_result", "tool_use_id": call, "content": v.reason, "is_error": True}]}},
+                self.agents.get(call))
 
     def run(self, stdin):
         stdin, call = self._logged(stdin)
@@ -366,11 +424,6 @@ def hooks_json_commands():
     command, which names no guard and runs every guard wired for the call."""
     command = hooks_json_event_command("PreToolUse")
     return {g.NAME: command for ev, _, gs in run.GUARDS for g in gs if ev == "PreToolUse"}
-
-
-def hooks_json_prompt_command():
-    """The UserPromptSubmit command in hooks/hooks.json that opens the guard-github-issues door."""
-    return hooks_json_event_command("UserPromptSubmit")
 
 
 class FakeHome:

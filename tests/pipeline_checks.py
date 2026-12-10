@@ -73,7 +73,7 @@ def pipeline(engine, request, monkeypatch):
     io = {}
     state = {"in": 0, "scans": None, "ladder": None, "replay": False}
     real_finding, real_respond, real_parse, real_scan = run._finding, run.respond, scan.parse, scan.Scan
-    real_past = run._past_wants
+    real_past, real_door = run._past_wants, run._past_door
 
     class Counted(real_scan):
         def __init__(self, text):
@@ -90,20 +90,22 @@ def pipeline(engine, request, monkeypatch):
         # A replay starts no program (run._Replay refuses those Needs): nothing to pin.
         return real_finding(g, doc, world if state["replay"] else _Counted(world, io), acts)
 
-    def past_wants(world, env):
-        # A past call the approvals replay judges again is a call of its own: parsed once too.
-        inner = real_past(world, env)
+    def own_call(real):
+        # A past call a replay judges again is a call of its own: parsed once too.
+        def past(world, env):
+            inner = real(world, env)
 
-        def wants_of(payload, door):
-            outer = state["scans"], state["ladder"]
-            state.update(scans={}, ladder=[], replay=True)
-            try:
-                return inner(payload, door)
-            finally:
-                state["replay"] = False
-                _parsed_once(state)
-                state["scans"], state["ladder"] = outer
-        return wants_of
+            def judged(*a):
+                outer = state["scans"], state["ladder"]
+                state.update(scans={}, ladder=[], replay=True)
+                try:
+                    return inner(*a)
+                finally:
+                    state["replay"] = False
+                    _parsed_once(state)
+                    state["scans"], state["ladder"] = outer
+            return judged
+        return past
 
     def respond(stdin_text, env, only=None):
         state.update(scans={}, ladder=[])
@@ -119,7 +121,8 @@ def pipeline(engine, request, monkeypatch):
     stand_in(monkeypatch, "parse", parse)
     monkeypatch.setattr(run, "_finding", finding)
     monkeypatch.setattr(run, "respond", respond)
-    monkeypatch.setattr(run, "_past_wants", past_wants)
+    monkeypatch.setattr(run, "_past_wants", own_call(real_past))
+    monkeypatch.setattr(run, "_past_door", own_call(real_door))
     yield
     rep = getattr(request.node, "_pipeline_call", None)
     if rep is None or not rep.passed:

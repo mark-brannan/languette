@@ -28,6 +28,8 @@ Rules, judged on the words after the tool's name, global options skipped:
   kubectl-delete            kubectl delete, unless --dry-run (bare, =client
                             or =server)
   helm-uninstall            helm uninstall|delete|del|un, unless --dry-run
+  eksctl-delete             eksctl delete, any resource; one that only plans
+                            without --approve is asked about too
 
 Terragrunt is terraform with its own options skipped; `run-all`/`run --all`
 fans out over modules and is one run here. The approval is the rule's, not
@@ -40,8 +42,8 @@ launchers npx, bunx, `pnpm|yarn dlx` (`npx aws-cdk@2 destroy`); prose (grep,
 git commit -m, cat) and process tools (pkill -f) that merely name a command
 are not running it. Not seen: a run inside a script (`make destroy`), behind a
 variable (`terraform $ACTION`), in a config file (cdk.json's requireApproval),
-or applying a saved plan (`terraform apply plan.tfplan`); nor eksctl, oc,
-helmfile, docker, ansible or a database's DROP.
+or applying a saved plan (`terraform apply plan.tfplan`); nor oc, helmfile,
+docker, ansible or a database's DROP.
 
 In dontAsk, where AskUserQuestion is denied unseen, the deny leaves the run to
 the user instead of sending the agent to ask.
@@ -113,9 +115,13 @@ RULES = {
         "Run helm uninstall", "uninstalls a release",
         "removes the release and the resources it created from the cluster",
         "`helm uninstall <release> --dry-run` shows what would go, and `helm status` what is there"),
+    "eksctl-delete": (
+        "Run eksctl delete", "deletes EKS resources",
+        "deletes the cluster, node group or other resource and the AWS resources behind it; a cluster takes its workloads",
+        "`eksctl get` shows what is there"),
 }
 
-TOOLS = frozenset("terraform tofu terragrunt pulumi cdk aws-cdk aws gcloud az kubectl helm".split())
+TOOLS = frozenset("terraform tofu terragrunt pulumi cdk aws-cdk aws gcloud az kubectl helm eksctl".split())
 _TOOL = re.compile(r"(?:^|/)(?:" + "|".join(sorted(TOOLS)) + r")(?:@[^/]*)?\Z")
 _ANY = re.compile(r"(?:^|/)(?:" + "|".join(sorted(TOOLS | sw.LAUNCH)) + r")(?:@[^/]*)?\Z")
 _LAUNCHER = re.compile(r"(?:^|/)(?:" + "|".join(sorted(sw.LAUNCH)) + r")\Z")
@@ -249,7 +255,8 @@ def _delete(rule):
 
 
 JUDGE = {"terraform": _terraform, "tofu": _terraform, "terragrunt": _terragrunt, "pulumi": _pulumi, "cdk": _cdk, "aws": _aws,
-         "gcloud": _delete("gcloud-delete"), "az": _delete("az-delete"), "kubectl": _kubectl, "helm": _helm}
+         "gcloud": _delete("gcloud-delete"), "az": _delete("az-delete"), "kubectl": _kubectl, "helm": _helm,
+         "eksctl": _delete("eksctl-delete")}
 
 
 def _judge(word, rest):

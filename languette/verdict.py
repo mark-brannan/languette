@@ -52,20 +52,21 @@ class Need:
                                              lexists, realpath
         physical      path                -> the longest existing prefix of path resolved through
                                              symlinks, the rest appended as written; "" for /
-        ruleset-cache slug, branch        -> (mtime, text), or None
         clock                             -> seconds since the epoch
-        worktree      op, *args           -> guard-worktrees' per-session record: arrive rec, top
-                                             -> (usable, adopt); kept rec -> bool; recorded rec, top -> bool;
-                                             scratchpad sid -> dir, or None
+        gitfile       top                 -> (ctime ns, inode) of top/.git when it is a regular
+                                             gitfile (a linked worktree's), else None
+        scratchpad    sid                 -> the session's scratchpad directory, or None
+        history       op, scope           -> the session's own transcripts, before this call
+                                             (world.World._history): calls -> [world.Past]; first
+                                             -> the first entry's (cwd, time); subagents -> [agent ids]
         approvals     {label: runs}       -> {label: [AskUserQuestion ids]}: the user's yeses to
                                              each label that no earlier call spent, from the
                                              transcripts alone (world.World._replay); read only
         run           cwd, timeout, *argv -> (exit code, stdout, stderr); raises on a
                                              program that cannot start or times out
-        door          session             -> guard-github-issues' per-session door: True when it
-                                             stands open, else the id its standing claim holds ("" for
-                                             none); read only (world.World._door)
-        send-state    session             -> {"subagents": [names, ids], "read": tool or None}
+        door                              -> guard-github-issues' door, from the transcripts:
+                                             (open, the slot its claim takes); read only
+                                             (world.World._door)
         hostname                          -> this machine's name, as the OS gives it
 
     worktree arrive writes as it reads, under a rename. An approval is never
@@ -107,8 +108,8 @@ def spend(kind, *args, lost=None):
                                           are spent together, in one claim, and the
                                           transcript, this call's tool_use in it, is
                                           the record of the spend
-        door        claim|take, session, call
-                                          guard-github-issues' door, taken for this call
+        door        session, slot         guard-github-issues' door, claimed for this
+                                          call: the turn's claim, made afresh
 
     A spend that can no longer be made (a parallel call took it first) makes the
     call a deny, for the reason `lost`; the runner words a lost approvals spend."""
@@ -149,14 +150,7 @@ class Act(Need):
     every Act through languette.world after the verdict, whatever the verdict;
     one that fails changes nothing.
 
-        ruleset-keep    slug, branch, text  the ruleset cache's entry
-        send-keep       session, op, arg    guard-cross-session-send's state (op: clear, read, names)
-        worktree-keep   rec, top            a toplevel into guard-worktrees' per-session record
-        worktree-leave  rec, text           what the next call may adopt (<rec>.arrive)
-        door-open       session             guard-github-issues' door, fresh; any claim dropped
-        door-spend      session             that door and its claim, gone
         terms-init      (none)              the default redacted terms file, where none is there
-        send-fail       session             guard-cross-session-send's state, as a failed state hook leaves it
     """
 
     __slots__ = ()
