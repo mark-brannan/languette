@@ -13,12 +13,16 @@ agent reaches it there.
 
 ## A forge is a row
 
-`scan.FORGES` holds one row per forge: its client (`gh`, `glab`), the host
+`scan.FORGES` holds one row per forge: its client (`gh`, `glab`, `tea`) and whether that client names a server
+by host or by login, the host
 its service answers on and the other names a remote's URL gives that host,
-the first label of a self-hosted install's host (`gitlab.example.com`), and
+the first labels of a self-hosted install's host (`gitlab.example.com`), and
 the shape of a repository's path there (`owner/repo`; GitLab's
-`group/subgroup/project`). A forge enters as a row; Forgejo and Gitea are
-next (planned).
+`group/subgroup/project`). A forge enters as a row. Forgejo and Gitea share
+one row while their APIs agree and no guard needs to tell them apart:
+Codeberg's host, and `forgejo` or `gitea` as a self-hosted host's first label
+(`gitea.com` among them), asked through `tea`, the one client of theirs with
+a raw API call.
 
 ## Which forge a repository is on
 
@@ -31,7 +35,9 @@ cannot read.
 
 A guard yields `forge-api` with the forge, the host and an API path; the
 world runs that row's client (`gh api`, `glab api`), adding `--hostname` for
-a self-hosted host. The answer is the status and parsed body, or nothing
+a self-hosted host. A row whose client names a server by its login, not its
+host (`tea`), is asked through the first login on the host (logins read once
+per run), and nothing when there is none. The answer is the status and parsed body, or nothing
 when the client cannot say. Only reads, as every Need.
 
 ## A guard's rows per forge

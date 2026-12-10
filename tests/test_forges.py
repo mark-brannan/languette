@@ -22,7 +22,13 @@ from languette.world import World
     ("ssh://git@altssh.gitlab.com:443/g/p.git", ("gitlab", "gitlab.com", "g/p")),
     ("https://github.com/o/r/x", None),          # not a GitHub repo's path
     ("https://github.com/o/..", None),
-    ("https://codeberg.org/o/r", None),          # no row yet
+    ("https://codeberg.org/o/r", ("forgejo", "codeberg.org", "o/r")),
+    ("git@codeberg.org:o/r.git", ("forgejo", "codeberg.org", "o/r")),
+    ("https://gitea.com/o/r", ("forgejo", "gitea.com", "o/r")),
+    ("ssh://git@forgejo.example.org:2222/o/r.git", ("forgejo", "forgejo.example.org", "o/r")),
+    ("https://codeberg.org/o/r/x", None),        # Forgejo's repo is owner/name
+    ("https://git.example.org/o/r", None),       # a self-hosted install no label tells
+    ("https://bitbucket.org/o/r", None),         # no row
     ("https://example.com/github.com/o/r", None),
     ("/srv/git/r.git", None),
     ("", None),
@@ -56,6 +62,44 @@ def test_the_world_asks_the_forges_own_client(client, tmp_path, forge, host, cod
     got = World(env, {}).answer(Need("forge-api", forge, host, "p"))
     assert_that(got, equal_to((status, answer if status else None)))
     assert_that((tmp_path / "log").read_text().strip(), equal_to(argv))
+
+
+@pytest.fixture
+def tea(tmp_path):
+    """A tea on PATH: `logins list` answers $LOGINS, `api` logs its argv, writes $STATUS to
+    stderr and answers $ANSWER, exiting $CODE, as tea does whatever the HTTP status."""
+    f = tmp_path / "tea"
+    f.write_text('#!/bin/sh\nif [ "$1" = logins ]; then printf \'%s\\n\' "$LOGINS"; exit 0; fi\n'
+                 'printf \'%s\\n\' "tea $*" > "$LOG"\nprintf \'%s\\n\' "$STATUS" >&2\n'
+                 'printf \'%s\\n\' "$ANSWER"\nexit "$CODE"\n')
+    f.chmod(0o755)
+    return lambda **kw: {"PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}", "LOG": str(tmp_path / "log"),
+                         "CODE": "0", "STATUS": "HTTP/1.1 200 OK", "ANSWER": "[]", **kw}
+
+
+LOGINS = json.dumps([{"name": "work", "url": "https://forgejo.example.org", "ssh_host": "", "user": "u"},
+                     {"name": "cb", "url": "https://codeberg.org", "ssh_host": "", "user": "u"},
+                     {"name": "port", "url": "https://Gitea.example.com:3000/", "ssh_host": "", "user": "u"},
+                     {"name": "bad", "url": "https://[forgejo", "ssh_host": "", "user": "u"}])
+
+
+@pytest.mark.parametrize("host, logins, code, status, answer, argv, want", [
+    ("codeberg.org", LOGINS, 0, "HTTP/1.1 200 OK", [{"a": 1}],
+     "tea api --include --login cb p", 200),
+    ("forgejo.example.org", LOGINS, 0, "HTTP/2.0 404 Not Found", {"message": "not found"},
+     "tea api --include --login work p", 404),
+    ("gitea.com", LOGINS, 0, "HTTP/1.1 200 OK", [], None, None),          # no login on that host
+    ("gitea.example.com", LOGINS, 0, "HTTP/1.1 200 OK", [], "tea api --include --login port p", 200),
+    ("codeberg.org", LOGINS, 0, "Warning: old config\nHTTP/1.1 200 OK", [], "tea api --include --login cb p", 200),
+    ("codeberg.org", "not json", 0, "HTTP/1.1 200 OK", [], None, None),
+    ("codeberg.org", LOGINS, 1, "Error: request failed", {}, "tea api --include --login cb p", None),
+])
+def test_the_world_asks_tea_through_the_hosts_login(tea, tmp_path, host, logins, code, status, answer, argv, want):
+    env = tea(LOGINS=logins, CODE=str(code), STATUS=status, ANSWER=json.dumps(answer))
+    got = World(env, {}).answer(Need("forge-api", "forgejo", host, "p"))
+    assert_that(got, equal_to((want, answer if want else None)))
+    log = tmp_path / "log"
+    assert_that(log.read_text().strip() if log.exists() else None, equal_to(argv))
 
 
 def _api(command):
