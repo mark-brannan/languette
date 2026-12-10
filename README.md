@@ -128,6 +128,17 @@ From a checkout without installing, swap `languette scan` for `python3 -m langue
 $ echo 'rm -rf build && sh -c "git push --force"' | python3 -m languette scan | jq -c '.segments[] | [.nested, [.words[].text]]'
 ```
 
+### Import it from Python (experimental)
+
+> You may import these parts and build on them. We aim to keep them stable, but they are
+> experimental, and a release may change them if it has to.
+
+```python
+# pip install languette beside your gate
+from languette.public import Document, Scan, Unparseable, match_rule, load_rules, BadRules
+```
+[The parts](docs/design/public.md).
+
 ## The guards
 
 Each guard checks for one kind of hazard; [Configuration](#configuration)
