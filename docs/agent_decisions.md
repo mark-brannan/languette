@@ -830,3 +830,6 @@ heading is the UTC stamp, so `agent_decisions.md#<stamp>` links one entry.
 
 ### 20261207t065307z
 - README section for the public import sits under Install, after languette scan match_rule's missing can't-tell named as the importer's to cover in docstring and design doc decisions line marks the AGPL question for importers as open README wording fitted to the 40-word change cap ([#447](https://github.com/mark-brannan/languette/pull/447))
+
+### 20261211t180325z
+- guard-infra binds its approvals to the command too, not only ask-first; bypass-hooks and the issue door stay unbound an ask shows the command when any of its questions holds it whole as a code span a command quote withholds is bound to its raw text io_counts rows for the new scenarios set from the pin check's measured counts, not a whole update run Undo: see the PR body's Pencil list for each undo ([#455](https://github.com/mark-brannan/languette/pull/455))
