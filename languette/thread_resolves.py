@@ -231,7 +231,7 @@ def _thread(cwd, tid, client="gh"):
     try:
         rc, out, err = yield Need("run", cwd, TIMEOUT, client, "api", "graphql", "-f", f"query={QUERY}", "-f", f"id={tid}")
     except Exception as e:  # noqa: BLE001 -- gh missing or hung: the reason is the ask
-        return f"gh did not run ({type(e).__name__})"
+        return f"{client} did not run ({type(e).__name__})"
     if rc != 0:
         return f"gh exited {rc}: {(err or out).strip()[:200]}"
     try:
