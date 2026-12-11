@@ -532,18 +532,25 @@ def _questions(inp):
 _SPAN = re.compile(r"(`+)(.+?)(?<!`)\1(?!`)", re.S)
 
 
+def _lines(text):
+    """`text` with each line's runs of blanks made one space and blank lines dropped. Line
+    breaks stay: in a shell a newline ends a command, so `kubectl delete ns prod` and
+    `--dry-run=client` on two lines are not the one-line dry run."""
+    return "\n".join(" ".join(line.split()) for line in text.splitlines() if line.strip())
+
+
 def _shows(question, cmd):
     """Whether `question` shows the command `cmd` as code: a code span (`...`, or a fenced
-    block with its language word) whose text is the whole command, blanks and line breaks
-    counting alike. A part of the command, or the command with more around it, is not it:
-    a yes to `terraform destroy -target=x` is no yes to `terraform destroy`."""
-    want = " ".join(cmd.split())
+    block with its language word) whose text is the whole command, line for line, runs of
+    blanks counting alike. A part of the command, or the command with more around it, is
+    not it: a yes to `terraform destroy -target=x` is no yes to `terraform destroy`."""
+    want = _lines(cmd)
     for ticks, code in _SPAN.findall(question):
         if len(ticks) >= 3 and "\n" in code:
             first, _, rest = code.partition("\n")
             if re.fullmatch(r"[\w+-]*", first.strip()):
                 code = rest                    # the fence's language word
-        if want and " ".join(code.split()) == want:
+        if want and _lines(code) == want:
             return True
     return False
 

@@ -1407,6 +1407,7 @@
  "tests/test_features.py::test_a_write_that_ran_keeps_the_door_spent_even_if_its_post_hook_never_did": {"git": 6},
  "tests/test_features.py::test_a_write_while_the_turns_first_is_still_running_is_denied": {"git": 6},
  "tests/test_features.py::test_a_yes_after_the_turns_door_is_spent_allows_one_more": {"git": 6},
+ "tests/test_features.py::test_a_yes_to_a_oneline_dry_run_is_no_yes_to_the_same_words_on_two_lines": {"git": 1},
  "tests/test_features.py::test_a_yes_to_a_targeted_destroy_is_no_yes_to_the_whole_one": {"git": 1},
  "tests/test_features.py::test_a_yes_to_delete_a_gitlab_issue_by_its_url_names_its_project": {"git": 2},
  "tests/test_features.py::test_a_yes_to_delete_issue_7_opens_its_delete": {"git": 1},

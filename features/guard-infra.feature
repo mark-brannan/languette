@@ -290,6 +290,19 @@ Feature: guard-infra
       When the agent runs `terraform destroy`
       Then the guard denies, naming "Run terraform destroy"
 
+    Scenario: a yes to a one-line dry run is no yes to the same words on two lines
+      Given the transcript holds:
+        """
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_A", "name": "AskUserQuestion", "input": {"questions": [{"question": "Run `kubectl delete namespace prod --dry-run=client`?", "header": "Delete", "multiSelect": false, "options": [{"label": "Run kubectl delete", "description": "a dry run"}, {"label": "Skip", "description": ""}]}]}}]}}
+        {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_A", "content": "User has answered your questions: \"Run `kubectl delete namespace prod --dry-run=client`?\"=\"Run kubectl delete\". You can now continue with the user's answers in mind."}]}}
+        """
+      When the agent runs:
+        """
+        kubectl delete namespace prod
+        --dry-run=client
+        """
+      Then the guard denies, naming "Run kubectl delete"
+
     Scenario: already spent
       Given the transcript holds:
         """
