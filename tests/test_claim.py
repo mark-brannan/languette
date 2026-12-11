@@ -11,7 +11,7 @@ from types import SimpleNamespace
 import pytest
 
 from languette import run
-from languette.verdict import Need, approve, deny
+from languette.verdict import Need, approve, bound, deny
 from languette.world import World
 
 ASK = {"type": "assistant", "message": {"role": "assistant", "content": [{
@@ -234,3 +234,61 @@ def test_a_lost_door_is_denied_with_the_guards_reason():
     findings = [("g0", {"spend": [["door", "claim", "S1", "toolu_B1"]], "lost": "g0: ask for the yes"}, None)]
     out = run._spend(SimpleNamespace(spend=lambda kind, *args: False), "PreToolUse", findings, {})
     assert out == deny("g0: ask for the yes")
+
+
+# --- a yes bound to the command its ask showed ------------------------------------------
+
+E2E, ONE = "npm run e2e", "npm run e2e -- --jobs=1"
+
+
+def _shown(*cmds):
+    """An ask whose question shows each of `cmds` as code, and the user's yes to it."""
+    q = "Run " + " or ".join(f"`{c}`" for c in cmds) + "?"
+    ask = {"type": "assistant", "message": {"role": "assistant", "content": [{
+        "type": "tool_use", "id": "toolu_A", "name": "AskUserQuestion",
+        "input": {"questions": [{"question": q, "options": [{"label": "Run e2e"}]}]}}]}}
+    yes = {"type": "user", "message": {"role": "user", "content": [{
+        "type": "tool_result", "tool_use_id": "toolu_A", "content": "answered"}]},
+        "toolUseResult": {"answers": {q: "Run e2e"}}}
+    return ask, yes
+
+
+def _run(call, cmd):
+    return {"type": "assistant", "message": {"role": "assistant", "content": [{
+        "type": "tool_use", "id": call, "name": "Bash", "input": {"command": cmd}}]}}
+
+
+def _bound_world(tp, call):
+    """A World for `call` whose past calls each want the label bound to their own command."""
+    w = World({}, {"transcript_path": str(tp), "tool_use_id": call})
+    w.wants_of = lambda payload, door: ({bound("Run e2e", payload["tool_input"]["command"]): 1}, False)
+    return w
+
+
+def _bound_claim(tp, call, cmd):
+    wants = {bound("Run e2e", cmd): 1}
+    return _bound_world(tp, call).spend("approvals", wants)
+
+
+def test_a_bound_yes_pays_only_for_a_command_its_ask_showed(tmp_path):
+    tp = tmp_path / "t.jsonl"
+    tp.write_text("".join(json.dumps(r) + "\n" for r in (*_shown(ONE), _run("toolu_B1", E2E))))
+    assert not _bound_claim(tp, "toolu_B1", E2E)
+    assert _bound_claim(tp, "toolu_B1", ONE)
+
+
+def test_a_yes_spent_on_one_command_its_ask_showed_is_gone_for_the_other(tmp_path):
+    tp = tmp_path / "t.jsonl"
+    tp.write_text("".join(json.dumps(r) + "\n" for r in (*_shown(E2E, ONE), _run("toolu_B1", E2E),
+                                                          _run("toolu_B2", ONE))))
+    assert _bound_claim(tp, "toolu_B1", E2E)
+    assert not _bound_claim(tp, "toolu_B2", ONE)
+
+
+def test_two_parallel_hooks_on_two_commands_one_ask_showed_spend_one_click(tmp_path):
+    tp = tmp_path / "t.jsonl"
+    calls = [(f"toolu_B{n:02}", (E2E, ONE)[n % 2]) for n in range(32)]
+    tp.write_text("".join(json.dumps(r) + "\n" for r in (*_shown(E2E, ONE), *(_run(c, cmd) for c, cmd in calls))))
+    with ThreadPoolExecutor(max_workers=16) as ex:
+        results = list(ex.map(lambda c: _bound_claim(tp, *c), calls))
+    assert results == [True] + [False] * 31
