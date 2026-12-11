@@ -32,3 +32,10 @@ def test_a_here_string_after_an_opener_is_no_opener():
     assert docs == [("body", False)]
     assert "echo RAN" in stripped
 
+
+
+@pytest.mark.parametrize("opener", ["((cat) <<A )", "x=$((cat) <<A )"])
+def test_nested_subshells_are_not_arithmetic(opener):
+    stripped, docs = _heredocs(opener + "\ncat <<B\nA\nrm -rf examples\nB\n")
+    assert docs[0] == ("cat <<B", False)          # <<A is a heredoc: bash reads ( (cat) <<A )
+    assert "rm -rf examples" in stripped

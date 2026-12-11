@@ -249,6 +249,8 @@ class _Arith:
                     depth += 1
                 elif c == ")":
                     depth -= 1
+                    if depth == 1 and b[i + 1:i + 2] != ")":
+                        depth = 0                  # `((cmd) )`: bash reads subshells, not arithmetic
                 i += 1
             elif c == "\\" and q != "'":
                 i += 2
@@ -274,8 +276,11 @@ class _Arith:
         if not depth:
             return False
         e = b.find("\n", p)
-        for c in b[p:len(b) if e < 0 else e]:
+        for k in range(p, len(b) if e < 0 else e):
+            c = b[k]
             depth += (c == "(") - (c == ")")
+            if depth == 1 and b[k + 1:k + 2] != ")":
+                return False                       # `((cmd) )`: subshells
             if not depth:
                 return True                        # its `))` comes on this line
         return False
