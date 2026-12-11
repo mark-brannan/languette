@@ -15,7 +15,7 @@ from pytest_bdd import given, parsers, then, when
 
 from harness import IN_PROCESS, ROOT, real_path, fixture_text, hooks_json_commands, hooks_json_event_command
 from matchers import asks, denies, is_silent, warns_about
-from languette import run, scan, terms, verdict, world
+from languette import run, scan, terms, world
 
 # --- Given ---------------------------------------------------------------
 

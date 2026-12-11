@@ -746,6 +746,8 @@ MESSAGES = {
     "bl_relative": "is a relative path, and the guard cannot tell where the command stands",
     "bl_not_read": "is not read yet",
     "unreadable_file": "cannot be read ({err})",
+    "json_invalid": "not JSON ({err})",
+    "json_too_deep": "not JSON (nested too deep to parse)",
     "bl_input_stdin": "the --input payload comes from stdin and no heredoc in the command feeds it",
     "bl_heredoc_live": "the heredoc feeding --input is built at run time (an unquoted delimiter and a $ or backtick)",
     "bl_input_file": "the --input file `{src}` {err}",

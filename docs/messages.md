@@ -181,6 +181,13 @@ infra_need: `{cmd}` {what} (`{rule}`){times}. Cost: {cost}. Instead, look first:
 infra_unattended: `{cmd}` {what} (`{rule}`). Cost: {cost}. Instead, look first: {instead}. In {mode} no one is there to approve it: AskUserQuestion is denied unseen.
 ```
 
+## json
+
+```
+json_invalid: not JSON ({err})
+json_too_deep: not JSON (nested too deep to parse)
+```
+
 ## judged
 
 ```
