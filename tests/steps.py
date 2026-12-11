@@ -274,7 +274,7 @@ def _gh_stub_python(ctx):
     # The Python engine's guards get only the scenario's env, so PATH and the
     # stub log travel there rather than through the shell engine's subprocess.
     ctx.stub_log = ctx.stub_log or ctx.mkdtemp()
-    ctx.env["PATH"] = ctx.stub_dir("gh", "glab") + os.pathsep + real_path()
+    ctx.env["PATH"] = ctx.stub_dir("gh", "glab", "gh-agent") + os.pathsep + real_path()
     ctx.env["LANGUETTE_STUB_LOG"] = ctx.stub_log
 
 

@@ -354,7 +354,7 @@ shows a comment beside what leaves.
 comma-separated, for example `churn-ok,mixed-loops-ok`; empty, the default,
 guards no label.
 
-`review_thread_logins` lists the logins, besides the gh login, whose reply
+`review_thread_logins` lists the logins, besides the login the call acts as (gh's, or the App's for `gh-agent`), whose reply
 lets `guard-review-threads` pass a thread's resolve, comma-separated, for
 example `you,your-app`; empty, the default, counts the gh login alone.
 
