@@ -349,14 +349,20 @@ def test_shfmt_reads_every_feature_command_into_the_awk_rungs_tokens_and_operato
             differ.append(c)
     # require-well-formed's deny rows are refused by design, and so is a heredoc
     # opener alone in an Examples cell, whose body is the scenario's next
-    # lines. Otherwise, a GraphQL query: never run as a command.
+    # lines. Otherwise, a GraphQL query, never run as a command, or an Examples
+    # cell that is no command at all: config.feature's `config` argument, and
+    # wiring.feature's Given steps.
     by_design = set(feature_commands([ROOT / "features/require-well-formed.feature"]))
     refused = [c for c in refused if c not in by_design and not re.fullmatch(r"[^\n]*<<'?EOF'?[^\n]*", c)]
     assert sorted(refused) == sorted([
+        "mutation { addComment(input:{subjectId:\"I_1\", body:\"seen aboard Wanderlust\"}) { clientMutationId } }",
         "mutation { addLabelsToLabelable(input:{labelableId:\"x\",labelIds:[\"y\"]}) { clientMutationId } }",
         "mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{id}}}",
         "mutation($id:ID!,$b:String!){addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:$id,body:$b})"
-        "{comment{url}}}"])
+        "{comment{url}}}",
+        "signed_comments_signature=(",
+        "the plugin's script for \"guard-private-terms\" crashes",
+        "the plugin's script for \"guard-private-terms\" prints a deny"])
     # A ' in a heredoc body: the awk lexer, reading the raw command, opens a
     # quote to the end; the shfmt rung resumes at the next Word. Every guard
     # strips heredoc bodies first, so neither reading reaches one. A " inside
