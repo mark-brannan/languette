@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.0.33](https://github.com/mark-brannan/languette/compare/v0.0.32...v0.0.33) (2026-12-11)
+
+
+### Features
+
+* tell Forgejo and Gitea remotes by host, ask them through tea ([#441](https://github.com/mark-brannan/languette/issues/441)) ([e7de963](https://github.com/mark-brannan/languette/commit/e7de963e4e245209e037dd5de7d7124a212a4386))
+
+
+### Bug Fixes
+
+* **scan:** read a here-string a shell takes; guard-infra sees eksctl delete ([#443](https://github.com/mark-brannan/languette/issues/443)) ([cd855e7](https://github.com/mark-brannan/languette/commit/cd855e7badf5580794bac0adc3d5c2b405a98534))
+
+
+### Documentation
+
+* **research:** split the replay's firings into real and harness ([#442](https://github.com/mark-brannan/languette/issues/442)) ([7f3cc14](https://github.com/mark-brannan/languette/commit/7f3cc1458604fae538ad0de07645db9402110062))
+
+
+### Dependencies
+
+* keep pytest 8 on the 3.9 floor's pins ([#450](https://github.com/mark-brannan/languette/issues/450)) ([45e3277](https://github.com/mark-brannan/languette/commit/45e3277a18aefda37218f0685a596dd4f6899744))
+
 ## [0.0.32](https://github.com/mark-brannan/languette/compare/v0.0.31...v0.0.32) (2026-12-07)
 
 
