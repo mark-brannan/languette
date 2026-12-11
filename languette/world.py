@@ -555,16 +555,14 @@ def _said(answer, label):
     result text, `"<question>"="<answer>"` pairs, is read only for a
     one-question ask, where no question can embed another's pair.
 
-    A label bound to a command (verdict.bound) also needs one of the ask's questions
-    to show that command (_shows): the question proves no yes, but a yes to an ask
-    that never showed the command is not a yes to it."""
+    A label bound to a command (verdict.bound) also needs the question it answered
+    to show that command (_shows): the question proves no yes, but a yes to a
+    question that never showed the command is not a yes to it."""
     label, cmd = unbound(label)
     questions, structured, text = answer
-    if cmd is not None and not any(_shows(q, cmd) for q in questions):
-        return False
     if structured is not None:
-        return any(structured.get(q) == label for q in questions)
-    if len(questions) != 1:
+        return any(structured.get(q) == label and (cmd is None or _shows(q, cmd)) for q in questions)
+    if len(questions) != 1 or not (cmd is None or _shows(questions[0], cmd)):
         return False
     return re.search(r'(?:^|: )' + re.escape(f'"{questions[0]}"="{label}"') + r'(?:\.|$)', text, re.M) is not None
 

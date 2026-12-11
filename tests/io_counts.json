@@ -3190,6 +3190,7 @@
  "tests/test_features.py::test_the_worktree_recipe_leaves_the_base_to_the_reader_where_the_remote_heads_name_is_not_a_plain_word": {"git": 2},
  "tests/test_features.py::test_the_worktree_recipe_names_the_branch_the_remote_head_names": {"git": 2},
  "tests/test_features.py::test_the_write_that_ran_spends_the_door_whatever_another_guard_said_first": {"git": 10},
+ "tests/test_features.py::test_the_yes_must_be_to_the_question_that_showed_the_command": {"git": 1},
  "tests/test_features.py::test_this_door_and_another_plugins_door_do_not_spend_each_other": {"git": 3},
  "tests/test_features.py::test_this_machines_hostname_and_a_name_that_resolves_only_on_a_lan_or_tailnet_is_redacted_to_host[db.internal-allows, rewriting the command to `gh issue comment 3 -R o/r -b \"seen on <host>\"`]": {"git": 2, "run": 1},
  "tests/test_features.py::test_this_machines_hostname_and_a_name_that_resolves_only_on_a_lan_or_tailnet_is_redacted_to_host[example.com-is silent]": {"git": 2, "run": 1},

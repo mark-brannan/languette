@@ -231,13 +231,10 @@ A repo lists its expensive commands in `.languette/ask-first.json`:
 When the agent tries a matching command, the guard denies it and tells the
 agent to ask you first: the exact command, why now, the cost, any cheaper
 form the entry lists under `"cheaper"`, and a button labelled with
-`approve_label`. Click it and the command the question showed runs, once.
-One click is one run: a command that runs it twice needs two, and one in a
-loop or `xargs` is denied whatever you approved. Only your click approves,
-never what the agent wrote in the question; but the click pays only for a
-command the question showed you whole, in backticks, so a yes to
-`kubectl delete pod web-1` is no yes to `kubectl delete namespace prod`.
-A click has no clock: it stands until a run spends it
+`approve_label`. Click it and the command the question showed you, whole, in
+backticks, runs once; no other command. A command that runs it twice needs
+two clicks, and one in a loop or `xargs` is denied whatever you approved.
+Only your click approves. A click has no clock: it stands until a run spends it
 or the transcript ends, across a resume. A timer would make you click twice.
 
 A match may also name `"flags"`, single option letters the command must carry

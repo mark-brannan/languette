@@ -493,6 +493,15 @@ Feature: ask-first
         | npm run e2e -- --jobs=16      | denies    | the same label, more cores    |
         | npm ci && npm run e2e -- --jobs=1 | denies | the command with more around it |
 
+    Scenario: the yes must be to the question that showed the command
+      Given the transcript holds:
+        """
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_A", "name": "AskUserQuestion", "input": {"questions": [{"question": "Run `npm run e2e`?", "header": "Walk", "multiSelect": false, "options": [{"label": "Skip", "description": ""}, {"label": "Not now", "description": ""}]}, {"question": "Anything else?", "header": "More", "multiSelect": false, "options": [{"label": "Run e2e", "description": ""}, {"label": "No", "description": ""}]}]}}]}}
+        {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_A", "content": "Your questions have been answered."}]}, "toolUseResult": {"answers": {"Run `npm run e2e`?": "Skip", "Anything else?": "Run e2e"}}}
+        """
+      When the agent runs `npm run e2e`
+      Then the guard denies
+
     Scenario: a fenced block shows the command
       Given the transcript holds:
         """
