@@ -9,6 +9,7 @@ import re
 
 _DPART = r"""'[^'\n]*'|"[^"\n]*"|\\."""
 _OPENER = re.compile(r"(?<!<)<<-?[ \t]*(?:[A-Za-z_]|" + _DPART + r")(?:[A-Za-z0-9_]|" + _DPART + r")*")
+_OPENER_NEXT = re.compile(_OPENER.pattern.replace("(?<!<)", "", 1))   # after an opener, what came before it is not read
 _ASSIGN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
 # A word's run-time part that names one variable: $NAME or ${NAME}, the name in group 1 or 2.
 VAR_REF = re.compile(r"\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))")
@@ -222,6 +223,52 @@ def _closing(b, closers, d, q):
     return None
 
 
+_ARITH = re.compile(r"\$\(\(|(?:^|(?<=[\s;|&(]))\(\(")
+
+
+def _arith_spans(b):
+    """[(start, end)] of each arithmetic `$(( ))` or command-position `(( ))` in b, end just
+    past its `))`. A `<<` inside one is a shift, not a heredoc opener. One whose `))` never
+    comes is no span, so the text after it is read as it always was. A backslashed or
+    single-quoted opener is skipped; a double-quoted `$(( ))` still expands, so it counts."""
+    spans, at = [], 0
+    while True:
+        m = _ARITH.search(b, at)
+        if not m:
+            return spans
+        if m.start() and b[m.start() - 1] == "\\":
+            at = m.end()
+            continue
+        depth, i, L = 2, m.end(), len(b)
+        while i < L and depth:
+            c = b[i]
+            if c == "\\":
+                i += 1
+            elif c == "(":
+                depth += 1
+            elif c == ")":
+                depth -= 1
+            i += 1
+        if depth:
+            at = m.end()
+            continue
+        spans.append((m.start(), i))
+        at = i
+
+
+def _find_opener(b, spans, pos, end, after=False):
+    """The first heredoc opener of b[pos:end] that sits outside every arithmetic span;
+    after says an opener ended at pos, so a `<` before it is not looked back at."""
+    while True:
+        m = (_OPENER_NEXT if after else _OPENER).search(b, pos, end)
+        if not m:
+            return None
+        k = bisect.bisect_right(spans, (m.start(), len(b) + 1)) - 1
+        if k < 0 or spans[k][1] <= m.start():
+            return m
+        pos = spans[k][1]
+
+
 def _heredocs(b):
     """(stripped, [(body, quoted)]) -- the awk's sw_heredocs walk. Every opener
     on a line takes its body in turn from the lines below; the rest of the
@@ -238,15 +285,15 @@ def _heredocs(b):
     search resumes after each heredoc, never inside what it kept, so a `<<X`
     in a kept substitution cannot pair with a later X line. The walk reads b
     once: each closing line is looked up, not searched for."""
-    done, docs, at, closers = [], [], 0, None
+    done, docs, at, closers, spans = [], [], 0, None, _arith_spans(b)
     while True:
-        m = _OPENER.search(b, at)
+        m = _find_opener(b, spans, at, len(b))
         if not m:
             done.append(b[at:])
             return "".join(done), docs
         head = b[at:m.start()]
         nl = _line_end(b, m.start())  # the opener's logical line, not its first physical one
-        seg, q = (b[m.start():], len(b)) if nl < 0 else (b[m.start():nl], nl + 1)
+        end, q = (len(b), len(b)) if nl < 0 else (nl, nl + 1)
         delims = []
 
         def opener(o):
@@ -254,12 +301,12 @@ def _heredocs(b):
             d = re.sub(r"""["'\\]""", "", raw)
             delims.append((d, d != raw))
             return " HEREDOC "
-        out, m = "", _OPENER.search(seg)
+        out, cur = "", m.start()
         while m:                            # the awk's per-line loop: each search
-            out += seg[:m.start()] + opener(m)  # starts afresh after the last opener
-            seg = seg[m.end():]
-            m = _OPENER.search(seg)
-        seg = out + seg
+            out += b[cur:m.start()] + opener(m)  # starts afresh after the last opener
+            cur = m.end()
+            m = _find_opener(b, spans, cur, end, True)
+        seg = out + b[cur:end]
         subs, closed = "", nl >= 0
         for d, quoted in delims:
             body = ""

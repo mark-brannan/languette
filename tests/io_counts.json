@@ -13,6 +13,7 @@
  "tests/test_features.py::test_a__heredoc_body_tabindented_is_not_run": {"git": 1},
  "tests/test_features.py::test_a__in_a_comment_does_not_close_a_substitution_in_a_heredoc_body": {"git": 1},
  "tests/test_features.py::test_a__inside_a_heredoc_body_is_text_not_a_redirect_that_vouches_for_a_path": {"git": 3},
+ "tests/test_features.py::test_a__inside_arithmetic_is_a_shift_so_the_lines_below_it_are_still_commands": {"git": 1},
  "tests/test_features.py::test_a__inside_nested_quotes_does_not_close_a_substitution_in_a_heredoc_body": {"git": 1},
  "tests/test_features.py::test_a__is_escaped_wherever_a_bare_word_has_the_path_not_only_at_its_start": {"git": 3, "run": 1},
  "tests/test_features.py::test_a__running_past_the_opener_line_puts_the_body_after_its_end": {"git": 1},
