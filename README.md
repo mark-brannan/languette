@@ -231,11 +231,11 @@ A repo lists its expensive commands in `.languette/ask-first.json`:
 When the agent tries a matching command, the guard denies it and tells the
 agent to ask you first: the exact command, why now, the cost, any cheaper
 form the entry lists under `"cheaper"`, and a button labelled with
-`approve_label`. Click it and the command the question showed you, whole, in
-backticks, runs once; no other command. A command that runs it twice needs
-two clicks, and one in a loop or `xargs` is denied whatever you approved.
-Only your click approves. A click has no clock: it stands until a run spends it
-or the transcript ends, across a resume. A timer would make you click twice.
+`approve_label`. Click it and the command the question showed you, whole, as
+code (in backticks or a fenced block), runs once; no other command. A command
+that runs it twice needs two clicks, and one in a loop or `xargs` is denied
+whatever you approved. Only your click approves. A click has no clock: it
+stands until a run spends it or the transcript ends, across a resume. A timer would make you click twice.
 
 A match may also name `"flags"`, single option letters the command must carry
 (`{"cmd": "rm", "flags": ["r"]}` matches `rm -rf x`), and `"except"`, whole

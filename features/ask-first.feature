@@ -511,6 +511,33 @@ Feature: ask-first
       When the agent runs `npm run e2e`
       Then the guard is silent
 
+    Scenario: a command that holds a backtick is shown in a fenced block
+      Given the transcript holds:
+        """
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_A", "name": "AskUserQuestion", "input": {"questions": [{"question": "Run this?\n```\nnpm run e2e -- --grep='a `b` c'\n```", "header": "Walk", "multiSelect": false, "options": [{"label": "Run e2e", "description": "46 min"}, {"label": "Skip", "description": ""}]}]}}]}}
+        {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_A", "content": "Your questions have been answered."}]}, "toolUseResult": {"answers": {"Run this?\n```\nnpm run e2e -- --grep='a `b` c'\n```": "Run e2e"}}}
+        """
+      When the agent runs `npm run e2e -- --grep='a `b` c'`
+      Then the guard is silent
+
+    Scenario: single backticks cannot show a command that holds one
+      Given the transcript holds:
+        """
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_A", "name": "AskUserQuestion", "input": {"questions": [{"question": "Run `npm run e2e -- --grep='a `b` c'`?", "header": "Walk", "multiSelect": false, "options": [{"label": "Run e2e", "description": "46 min"}, {"label": "Skip", "description": ""}]}]}}]}}
+        {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_A", "content": "Your questions have been answered."}]}, "toolUseResult": {"answers": {"Run `npm run e2e -- --grep='a `b` c'`?": "Run e2e"}}}
+        """
+      When the agent runs `npm run e2e -- --grep='a `b` c'`
+      Then the guard denies, naming "a fenced block if it holds a backtick"
+
+    Scenario: a no-break space is no blank
+      Given the transcript holds:
+        """
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_A", "name": "AskUserQuestion", "input": {"questions": [{"question": "Run `npm run e2e -- --jobs=1`?", "header": "Walk", "multiSelect": false, "options": [{"label": "Run e2e", "description": "46 min"}, {"label": "Skip", "description": ""}]}]}}]}}
+        {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_A", "content": "Your questions have been answered."}]}, "toolUseResult": {"answers": {"Run `npm run e2e -- --jobs=1`?": "Run e2e"}}}
+        """
+      When the agent runs `npm run e2e -- --jobs=1`
+      Then the guard denies
+
     Scenario: one click on an ask that showed two commands pays for one run
       Given the transcript holds:
         """

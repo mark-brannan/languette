@@ -384,8 +384,8 @@ MESSAGES = {
     "ask_first_need": (
         "`{id}` ({path}) needs the user's approval for each run{times}. Cost: {cost}.{cheaper}"
         " If a cheaper form answers the question, use it instead. Otherwise call AskUserQuestion: "
-        "give the exact command, whole and in backticks (`{cmd}`), why it must run now, and the "
-        "cost above, with one option labelled exactly \"{label}\" and one to skip. "
+        "give the exact command, whole and in backticks (`{cmd}`; a fenced block if it holds a "
+        "backtick), why it must run now, and the cost above, with one option labelled exactly \"{label}\" and one to skip. "
         "One approval is one run of the command the question shows; ask again before running it again."
     ),
     "ask_first_unattended": (
@@ -605,7 +605,7 @@ MESSAGES = {
     "infra_need": (
         "`{cmd}` {what} (`{rule}`){times}. Cost: {cost}. Instead, look first: {instead}."
         " If the user then wants this run, call AskUserQuestion: give the exact command, whole and in "
-        "backticks, why it must run now and the cost above, with one option labelled exactly \"{label}\" "
+        "backticks (a fenced block if it holds a backtick), why it must run now and the cost above, with one option labelled exactly \"{label}\" "
         "and one to skip. One approval is one run of the command the question shows; ask again before "
         "running it again."
     ),

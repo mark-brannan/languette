@@ -535,8 +535,12 @@ _SPAN = re.compile(r"(`+)(.+?)(?<!`)\1(?!`)", re.S)
 def _lines(text):
     """`text` with each line's runs of blanks made one space and blank lines dropped. Line
     breaks stay: in a shell a newline ends a command, so `kubectl delete ns prod` and
-    `--dry-run=client` on two lines are not the one-line dry run."""
-    return "\n".join(" ".join(line.split()) for line in text.splitlines() if line.strip())
+    `--dry-run=client` on two lines are not the one-line dry run. A blank is what a shell
+    splits words on, a space or a tab, and a line ends at \\n (or \\r\\n) only: str.split
+    would also take a no-break space for a blank, so `rm -rf a b` would show `rm -rf a<NBSP>b`,
+    one file of another name."""
+    lines = (re.sub(r"[ \t]+", " ", line).strip(" \t") for line in re.split(r"\r?\n", text))
+    return "\n".join(line for line in lines if line)
 
 
 def _shows(question, cmd):
