@@ -223,50 +223,76 @@ def _closing(b, closers, d, q):
     return None
 
 
-_ARITH = re.compile(r"\$\(\(|(?:^|(?<=[\s;|&(]))\(\(")
+class _Arith:
+    """Whether a position of b sits inside arithmetic, `$(( ))` or a command-position `(( ))`,
+    where a `<<` is a shift, not a heredoc opener. Read forward from a logical line's start
+    (reset), through quotes and comments as the lexer reads them; arithmetic ends at its `))`
+    and never runs past a newline, and one whose `))` does not come on the line is no
+    arithmetic, so the lines below it are read as they always were. Positions asked in
+    increasing order are read once."""
 
+    def __init__(self, b):
+        self.b = b
+        self.reset(0)
 
-def _arith_spans(b):
-    """[(start, end)] of each arithmetic `$(( ))` or command-position `(( ))` in b, end just
-    past its `))`. A `<<` inside one is a shift, not a heredoc opener. One whose `))` never
-    comes is no span, so the text after it is read as it always was. A backslashed or
-    single-quoted opener is skipped; a double-quoted `$(( ))` still expands, so it counts."""
-    spans, at = [], 0
-    while True:
-        m = _ARITH.search(b, at)
-        if not m:
-            return spans
-        if m.start() and b[m.start() - 1] == "\\":
-            at = m.end()
-            continue
-        depth, i, L = 2, m.end(), len(b)
-        while i < L and depth:
+    def reset(self, at):
+        self.i, self.q, self.depth = at, "", 0
+
+    def inside(self, p):
+        b, i, q, depth = self.b, self.i, self.q, self.depth
+        while i < p:
             c = b[i]
-            if c == "\\":
+            if depth:
+                if c == "\n":
+                    depth = 0                      # arithmetic does not run onto the next line
+                elif c == "(":
+                    depth += 1
+                elif c == ")":
+                    depth -= 1
                 i += 1
-            elif c == "(":
-                depth += 1
-            elif c == ")":
-                depth -= 1
-            i += 1
-        if depth:
-            at = m.end()
-            continue
-        spans.append((m.start(), i))
-        at = i
+            elif c == "\\" and q != "'":
+                i += 2
+            elif q == "'":
+                q = "" if c == "'" else q
+                i += 1
+            elif b.startswith("$((", i):
+                depth, i = 2, i + 3
+            elif q == '"':
+                q = "" if c == '"' else q
+                i += 1
+            elif c in "'\"":
+                q = c
+                i += 1
+            elif c == "#" and (i == 0 or b[i - 1] in " \t\n;|&("):
+                e = b.find("\n", i)
+                i = len(b) if e < 0 else e
+            elif b.startswith("((", i) and (i == 0 or b[i - 1] in " \t\n;|&"):
+                depth, i = 2, i + 2
+            else:
+                i += 1
+        self.i, self.q, self.depth = i, q, depth
+        if not depth:
+            return False
+        e = b.find("\n", p)
+        for c in b[p:len(b) if e < 0 else e]:
+            depth += (c == "(") - (c == ")")
+            if not depth:
+                return True                        # its `))` comes on this line
+        return False
 
 
-def _find_opener(b, spans, pos, end, after=False):
-    """The first heredoc opener of b[pos:end] that sits outside every arithmetic span;
-    after says an opener ended at pos, so a `<` before it is not looked back at."""
+def _find_opener(b, arith, pos, end, after=False):
+    """The first heredoc opener of b[pos:end] that sits outside arithmetic; after says an
+    opener ended at pos, so a `<` before it is not looked back at (only there: a `<<<x`
+    further on is a here-string)."""
     while True:
-        m = (_OPENER_NEXT if after else _OPENER).search(b, pos, end)
+        m = _OPENER_NEXT.match(b, pos, end) if after else None
+        m = m or _OPENER.search(b, pos + after, end)
         if not m:
             return None
-        k = bisect.bisect_right(spans, (m.start(), len(b) + 1)) - 1
-        if k < 0 or spans[k][1] <= m.start():
+        if not arith.inside(m.start()):
             return m
-        pos = spans[k][1]
+        pos, after = m.end(), False
 
 
 def _heredocs(b):
@@ -285,9 +311,10 @@ def _heredocs(b):
     search resumes after each heredoc, never inside what it kept, so a `<<X`
     in a kept substitution cannot pair with a later X line. The walk reads b
     once: each closing line is looked up, not searched for."""
-    done, docs, at, closers, spans = [], [], 0, None, _arith_spans(b)
+    done, docs, at, closers, arith = [], [], 0, None, _Arith(b)
     while True:
-        m = _find_opener(b, spans, at, len(b))
+        arith.reset(at)
+        m = _find_opener(b, arith, at, len(b))
         if not m:
             done.append(b[at:])
             return "".join(done), docs
@@ -305,7 +332,7 @@ def _heredocs(b):
         while m:                            # the awk's per-line loop: each search
             out += b[cur:m.start()] + opener(m)  # starts afresh after the last opener
             cur = m.end()
-            m = _find_opener(b, spans, cur, end, True)
+            m = _find_opener(b, arith, cur, end, True)
         seg = out + b[cur:end]
         subs, closed = "", nl >= 0
         for d, quoted in delims:

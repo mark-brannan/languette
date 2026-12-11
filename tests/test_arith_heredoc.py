@@ -20,3 +20,15 @@ def test_a_real_opener_beside_arithmetic_still_takes_its_body():
 def test_an_arithmetic_that_never_closes_reads_as_before():
     stripped, docs = _heredocs("echo $((1 <<EOF\nrm x\nEOF\n")
     assert docs == [("rm x", False)]              # no `))`: the opener is a heredoc
+
+
+def test_a_quoted_arithmetic_opener_hides_nothing():
+    text = "echo '$(('\ncat <<A '))'\nx <<B\nA\necho RAN\nB\n"
+    assert "echo RAN" in _heredocs(text)[0]
+
+
+def test_a_here_string_after_an_opener_is_no_opener():
+    stripped, docs = _heredocs("cat <<A <<<x\nbody\nA\necho RAN\nx\n")
+    assert docs == [("body", False)]
+    assert "echo RAN" in stripped
+
