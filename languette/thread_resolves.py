@@ -9,8 +9,8 @@ A Bash call that resolves a review thread (`gh api graphql` whose query, in
 its fields, in a file a field or --input names, or in a heredoc fed to
 --input, holds a resolveReviewThread mutation) names each thread by its PRRT_
 id. The guard reads every such thread from GitHub, through `gh api graphql`,
-and denies unless the current gh login, or a login the review_thread_logins
-setting lists, replied after the bot's last comment, and that reply names a
+and denies unless the login the call acts as (gh's, or the App's for gh-agent), or a
+login the review_thread_logins setting lists, replied after the bot's last comment, and that reply names a
 commit or a link. A listed login's comment is a reply unless it opens the
 thread. It checks that a record is named, not that the commit exists. A thread
 no bot commented on passes. A query that opens with `{` or `query` is a read
@@ -18,7 +18,7 @@ whatever it holds, since GraphQL runs no mutation from it. A `gh api graphql`
 whose query it cannot read otherwise (a run-time word, a file it cannot open
 or another command could rewrite, stdin with no heredoc), an id it cannot
 read, or a `gh api` whose endpoint is built at run time and could be graphql,
-is a deny that says so; GitHub that cannot answer is an ask. Only gh is read:
+is a deny that says so; GitHub that cannot answer is an ask. Only gh and gh-agent are read:
 a POST to the GraphQL endpoint by another client (curl, a script) is not.
 """
 
@@ -32,6 +32,8 @@ from languette.verdict import Need, ask, deny
 
 OPTION = "CLAUDE_PLUGIN_OPTION_REVIEW_THREAD_LOGINS"
 RESOLVE = re.compile(r"(?<![A-Za-z0-9_])resolveReviewThread(?![A-Za-z0-9_])")
+# gh, or gh-agent, which runs gh as the agent's App: either resolves a thread.
+GH_CLIENT = re.compile(r"(?:^|/)gh(?:-agent)?\Z")
 THREAD = re.compile(r"PRRT_[A-Za-z0-9_-]+")
 BOTS = frozenset("coderabbitai claude copilot-pull-request-reviewer github-actions".split())
 SHA = re.compile(r"(?<![0-9A-Za-z])[0-9a-f]{7,40}(?![0-9A-Za-z])", re.I)
@@ -97,11 +99,11 @@ def _calls(doc, command, cwd, home):
     buf = command.replace("HEREDOC", "HEREDOC_") + "\n"      # a typed HEREDOC must not pass for scan's mark
     hd = "\n".join(_decoded(b) for b in doc.heredoc_bodies(buf))
     scans = [(doc.scan(t), nested) for t, nested in doc.texts(text=buf)]
-    alone, moved = sw.alone(scans, sw.GH), paths.moves_directory(scans)
+    alone, moved = sw.alone(scans, GH_CLIENT), paths.moves_directory(scans)
     out = []
     for s, nested in scans:
         for a, b in s.segments():
-            g = sw.cmd_index(s, a, b, sw.GH, nested) if a <= b else None
+            g = sw.cmd_index(s, a, b, GH_CLIENT, nested) if a <= b else None
             if g is None:
                 continue
             fields, inputs, words = _args(s, g, b)
@@ -113,7 +115,7 @@ def _calls(doc, command, cwd, home):
                 if any(_maybe_graphql(sw.word(s, i)) for i in live_at):
                     out.append({"why": "the endpoint is built at run time"})
                 continue
-            rec = {"text": "\n".join(words), "qfiles": [], "files": [], "stdin": False, "live": bool(live_at),
+            rec = {"client": sw.basename(sw.word(s, g)), "text": "\n".join(words), "qfiles": [], "files": [], "stdin": False, "live": bool(live_at),
                    "why": None}
 
             def file(p, key):
@@ -162,8 +164,8 @@ def _read(p):
 
 
 def _resolves(calls):
-    """(thread ids, why): the PRRT_ ids each resolving gh call of `calls` (_calls's records)
-    names, in order, and why one of them cannot be read, or None."""
+    """([(thread id, client)], why): the PRRT_ ids each resolving gh call of `calls` (_calls's
+    records) names with the client that call runs, in order, and why one of them cannot be read, or None."""
     ids = []
     for rec in calls:
         if rec["why"]:
@@ -185,7 +187,7 @@ def _resolves(calls):
         found = THREAD.findall(text)
         if not found or rec["live"]:
             return ids, "the thread id is built at run time or not in the command"
-        ids += found
+        ids += [(t, rec["client"]) for t in found]
     return list(dict.fromkeys(ids)), None
 
 
@@ -223,12 +225,13 @@ def _judge(guard, tid, viewer, comments, also=()):
     return None
 
 
-def _thread(cwd, tid):
-    """(viewer login, comments), or a reason GitHub could not be read."""
+def _thread(cwd, tid, client="gh"):
+    """(viewer login, comments), or a reason GitHub could not be read. The thread is read
+    through the client that resolves it, so the viewer is the login that call acts as."""
     try:
-        rc, out, err = yield Need("run", cwd, TIMEOUT, "gh", "api", "graphql", "-f", f"query={QUERY}", "-f", f"id={tid}")
+        rc, out, err = yield Need("run", cwd, TIMEOUT, client, "api", "graphql", "-f", f"query={QUERY}", "-f", f"id={tid}")
     except Exception as e:  # noqa: BLE001 -- gh missing or hung: the reason is the ask
-        return f"gh did not run ({type(e).__name__})"
+        return f"{client} did not run ({type(e).__name__})"
     if rc != 0:
         return f"gh exited {rc}: {(err or out).strip()[:200]}"
     try:
@@ -263,8 +266,8 @@ def replies(doc, guard, found):
     ids, why = yield from _resolves(found["calls"])
     if why:
         return deny(say("rt_unknown_thread", guard=guard, why=why, do=DO))
-    for tid in ids:
-        got = yield from _thread(cwd, tid)
+    for tid, client in ids:
+        got = yield from _thread(cwd, tid, client)
         if isinstance(got, str):
             return ask(say("rt_unreadable", guard=guard, tid=tid, got=got))
         v = _judge(guard, tid, *got, sw.listed((doc.env or {}).get(OPTION)))

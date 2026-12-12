@@ -32,7 +32,7 @@ Feature: guard-review-threads
   a Bot, a login ending in `[bot]`, or one of coderabbitai, claude,
   copilot-pull-request-reviewer and github-actions; the gh login's own
   comments are replies, even when that login is a bot. The guard checks that a
-  reply names a record, not that the commit exists. Only gh is read: a POST to
+  reply names a record, not that the commit exists. Only gh and gh-agent are read: a POST to
   the GraphQL endpoint by another client (curl, a script) is not this guard's.
 
   Background:
@@ -229,6 +229,21 @@ Feature: guard-review-threads
       | command                                                                                                       | note                    |
       | gh api graphql -f query='mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{id}}}' -F id=@ids.txt | the id read from a file |
       | gh api graphql -f query='mutation{resolveReviewThread(input:{threadId:"PRRT_t1"}){thread{id}}}' --field=note=@n.txt | another field from a file |
+
+  Scenario Outline: a resolve through gh-agent is read like one through gh
+    Given GH_AGENT_LOGIN is "app[bot]"
+    And review thread "PRRT_t1" holds:
+      | type | author       | body                   |
+      | Bot  | coderabbitai | Consider a rename.     |
+      | Bot  | <replier>    | <reply>                |
+    When the agent runs `gh-agent api graphql -f query='mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{isResolved}}}' -f id=PRRT_t1`
+    Then the guard <outcome>
+
+    Examples:
+      | replier | reply             | outcome                                  | note                                  |
+      | app     | Fixed in 3f2a9c1. | is silent                                | the App's reply counts as the agent's |
+      | app     | Done.             | denies, naming "names no commit"         | the App's reply names no record       |
+      | me      | Fixed in 3f2a9c1. | denies, naming "no reply from app[bot]" | the user's reply is not the App's     |
 
   Scenario Outline: a bot's own login replying with the fix may resolve its thread
     Given GH_LOGIN is "<viewer>"
