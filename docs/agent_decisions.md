@@ -836,3 +836,6 @@ heading is the UTC stamp, so `agent_decisions.md#<stamp>` links one entry.
 
 ### 20261212t135737z
 - tests/io_counts.json left untouched: no pin moves (in-process scenarios name no guard; the new row is @hook, unpinned); suite green against existing pins Undo: regenerate with LANGUETTE_PIN_IO=update and commit ([#462](https://github.com/mark-brannan/languette/pull/462))
+
+### 20261212t135745z
+- new scenario placed in features/wiring.feature, not guard-recursive-delete.feature: it is about the runner's wiring Undo: move the scenario ([#462](https://github.com/mark-brannan/languette/pull/462))
