@@ -22,6 +22,10 @@ request whose target or source is the branch.
   no timeout or gtimeout          -> ask; gh is never run unbounded
   a branch named by a variable or a glob, or git pointed at another
   repository (-C, --git-dir, GIT_DIR=)  -> ask
+
+A deletion after a `cd` is looked up where it runs (cd_tracking.cwds), so it gets the
+verdict it would get from a session started there; a directory the cd leaves unknown,
+or more than one it may run in, asks.
 """
 
 import json
@@ -29,6 +33,7 @@ import re
 from urllib.parse import unquote
 
 from languette import scan as sw
+from languette.cd_tracking import cd_present, cwds, _abspath
 from languette.refs import remote_url
 from languette.messages import say
 from languette.verdict import Need, ask, deny
@@ -63,7 +68,7 @@ def _emit(out, repo, ref, forge=None):
     out.append((repo, "?" if sw.UNREADABLE.search(ref) else ref, forge))
 
 
-def _git_push(s, a, b, nested, out):
+def _git_push(s, a, b, nested, out, here):
     g = sw.cmd_index(s, a, b, sw.GIT, nested)
     if g is None:
         return
@@ -71,7 +76,7 @@ def _git_push(s, a, b, nested, out):
     if call.verb != "push" or s.k[call.sub] != "w":
         return
     # Another repository's remote: -C, --git-dir or GIT_DIR=; a work tree moves no remote.
-    repo = "?" if any(kind != "WORKTREE" for kind, _, _ in call.places) else "-"
+    repo = "?" if any(kind != "WORKTREE" for kind, _, _ in call.places) else here
     words, skip, delete = [], False, False
     valued = [v for v in sw.GIT_PUSH_VALUE if v.startswith("--")]
     for i in call.args:
@@ -101,7 +106,7 @@ def _git_push(s, a, b, nested, out):
             _emit(out, repo, w)
 
 
-def _gh_api(s, a, b, nested, out):
+def _gh_api(s, a, b, nested, out, here):
     g = sw.cmd_index(s, a, b, sw.CLIENTS, nested)
     v = sw.gh_verb(s, g + 1, b) if g is not None else None
     if v is None or sw.word(s, v) != "api":
@@ -111,18 +116,18 @@ def _gh_api(s, a, b, nested, out):
     m = _GL_BRANCH.fullmatch(api.path) if cli == "glab" else None
     if api.method == "DELETE" and m:
         # :id is the cwd's project; anything else names one glab -R reads.
-        _emit(out, sw.gl_project(unquote(m.group(1))), unquote(m.group(2)), "gitlab")
+        _emit(out, _cwd_or(sw.gl_project(unquote(m.group(1))), here), unquote(m.group(2)), "gitlab")
         return
     sweep = _GL_MERGED.fullmatch(api.path) if cli == "glab" else None
     if api.method == "DELETE" and sweep:
-        _emit(out, sw.gl_project(unquote(sweep.group(1))), "?", "gitlab")      # no branch is named: open_prs asks
+        _emit(out, _cwd_or(sw.gl_project(unquote(sweep.group(1))), here), "?", "gitlab")      # no branch is named: open_prs asks
         return
     if cli == "glab" or api.method != "DELETE" or "refs/heads/" not in api.path:
         return
     # The endpoint names its repository; {owner}/{repo} is the cwd's.
     repo, w = "?", api.path
     if "{owner}/{repo}/" in w:
-        repo = "-"
+        repo = here
     else:
         m = _REPO.search(w)
         if m:
@@ -132,18 +137,43 @@ def _gh_api(s, a, b, nested, out):
     _emit(out, repo, w[w.index("refs/heads/") + len("refs/heads/"):], "github")
 
 
+def _cwd_or(repo, here):
+    return here if repo == "-" else repo
+
+
+def _here(places, a, start):
+    """Where segment a runs, as deletions() names it: "-" for the session's cwd, an
+    absolute directory a cd moved it to, "?" when it is unknown or may be more than one."""
+    if places is None:
+        return "-"
+    p = places[a]
+    if p == {start}:
+        return "-"
+    return next(iter(p)) if len(p) == 1 and None not in p else "?"
+
+
 def deletions(doc):
     """[(repo, branch, forge)] for each remote-branch deletion in the command, in order: repo
-    is "-" for the cwd's repository, "owner/name" when the command names one,
-    "?" when git is pointed elsewhere; a branch of "?" is not a literal name; forge is the
-    scan.FORGES key a forge client's API call names, None for git's, the cwd's remote's."""
+    is "-" for the cwd's repository, an absolute directory a cd moved the call to,
+    "owner/name" when the command names one, "?" when git is pointed elsewhere or the
+    directory is unknown; a branch of "?" is not a literal name; forge is the
+    scan.FORGES key a forge client's API call names, None for git's, the remote's where it runs."""
     out = []
-    for text, nested in doc.texts():
-        s = doc.scan(text)
+    cwd = doc.payload.get("cwd")
+    start = _abspath(cwd) if isinstance(cwd, str) and cwd.startswith("/") else None
+    scans = [(doc.scan(text), nested) for text, nested in doc.texts()]
+    # A nested text starts where the session does only when no outer text moves.
+    moved = any(cd_present(s) for s, nested in scans if not nested)
+    cdpath = bool(doc.env.get("CDPATH")) or any("CDPATH=" in w for s, _ in scans for w in s.w)
+    for s, nested in scans:
+        places = None
+        if moved or cd_present(s):
+            places = cwds(s, None if nested and moved else start, doc.env.get("HOME"), cdpath)
         for a, b in s.segments():
             if a <= b:
-                _git_push(s, a, b, nested, out)
-                _gh_api(s, a, b, nested, out)
+                here = _here(places, a, start)
+                _git_push(s, a, b, nested, out, here)
+                _gh_api(s, a, b, nested, out, here)
     return out
 
 
@@ -164,8 +194,8 @@ def deleted(doc):
 def open_prs(doc, guard, found):
     """The `open-prs` handler: asks the forge, through its client's PR list under a timeout
     (`gh pr list`, `glab mr list`), whether an open PR names a deleted branch as its base or
-    its head; asks when it cannot tell. git's deletion is on the cwd's remote's forge,
-    GitHub's unless that remote is a GitLab one."""
+    its head; asks when it cannot tell. git's deletion is on the forge of the remote where it
+    runs, GitHub's unless that remote is a GitLab one; a deletion a cd moved is looked up there."""
     deleted = found["deleted"]
     if any(b == "?" for _, b, _ in deleted):
         forges = {f for _, b, f in deleted if b == "?"}
@@ -174,11 +204,14 @@ def open_prs(doc, guard, found):
     if any(r == "?" for r, _, _ in deleted):
         return ask(say("sb_other_repo", guard=guard))
     cwd = doc.payload["cwd"]
-    here = None
-    if any(f is None for _, _, f in deleted):
-        r = sw.remote((yield from remote_url(cwd)) or "")
-        here = r.forge if r and r.forge in _LISTS else None
-    deleted = [(r, b, f or here or "github") for r, b, f in deleted]
+
+    def where(repo):
+        return repo if repo.startswith("/") else cwd
+    remotes = {}
+    for d in dict.fromkeys(where(r) for r, _, f in deleted if f is None):
+        r = sw.remote((yield from remote_url(d)) or "")
+        remotes[d] = r.forge if r and r.forge in _LISTS else None
+    deleted = [(r, b, f or remotes.get(where(r)) or "github") for r, b, f in deleted]
     for forge in dict.fromkeys(f for _, _, f in deleted):
         if not (yield Need("which", _LISTS[forge]["cli"])):
             return ask(say("sb_no_gh", guard=guard, cli=_LISTS[forge]["cli"]))
@@ -195,8 +228,8 @@ def open_prs(doc, guard, found):
         key, sigil = row["number"]
         for (side, field), base in zip(row["sides"], (True, False)):
             argv = [bound, str(TIMEOUT), row["cli"], *row["argv"]]
-            argv += [side, b] if repo == "-" else ["-R", repo, side, b]
-            out = yield Need("pr-list", cwd, *argv, *row["json"])
+            argv += [side, b] if repo == "-" or repo.startswith("/") else ["-R", repo, side, b]
+            out = yield Need("pr-list", where(repo), *argv, *row["json"])
             if not out:
                 return _unreadable(guard, b, row["list"])
             try:

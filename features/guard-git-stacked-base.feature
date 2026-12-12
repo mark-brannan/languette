@@ -19,8 +19,8 @@ Feature: guard-git-stacked-base
 
   The verdicts are not symmetric. An open PR found is a deny: destructive and
   known, not guessed. GitHub unreachable (no gh, no auth, an API error), a
-  repository other than the session's (`git -C`, `--git-dir`, `GIT_DIR=`),
-  or a gh call that hangs or cannot be bounded by timeout is an ask: a deny
+  repository other than the session's (`git -C`, `--git-dir`, `GIT_DIR=`, or
+  a `cd` that leaves the directory unknown), or a gh call that hangs or cannot be bounded by timeout is an ask: a deny
   there would refuse every remote deletion on a machine that can make them,
   and an unbounded gh would stall the hook until the harness kills it, and a
   killed hook is not a decision. A command that does not parse is a deny:
@@ -93,6 +93,34 @@ Feature: guard-git-stacked-base
       | glab api -X DELETE projects/:id/repository/branches/claude%2Fbase-branch | denies, naming "!1 stacked change" | 20 glab mr list --target-branch claude/base-branch |
       | glab api -X DELETE projects/g%2Fq/repository/branches/claude%2Fbase-branch | denies, naming "GitLab does not retarget" | 20 glab mr list -R g/q --target-branch claude/base-branch |
       | git push origin --delete claude/spare                                    | is silent | 20 glab mr list --source-branch claude/spare -F json |
+
+  # The session starts in {TMP}, a GitHub-less directory, and the GitLab clone is
+  # elsewhere: a deletion after a cd into the clone asks GitLab, as it would from a
+  # session started there; one that may run in either directory asks.
+  Scenario Outline: a deletion after a cd is looked up where it runs
+    Given a clone of "https://gitlab.com/g/p.git" at "{TMP}/gl" on branch "claude/topic"
+    When the agent runs `<command>`
+    Then the guard <verdict>
+    And the stub "timeout" was called with "<lookup>"
+
+    Examples:
+      | command                                                                                 | verdict | lookup |
+      | cd {TMP}/gl && git push origin --delete claude/base-branch                              | denies, naming "is the target branch of open merge request(s)" | 20 glab mr list --target-branch claude/base-branch -F json |
+      | cd gl && git push origin :claude/lonely                                                 | denies, naming "!3 unrelated" | 20 glab mr list --source-branch claude/lonely -F json |
+      | pushd {TMP}/gl && glab api -X DELETE projects/:id/repository/branches/claude%2Fbase-branch | denies, naming "!1 stacked change" | 20 glab mr list --target-branch claude/base-branch |
+      | (cd {TMP}/gl && make) && git push origin --delete claude/base-branch                    | denies, naming "is the base branch of open PR(s)" | 20 gh pr list --state open --base claude/base-branch |
+
+  Scenario Outline: a deletion whose directory a cd leaves unknown is asked about
+    Given a clone of "https://gitlab.com/g/p.git" at "{TMP}/gl" on branch "claude/topic"
+    When the agent runs `<command>`
+    Then the guard asks
+    And the stub "timeout" was not called
+
+    Examples:
+      | command                                                                  | note                         |
+      | cd {TMP}/gl; git push origin --delete claude/base-branch                 | the cd may have failed       |
+      | cd "$D" && git push origin --delete claude/base-branch                   | a variable directory         |
+      | cd {TMP}/gl && sh -c 'git push origin --delete claude/base-branch'       | a nested text after a cd     |
 
   Scenario: on GitLab, the merged-branches sweep names no branch, so it asks
     Given a clone of "https://gitlab.com/g/p.git" at "{TMP}/gl" on branch "claude/topic"
