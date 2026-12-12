@@ -99,6 +99,8 @@ Feature: guard-disks
       | trap 'cd /dev && true' EXIT; cat x > sda                  | denies, naming "`cd` earlier"              | and a trap                                    |
       | S=/tmp; S[1]=/dev; cd $S && cat x > sda                   | denies, naming "`cd` earlier"              | a name written any other way is not followed  |
       | S=/tmp; declare -n R=S; R=/dev; cd $S && cat x > sda      | denies, naming "`cd` earlier"              |                                               |
+      | S=/tmp; source env.sh; cd $S && cat x > sda               | denies, naming "`cd` earlier"              | a sourced file may set it again               |
+      | S=/tmp; . ./env.sh; cd $S && cat x > sda                  | denies, naming "`cd` earlier"              |                                               |
       | S=/dev; cd "$S" && cat x > sda                            | denies, naming "`cd` earlier"              | a variable followed into /dev                 |
       | S=/dev; cat x > $S/sda                                    | denies, naming "writes onto a disk device" |                                               |
       | S=/tmp; S=/dev; cd $S && cat x > sda                      | denies, naming "`cd` earlier"              | a name set twice is not followed              |

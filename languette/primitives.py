@@ -685,17 +685,18 @@ class _DiskJudge(_TargetJudge):
         command's own shell (_IN_SHELL: `eval`, `source`, `.`, `trap`, and `builtin` or `command`
         in front of one), so beside one every cd counts for the whole command.
         A variable the command sets to a path before anything else runs is read in its own text
-        (_known_paths); a nested text's shell may not see it, so there it stays unresolved."""
+        (_known_paths); a nested text's shell may not see it, so there it stays unresolved, and
+        beside one of those builtins, which may set it again unseen, no variable is followed."""
         scans = self.scans(doc)
-        known, moved = _known_paths(scans), []
-        for _, s, nested in scans:
-            self.known = {} if nested else known
-            moved.append(any(a <= b and self.lands_in_dev(s, a, b) for a, b in s.segments()))
-        own = any(m for m, (_, _, nested) in zip(moved, scans) if not nested)
         in_shell = any(not nested and (any(k == "w" and w in _IN_SHELL for k, w in zip(s.k, s.w)) or
                                        any(a <= b and sw.cmd_index(s, a, b, _DOT, True) is not None
                                            for a, b in s.segments()))
                        for _, s, nested in scans)
+        known, moved = ({} if in_shell else _known_paths(scans)), []
+        for _, s, nested in scans:
+            self.known = {} if nested else known
+            moved.append(any(a <= b and self.lands_in_dev(s, a, b) for a, b in s.segments()))
+        own = any(m for m, (_, _, nested) in zip(moved, scans) if not nested)
         for t, s, nested in scans:
             self.known = {} if nested else known
             self.dev_moved = any(moved) if nested or in_shell else own
