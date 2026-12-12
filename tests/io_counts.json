@@ -1583,6 +1583,8 @@
  "tests/test_features.py::test_an_issue_create_guardsudo_denies_leaves_the_human_turns_door_open": {"git": 6},
  "tests/test_features.py::test_an_mcp_identifier_write_is_judged_the_same_as_the_gh_cli[mcp__github__issue_write-{\"method\":\"update\",\"issue_number\":3}-is silent]": {"git": 2},
  "tests/test_features.py::test_an_mcp_identifier_write_is_judged_the_same_as_the_gh_cli[mcp__plugin_github_github__issue_write-{\"method\":\"create\",\"title\":\"t\"}-denies]": {"git": 2},
+ "tests/test_features.py::test_an_mcp_tools_text_is_judged_the_same_as_the_gh_cli[mcp__github_inline_comment__create_inline_comment-{\"path\":\"a.ts\",\"line\":3,\"body\":\"Wanderlust\"}-denies]": {"git": 2},
+ "tests/test_features.py::test_an_mcp_tools_text_is_judged_the_same_as_the_gh_cli[mcp__github_inline_comment__create_inline_comment-{\"path\":\"a.ts\",\"line\":3,\"body\":\"clean\"}-is silent]": {"git": 2},
  "tests/test_features.py::test_an_open_pr_already_on_the_issue_denies_naming_it[gh api \"repos/o/r/pulls?x=1\" -f title=t -f body='Closes #114'-a ?query on the path]": {"git": 1, "forge-api": 1},
  "tests/test_features.py::test_an_open_pr_already_on_the_issue_denies_naming_it[gh api https://api.github.com/repos/o/r/pulls/ -f title=t -f body='Closes #114'-the full URL, a trailing slash]": {"git": 2, "forge-api": 1},
  "tests/test_features.py::test_an_open_pr_already_on_the_issue_denies_naming_it[gh api repos/o/r/pulls -f title=t -f head=h -f base=main -f body='Closes #114'-the REST spelling]": {"git": 2, "forge-api": 1},

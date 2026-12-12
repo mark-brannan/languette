@@ -298,7 +298,8 @@ def test_the_guard_github_issues_matcher_leaves_other_tools_alone(tool):
 def _mcp_tools_the_guard_private_terms_handles():
     # From the guard's own TOOLS, so a tool added there must be matched here.
     suffixes = _mcp_suffixes(posts.TOOLS)
-    assert suffixes >= {"create_issue", "add_issue_comment", "create_pull_request", "pull_request_review_write"}
+    assert suffixes >= {"create_issue", "add_issue_comment", "create_pull_request", "pull_request_review_write",
+                         "create_inline_comment"}
     return sorted(f"{prefix}{s}" for s in suffixes for prefix in ("mcp__github__", "mcp__plugin_github_github__"))
 
 
