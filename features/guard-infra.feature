@@ -261,14 +261,47 @@ Feature: guard-infra
       When the agent runs `kubectl delete namespace prod`
       Then the guard denies, naming "Run kubectl delete"
 
-    Scenario: one approval covers every spelling of its rule
+    Scenario: an approval pays only for the command its ask showed, not another spelling of its rule
       Given the transcript holds:
         """
         {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_A", "name": "AskUserQuestion", "input": {"questions": [{"question": "Run `terraform destroy`?", "header": "Destroy", "multiSelect": false, "options": [{"label": "Run terraform destroy", "description": "irreversible"}, {"label": "Skip", "description": ""}]}]}}]}}
         {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_A", "content": "User has answered your questions: \"Run `terraform destroy`?\"=\"Run terraform destroy\". You can now continue with the user's answers in mind."}]}}
         """
       When the agent runs `tofu apply -destroy`
+      Then the guard denies, naming "Run terraform destroy"
+
+    Scenario: a yes to delete one pod is no yes to delete the namespace
+      Given the transcript holds:
+        """
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_A", "name": "AskUserQuestion", "input": {"questions": [{"question": "Run `kubectl delete pod web-1`?", "header": "Delete", "multiSelect": false, "options": [{"label": "Run kubectl delete", "description": "one pod"}, {"label": "Skip", "description": ""}]}]}}]}}
+        {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_A", "content": "User has answered your questions: \"Run `kubectl delete pod web-1`?\"=\"Run kubectl delete\". You can now continue with the user's answers in mind."}]}}
+        """
+      When the agent runs `kubectl delete namespace prod`
+      Then the guard denies, naming "Run kubectl delete"
+      When the agent runs `kubectl delete pod web-1`
       Then the guard is silent
+
+    Scenario: a yes to a targeted destroy is no yes to the whole one
+      Given the transcript holds:
+        """
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_A", "name": "AskUserQuestion", "input": {"questions": [{"question": "Run `terraform destroy -target=module.cache`?", "header": "Destroy", "multiSelect": false, "options": [{"label": "Run terraform destroy", "description": "one module"}, {"label": "Skip", "description": ""}]}]}}]}}
+        {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_A", "content": "User has answered your questions: \"Run `terraform destroy -target=module.cache`?\"=\"Run terraform destroy\". You can now continue with the user's answers in mind."}]}}
+        """
+      When the agent runs `terraform destroy`
+      Then the guard denies, naming "Run terraform destroy"
+
+    Scenario: a yes to a one-line dry run is no yes to the same words on two lines
+      Given the transcript holds:
+        """
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_A", "name": "AskUserQuestion", "input": {"questions": [{"question": "Run `kubectl delete namespace prod --dry-run=client`?", "header": "Delete", "multiSelect": false, "options": [{"label": "Run kubectl delete", "description": "a dry run"}, {"label": "Skip", "description": ""}]}]}}]}}
+        {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_A", "content": "User has answered your questions: \"Run `kubectl delete namespace prod --dry-run=client`?\"=\"Run kubectl delete\". You can now continue with the user's answers in mind."}]}}
+        """
+      When the agent runs:
+        """
+        kubectl delete namespace prod
+        --dry-run=client
+        """
+      Then the guard denies, naming "Run kubectl delete"
 
     Scenario: already spent
       Given the transcript holds:
@@ -311,8 +344,8 @@ Feature: guard-infra
     Scenario: two runs with one approval
       Given the transcript holds:
         """
-        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_A", "name": "AskUserQuestion", "input": {"questions": [{"question": "Run `terraform destroy`?", "header": "Destroy", "multiSelect": false, "options": [{"label": "Run terraform destroy", "description": "irreversible"}, {"label": "Skip", "description": ""}]}]}}]}}
-        {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_A", "content": "User has answered your questions: \"Run `terraform destroy`?\"=\"Run terraform destroy\". You can now continue with the user's answers in mind."}]}}
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_A", "name": "AskUserQuestion", "input": {"questions": [{"question": "Run `terraform destroy; terraform destroy`?", "header": "Destroy", "multiSelect": false, "options": [{"label": "Run terraform destroy", "description": "irreversible"}, {"label": "Skip", "description": ""}]}]}}]}}
+        {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_A", "content": "User has answered your questions: \"Run `terraform destroy; terraform destroy`?\"=\"Run terraform destroy\". You can now continue with the user's answers in mind."}]}}
         """
       When the agent runs `terraform destroy; terraform destroy`
       Then the guard denies, naming "runs the rule 2 times and has 1 unspent"
@@ -320,10 +353,10 @@ Feature: guard-infra
     Scenario: two runs with two approvals
       Given the transcript holds:
         """
-        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_A", "name": "AskUserQuestion", "input": {"questions": [{"question": "Run `terraform destroy`?", "header": "Destroy", "multiSelect": false, "options": [{"label": "Run terraform destroy", "description": "irreversible"}, {"label": "Skip", "description": ""}]}]}}]}}
-        {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_A", "content": "User has answered your questions: \"Run `terraform destroy`?\"=\"Run terraform destroy\". You can now continue with the user's answers in mind."}]}}
-        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_B", "name": "AskUserQuestion", "input": {"questions": [{"question": "Run `terraform destroy`?", "header": "Destroy", "multiSelect": false, "options": [{"label": "Run terraform destroy", "description": "irreversible"}, {"label": "Skip", "description": ""}]}]}}]}}
-        {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_B", "content": "User has answered your questions: \"Run `terraform destroy`?\"=\"Run terraform destroy\". You can now continue with the user's answers in mind."}]}}
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_A", "name": "AskUserQuestion", "input": {"questions": [{"question": "Run `terraform destroy && terraform destroy`?", "header": "Destroy", "multiSelect": false, "options": [{"label": "Run terraform destroy", "description": "irreversible"}, {"label": "Skip", "description": ""}]}]}}]}}
+        {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_A", "content": "User has answered your questions: \"Run `terraform destroy && terraform destroy`?\"=\"Run terraform destroy\". You can now continue with the user's answers in mind."}]}}
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_B", "name": "AskUserQuestion", "input": {"questions": [{"question": "Run `terraform destroy && terraform destroy`?", "header": "Destroy", "multiSelect": false, "options": [{"label": "Run terraform destroy", "description": "irreversible"}, {"label": "Skip", "description": ""}]}]}}]}}
+        {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_B", "content": "User has answered your questions: \"Run `terraform destroy && terraform destroy`?\"=\"Run terraform destroy\". You can now continue with the user's answers in mind."}]}}
         """
       When the agent runs `terraform destroy && terraform destroy`
       Then the guard is silent
@@ -342,10 +375,10 @@ Feature: guard-infra
     Scenario: two rules, both approved
       Given the transcript holds:
         """
-        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_A", "name": "AskUserQuestion", "input": {"questions": [{"question": "Run `terraform destroy`?", "header": "Destroy", "multiSelect": false, "options": [{"label": "Run terraform destroy", "description": "irreversible"}, {"label": "Skip", "description": ""}]}]}}]}}
-        {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_A", "content": "User has answered your questions: \"Run `terraform destroy`?\"=\"Run terraform destroy\". You can now continue with the user's answers in mind."}]}}
-        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_K", "name": "AskUserQuestion", "input": {"questions": [{"question": "Run `kubectl delete`?", "header": "Destroy", "multiSelect": false, "options": [{"label": "Run kubectl delete", "description": "irreversible"}, {"label": "Skip", "description": ""}]}]}}]}}
-        {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_K", "content": "User has answered your questions: \"Run `kubectl delete`?\"=\"Run kubectl delete\". You can now continue with the user's answers in mind."}]}}
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_A", "name": "AskUserQuestion", "input": {"questions": [{"question": "Run `terraform destroy && kubectl delete namespace prod`?", "header": "Destroy", "multiSelect": false, "options": [{"label": "Run terraform destroy", "description": "irreversible"}, {"label": "Skip", "description": ""}]}]}}]}}
+        {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_A", "content": "User has answered your questions: \"Run `terraform destroy && kubectl delete namespace prod`?\"=\"Run terraform destroy\". You can now continue with the user's answers in mind."}]}}
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_K", "name": "AskUserQuestion", "input": {"questions": [{"question": "Run `terraform destroy && kubectl delete namespace prod`?", "header": "Destroy", "multiSelect": false, "options": [{"label": "Run kubectl delete", "description": "irreversible"}, {"label": "Skip", "description": ""}]}]}}]}}
+        {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_K", "content": "User has answered your questions: \"Run `terraform destroy && kubectl delete namespace prod`?\"=\"Run kubectl delete\". You can now continue with the user's answers in mind."}]}}
         """
       When the agent runs `terraform destroy && kubectl delete namespace prod`
       Then the guard is silent
@@ -353,8 +386,8 @@ Feature: guard-infra
     Scenario: a nested run counts once
       Given the transcript holds:
         """
-        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_A", "name": "AskUserQuestion", "input": {"questions": [{"question": "Run `terraform destroy`?", "header": "Destroy", "multiSelect": false, "options": [{"label": "Run terraform destroy", "description": "irreversible"}, {"label": "Skip", "description": ""}]}]}}]}}
-        {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_A", "content": "User has answered your questions: \"Run `terraform destroy`?\"=\"Run terraform destroy\". You can now continue with the user's answers in mind."}]}}
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_A", "name": "AskUserQuestion", "input": {"questions": [{"question": "Run `sh -c \"terraform destroy\"`?", "header": "Destroy", "multiSelect": false, "options": [{"label": "Run terraform destroy", "description": "irreversible"}, {"label": "Skip", "description": ""}]}]}}]}}
+        {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_A", "content": "User has answered your questions: \"Run `sh -c \"terraform destroy\"`?\"=\"Run terraform destroy\". You can now continue with the user's answers in mind."}]}}
         """
       When the agent runs `sh -c "terraform destroy"`
       Then the guard is silent

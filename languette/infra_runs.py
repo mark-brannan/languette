@@ -3,9 +3,9 @@ set): a command that destroys real infrastructure runs only after the user said
 yes to it, once, through AskUserQuestion. The spec is features/guard-infra.feature.
 
 The approval is ask-first's: an AskUserQuestion whose answer (not the
-question, which is the agent's text) is exactly the rule's label, spent
-by the first later call that runs the rule, as the transcript shows it, one
-click for one run. A command that runs
+question, which is the agent's text) is exactly the rule's label, and one of
+whose questions shows the command whole, as code; spent by the first later
+call that runs that command, as the transcript shows it, one click for one run. A command that runs
 a rule twice needs two approvals; one inside a loop or xargs is denied
 outright. Unlike ask-first, the list is built in, not the repo's.
 
@@ -32,10 +32,11 @@ Rules, judged on the words after the tool's name, global options skipped:
                             without --approve is asked about too
 
 Terragrunt is terraform with its own options skipped; `run-all`/`run --all`
-fans out over modules and is one run here. The approval is the rule's, not
-the command's: a click on "Run kubectl delete" pays for the next kubectl
-delete the agent runs, whatever its target, which is why the deny tells the
-agent to put the exact command in the question. Plans, previews, reads and
+fans out over modules and is one run here. The approval is the command's, not
+the rule's: a click on "Run kubectl delete" under a question showing
+`kubectl delete pod web-1` pays for that command only, never for `kubectl
+delete namespace prod`, which is why the deny tells the agent to put the
+exact command in the question. Plans, previews, reads and
 --help pass, since no rule names them. The tool is
 found through wrappers, chains, `sh -c "..."`, `echo ... | sh` and the
 launchers npx, bunx, `pnpm|yarn dlx` (`npx aws-cdk@2 destroy`); prose (grep,
@@ -54,7 +55,7 @@ import re
 from languette import scan as sw
 from languette.messages import say
 from languette.secrets import quote
-from languette.verdict import NO_PROMPT, approve, deny
+from languette.verdict import NO_PROMPT, approve, bound, deny
 
 # id -> (approve_label, what it does, cost, what to run instead). {tool} is the
 # command word as written (terraform or tofu).
@@ -309,9 +310,12 @@ def approval(doc, guard, found):
     if loop:
         return deny(say("loop", guard=guard, what=", ".join(f"`{r}`" for r in found),
                         then="Run it once, on its own, after looking at what it would remove."))
-    shown = quote(doc) or say("command_withheld")
+    shown = quote(doc)
+    # Bound to this command: a yes pays only for a command its ask showed.
+    key = {r: bound(RULES[r][0], shown or doc.text.strip()) for r in found}
+    shown = shown or say("command_withheld")
     approved, done = yield from approve(
-        {RULES[r][0]: len(found[r]) for r in found},
+        {key[r]: len(found[r]) for r in found},
         lambda e: say("transcript_unreadable", guard=guard, err=e, cmd=shown,
                       then="Ask the user to run it themselves."))
     if done:
@@ -319,7 +323,7 @@ def approval(doc, guard, found):
     parts = []
     for r in found:
         label, what, cost, instead = RULES[r]
-        n, have = len(found[r]), len(approved[label])
+        n, have = len(found[r]), len(approved[key[r]])
         if have >= n:
             continue
         if doc.mode in NO_PROMPT:  # any other mode, unknown or missing included, stays an ask

@@ -27,7 +27,7 @@ from urllib.parse import urlsplit
 
 from languette import paths
 from languette import scan as sw, terms
-from languette.verdict import short
+from languette.verdict import short, unbound
 
 GIT_TIMEOUT = 5
 FORGE_TIMEOUT = 10
@@ -260,7 +260,8 @@ class World:
         (scan), whose result does not show they never ran. A call with no
         result yet counts as spent. What a past call spent is what the runner would have
         spent for it (self.wants_of): every guard's labels at once, one yes per run, the
-        oldest first, and a yes that answered two labels spent for both. A past issue write
+        oldest first, and a yes that answered two labels spent for both. A label bound to a
+        command (verdict.bound) takes only a yes whose ask showed that command. A past issue write
         that took the human turn's door spent no yes, and shuts the door until the next human
         turn; one that never ran shuts nothing, and moves the turn's slot on. Raises OSError
         when the payload names no transcript or it cannot be read."""
@@ -268,20 +269,30 @@ class World:
             raise ValueError("no runner to replay the past calls with")
         hist = self._scan()
         own = hist.own(self._call())
-        pool, used, door, turn, refused = {label: [] for label in labels}, {}, False, None, 0
+        # The yeses no call has spent yet, oldest first, each with its answer: a past call
+        # may want a label, or a command, this call does not, and spends from them all.
+        pool, used, door, turn, refused = [], {}, False, None, 0
+        said = {}
+
+        def answers(entry, label):
+            if (entry[0], label) not in said:
+                said[entry[0], label] = _said(entry[1], label)
+            return said[entry[0], label]
+
+        def mine():
+            return {label: [e[0] for e in pool if answers(e, label)] for label in labels}
+
         for key, kind, *rest in hist.events:
             if key >= own:
                 break
             if kind == "prompt":
                 door, turn, refused = True, rest[0], 0
             elif kind == "yes":
-                ask_id, answer = rest
-                for label in labels:
-                    if _said(answer, label):
-                        pool[label].append(ask_id)
+                pool.append(tuple(rest))
             elif kind == "call":
                 ran = rest[0] not in hist.never_ran
-                spends = ran and any(pool.values())
+                # Only a yes this call could spend makes a past call worth judging again.
+                spends = ran and any(answers(e, label) for e in pool for label in labels)
                 if not (spends or (door and self._may_take_door(rest[1]))):
                     continue
                 if spends:
@@ -294,12 +305,11 @@ class World:
                     refused += bool(door and took)
                     continue
                 door = door and not took
-                picks = {i for label, n in wants.items() if label in pool for i in pool[label][:n]}
+                picks = {i for label, n in wants.items() for i in [e[0] for e in pool if answers(e, label)][:n]}
                 for i in picks:
                     used[i] = rest[0]
-                for label in pool:
-                    pool[label] = [i for i in pool[label] if i not in picks]
-        return pool, used, (door, f"{turn}.{refused}" if turn else None)
+                pool = [e for e in pool if e[0] not in picks]
+        return mine(), used, (door, f"{turn}.{refused}" if turn else None)
 
     def _took(self, rest):
         """Whether the past call `rest` (a call event's fields) took the open door, judged once."""
@@ -385,8 +395,8 @@ class World:
         yes: a log, which no guard reads. Whole lines, under an exclusive lock. Raises
         OSError when it cannot be written: the runner denies a spend it cannot record."""
         call, now = self._call(), time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-        lines = "".join(json.dumps({"t": now, "label": label, "approval": i, "call": call}) + "\n"
-                        for label, n in wants.items() for i in approved[label][:n])
+        lines = "".join(json.dumps({"t": now, "label": unbound(key)[0], "approval": i, "call": call}) + "\n"
+                        for key, n in wants.items() for i in approved[key][:n])
         fd = os.open(self._transcript() + SPENT, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW, 0o600)
         with os.fdopen(fd, "a", encoding="utf-8") as f:
             fcntl.flock(f, fcntl.LOCK_EX)
@@ -518,16 +528,52 @@ def _questions(inp):
     return [q["question"] for q in qs or () if isinstance(q, dict) and isinstance(q.get("question"), str)]
 
 
+# A code span, as markdown writes one: a run of backticks, the code, the same run again.
+_SPAN = re.compile(r"(`+)(.+?)(?<!`)\1(?!`)", re.S)
+
+
+def _lines(text):
+    """`text` with each line's runs of blanks made one space and blank lines dropped. Line
+    breaks stay: in a shell a newline ends a command, so `kubectl delete ns prod` and
+    `--dry-run=client` on two lines are not the one-line dry run. A blank is what a shell
+    splits words on, a space or a tab, and a line ends at \\n (or \\r\\n) only: str.split
+    would also take a no-break space for a blank, so `rm -rf a b` would show `rm -rf a<NBSP>b`,
+    one file of another name."""
+    lines = (re.sub(r"[ \t]+", " ", line).strip(" \t") for line in re.split(r"\r?\n", text))
+    return "\n".join(line for line in lines if line)
+
+
+def _shows(question, cmd):
+    """Whether `question` shows the command `cmd` as code: a code span (`...`, or a fenced
+    block with its language word) whose text is the whole command, line for line, runs of
+    blanks counting alike. A part of the command, or the command with more around it, is
+    not it: a yes to `terraform destroy -target=x` is no yes to `terraform destroy`."""
+    want = _lines(cmd)
+    for ticks, code in _SPAN.findall(question):
+        if len(ticks) >= 3 and "\n" in code:
+            first, _, rest = code.partition("\n")
+            if re.fullmatch(r"[\w+-]*", first.strip()):
+                code = rest                    # the fence's language word
+        if want and _lines(code) == want:
+            return True
+    return False
+
+
 def _said(answer, label):
     """Did the user answer one of the ask's questions with exactly `label`? Only
     the answer side counts: the question is the agent's text and may quote the
     label. Claude Code records the answers structured beside the result; the
     result text, `"<question>"="<answer>"` pairs, is read only for a
-    one-question ask, where no question can embed another's pair."""
+    one-question ask, where no question can embed another's pair.
+
+    A label bound to a command (verdict.bound) also needs the question it answered
+    to show that command (_shows): the question proves no yes, but a yes to a
+    question that never showed the command is not a yes to it."""
+    label, cmd = unbound(label)
     questions, structured, text = answer
     if structured is not None:
-        return any(structured.get(q) == label for q in questions)
-    if len(questions) != 1:
+        return any(structured.get(q) == label and (cmd is None or _shows(q, cmd)) for q in questions)
+    if len(questions) != 1 or not (cmd is None or _shows(questions[0], cmd)):
         return False
     return re.search(r'(?:^|: )' + re.escape(f'"{questions[0]}"="{label}"') + r'(?:\.|$)', text, re.M) is not None
 

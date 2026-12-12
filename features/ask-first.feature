@@ -231,8 +231,8 @@ Feature: ask-first
     Scenario: a click comes back when the user declines the command
       Given the transcript holds:
         """
-        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_A", "name": "AskUserQuestion", "input": {"questions": [{"question": "Run `npm run e2e` (e2e)?", "header": "Walk", "multiSelect": false, "options": [{"label": "Run e2e", "description": "46 min"}, {"label": "Skip", "description": ""}]}]}}]}}
-        {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_A", "content": "User has answered your questions: \"Run `npm run e2e` (e2e)?\"=\"Run e2e\". You can now continue with the user's answers in mind."}]}}
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_A", "name": "AskUserQuestion", "input": {"questions": [{"question": "Run `npm run e2e && dd if=/dev/zero of=/dev/sda`, then `npm run e2e` (e2e)?", "header": "Walk", "multiSelect": false, "options": [{"label": "Run e2e", "description": "46 min"}, {"label": "Skip", "description": ""}]}]}}]}}
+        {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_A", "content": "User has answered your questions: \"Run `npm run e2e && dd if=/dev/zero of=/dev/sda`, then `npm run e2e` (e2e)?\"=\"Run e2e\". You can now continue with the user's answers in mind."}]}}
         """
       When the agent runs `npm run e2e && dd if=/dev/zero of=/dev/sda`
       Then the guard is silent
@@ -246,8 +246,8 @@ Feature: ask-first
     Scenario: a click comes back when another hook denies the command
       Given the transcript holds:
         """
-        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_A", "name": "AskUserQuestion", "input": {"questions": [{"question": "Run `npm run e2e` (e2e)?", "header": "Walk", "multiSelect": false, "options": [{"label": "Run e2e", "description": "46 min"}, {"label": "Skip", "description": ""}]}]}}]}}
-        {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_A", "content": "User has answered your questions: \"Run `npm run e2e` (e2e)?\"=\"Run e2e\". You can now continue with the user's answers in mind."}]}}
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_A", "name": "AskUserQuestion", "input": {"questions": [{"question": "Run `npm run e2e && dd if=/dev/zero of=/dev/sda`, then `npm run e2e` (e2e)?", "header": "Walk", "multiSelect": false, "options": [{"label": "Run e2e", "description": "46 min"}, {"label": "Skip", "description": ""}]}]}}]}}
+        {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_A", "content": "User has answered your questions: \"Run `npm run e2e && dd if=/dev/zero of=/dev/sda`, then `npm run e2e` (e2e)?\"=\"Run e2e\". You can now continue with the user's answers in mind."}]}}
         """
       When the agent runs `npm run e2e && dd if=/dev/zero of=/dev/sda`
       Then the guard is silent
@@ -325,8 +325,8 @@ Feature: ask-first
     Scenario: the question need not name the id
       Given the transcript holds:
         """
-        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_A", "name": "AskUserQuestion", "input": {"questions": [{"question": "Run the walk?", "header": "Walk", "multiSelect": false, "options": [{"label": "Run e2e", "description": "46 min"}, {"label": "Skip", "description": ""}]}]}}]}}
-        {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_A", "content": "User has answered your questions: \"Run the walk?\"=\"Run e2e\". You can now continue with the user's answers in mind."}]}}
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_A", "name": "AskUserQuestion", "input": {"questions": [{"question": "Run `npm run e2e` now?", "header": "Walk", "multiSelect": false, "options": [{"label": "Run e2e", "description": "46 min"}, {"label": "Skip", "description": ""}]}]}}]}}
+        {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_A", "content": "User has answered your questions: \"Run `npm run e2e` now?\"=\"Run e2e\". You can now continue with the user's answers in mind."}]}}
         """
       When the agent runs `npm run e2e`
       Then the guard is silent
@@ -397,8 +397,8 @@ Feature: ask-first
     Scenario Outline: one approval covers one run
       Given the transcript holds:
         """
-        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_A", "name": "AskUserQuestion", "input": {"questions": [{"question": "Run `npm run e2e` (e2e)?", "header": "Walk", "multiSelect": false, "options": [{"label": "Run e2e", "description": "46 min"}, {"label": "Skip", "description": ""}]}]}}]}}
-        {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_A", "content": "Your questions have been answered: \"Run `npm run e2e` (e2e)?\"=\"Run e2e\". You can now continue with these answers in mind."}]}}
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_A", "name": "AskUserQuestion", "input": {"questions": [{"question": "Run `npm run e2e; npm run e2e`, or `sh -c \"npm run e2e\"` (e2e)?", "header": "Walk", "multiSelect": false, "options": [{"label": "Run e2e", "description": "46 min"}, {"label": "Skip", "description": ""}]}]}}]}}
+        {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_A", "content": "Your questions have been answered: \"Run `npm run e2e; npm run e2e`, or `sh -c \"npm run e2e\"` (e2e)?\"=\"Run e2e\". You can now continue with these answers in mind."}]}}
         """
       When the agent runs `<command>`
       Then the guard <verdict>
@@ -411,10 +411,10 @@ Feature: ask-first
     Scenario: twice with two approvals
       Given the transcript holds:
         """
-        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_A", "name": "AskUserQuestion", "input": {"questions": [{"question": "Run `npm run e2e` (e2e)?", "header": "Walk", "multiSelect": false, "options": [{"label": "Run e2e", "description": "46 min"}, {"label": "Skip", "description": ""}]}]}}]}}
-        {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_A", "content": "Your questions have been answered: \"Run `npm run e2e` (e2e)?\"=\"Run e2e\". You can now continue with these answers in mind."}]}}
-        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_B", "name": "AskUserQuestion", "input": {"questions": [{"question": "Run `npm run e2e` (e2e)?", "header": "Walk", "multiSelect": false, "options": [{"label": "Run e2e", "description": "46 min"}, {"label": "Skip", "description": ""}]}]}}]}}
-        {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_B", "content": "Your questions have been answered: \"Run `npm run e2e` (e2e)?\"=\"Run e2e\". You can now continue with these answers in mind."}]}}
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_A", "name": "AskUserQuestion", "input": {"questions": [{"question": "Run `npm run e2e && npm run e2e` (e2e)?", "header": "Walk", "multiSelect": false, "options": [{"label": "Run e2e", "description": "46 min"}, {"label": "Skip", "description": ""}]}]}}]}}
+        {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_A", "content": "Your questions have been answered: \"Run `npm run e2e && npm run e2e` (e2e)?\"=\"Run e2e\". You can now continue with these answers in mind."}]}}
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_B", "name": "AskUserQuestion", "input": {"questions": [{"question": "Run `npm run e2e && npm run e2e` (e2e)?", "header": "Walk", "multiSelect": false, "options": [{"label": "Run e2e", "description": "46 min"}, {"label": "Skip", "description": ""}]}]}}]}}
+        {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_B", "content": "Your questions have been answered: \"Run `npm run e2e && npm run e2e` (e2e)?\"=\"Run e2e\". You can now continue with these answers in mind."}]}}
         """
       When the agent runs `npm run e2e && npm run e2e`
       Then the guard is silent
@@ -454,6 +454,99 @@ Feature: ask-first
       Given CLAUDE_PROJECT_DIR is unset
       And the working directory is "relative/dir"
       When the agent runs `npm run e2e`
+      Then the guard denies
+
+  Rule: a yes pays only for a command its ask showed, whole, as code
+
+    Background:
+      Given the file ".languette/ask-first.json" holds:
+        """
+        {"commands": [{"id": "e2e",
+          "match": [{"cmd": "npm", "args": ["run", "e2e"]}],
+          "cost": "> 40 minutes, using all CPU cores on a typical desktop",
+          "approve_label": "Run e2e"}]}
+        """
+
+    Scenario: an ask that shows no command approves nothing
+      Given the transcript holds:
+        """
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_A", "name": "AskUserQuestion", "input": {"questions": [{"question": "Run the walk?", "header": "Walk", "multiSelect": false, "options": [{"label": "Run e2e", "description": "46 min"}, {"label": "Skip", "description": ""}]}]}}]}}
+        {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_A", "content": "User has answered your questions: \"Run the walk?\"=\"Run e2e\". You can now continue with the user's answers in mind."}]}}
+        """
+      When the agent runs `npm run e2e`
+      Then the guard denies, naming "one option labelled exactly "Run e2e""
+
+    Scenario Outline: a yes to one command is no yes to another its label covers
+      Given the transcript holds:
+        """
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_A", "name": "AskUserQuestion", "input": {"questions": [{"question": "Run `npm run e2e -- --jobs=1` (e2e)?", "header": "Walk", "multiSelect": false, "options": [{"label": "Run e2e", "description": "46 min"}, {"label": "Skip", "description": ""}]}]}}]}}
+        {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_A", "content": "User has answered your questions: \"Run `npm run e2e -- --jobs=1` (e2e)?\"=\"Run e2e\". You can now continue with the user's answers in mind."}]}}
+        """
+      When the agent runs `<command>`
+      Then the guard <verdict>
+
+      Examples:
+        | command                       | verdict   | note                          |
+        | npm run e2e -- --jobs=1       | is silent | the command the ask showed    |
+        | npm   run e2e  --  --jobs=1   | is silent | blanks count alike            |
+        | npm run e2e                   | denies    | a part of the command         |
+        | npm run e2e -- --jobs=16      | denies    | the same label, more cores    |
+        | npm ci && npm run e2e -- --jobs=1 | denies | the command with more around it |
+
+    Scenario: the yes must be to the question that showed the command
+      Given the transcript holds:
+        """
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_A", "name": "AskUserQuestion", "input": {"questions": [{"question": "Run `npm run e2e`?", "header": "Walk", "multiSelect": false, "options": [{"label": "Skip", "description": ""}, {"label": "Not now", "description": ""}]}, {"question": "Anything else?", "header": "More", "multiSelect": false, "options": [{"label": "Run e2e", "description": ""}, {"label": "No", "description": ""}]}]}}]}}
+        {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_A", "content": "Your questions have been answered."}]}, "toolUseResult": {"answers": {"Run `npm run e2e`?": "Skip", "Anything else?": "Run e2e"}}}
+        """
+      When the agent runs `npm run e2e`
+      Then the guard denies
+
+    Scenario: a fenced block shows the command
+      Given the transcript holds:
+        """
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_A", "name": "AskUserQuestion", "input": {"questions": [{"question": "Run this?\n```bash\nnpm run e2e\n```", "header": "Walk", "multiSelect": false, "options": [{"label": "Run e2e", "description": "46 min"}, {"label": "Skip", "description": ""}]}]}}]}}
+        {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_A", "content": "Your questions have been answered."}]}, "toolUseResult": {"answers": {"Run this?\n```bash\nnpm run e2e\n```": "Run e2e"}}}
+        """
+      When the agent runs `npm run e2e`
+      Then the guard is silent
+
+    Scenario: a command that holds a backtick is shown in a fenced block
+      Given the transcript holds:
+        """
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_A", "name": "AskUserQuestion", "input": {"questions": [{"question": "Run this?\n```\nnpm run e2e -- --grep='a `b` c'\n```", "header": "Walk", "multiSelect": false, "options": [{"label": "Run e2e", "description": "46 min"}, {"label": "Skip", "description": ""}]}]}}]}}
+        {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_A", "content": "Your questions have been answered."}]}, "toolUseResult": {"answers": {"Run this?\n```\nnpm run e2e -- --grep='a `b` c'\n```": "Run e2e"}}}
+        """
+      When the agent runs `npm run e2e -- --grep='a `b` c'`
+      Then the guard is silent
+
+    Scenario: single backticks cannot show a command that holds one
+      Given the transcript holds:
+        """
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_A", "name": "AskUserQuestion", "input": {"questions": [{"question": "Run `npm run e2e -- --grep='a `b` c'`?", "header": "Walk", "multiSelect": false, "options": [{"label": "Run e2e", "description": "46 min"}, {"label": "Skip", "description": ""}]}]}}]}}
+        {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_A", "content": "Your questions have been answered."}]}, "toolUseResult": {"answers": {"Run `npm run e2e -- --grep='a `b` c'`?": "Run e2e"}}}
+        """
+      When the agent runs `npm run e2e -- --grep='a `b` c'`
+      Then the guard denies, naming "a fenced block if it holds a backtick"
+
+    Scenario: a no-break space is no blank
+      Given the transcript holds:
+        """
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_A", "name": "AskUserQuestion", "input": {"questions": [{"question": "Run `npm run e2e -- --jobs=1`?", "header": "Walk", "multiSelect": false, "options": [{"label": "Run e2e", "description": "46 min"}, {"label": "Skip", "description": ""}]}]}}]}}
+        {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_A", "content": "Your questions have been answered."}]}, "toolUseResult": {"answers": {"Run `npm run e2e -- --jobs=1`?": "Run e2e"}}}
+        """
+      When the agent runs `npm run e2e -- --jobs=1`
+      Then the guard denies
+
+    Scenario: one click on an ask that showed two commands pays for one run
+      Given the transcript holds:
+        """
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_A", "name": "AskUserQuestion", "input": {"questions": [{"question": "Run `npm run e2e`, or `npm run e2e -- --jobs=1`?", "header": "Walk", "multiSelect": false, "options": [{"label": "Run e2e", "description": "46 min"}, {"label": "Skip", "description": ""}]}]}}]}}
+        {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_A", "content": "User has answered your questions: \"Run `npm run e2e`, or `npm run e2e -- --jobs=1`?\"=\"Run e2e\". You can now continue with the user's answers in mind."}]}}
+        """
+      When the agent runs `npm run e2e`
+      Then the guard is silent
+      When the agent runs `npm run e2e -- --jobs=1`
       Then the guard denies
 
   Rule: a listed script is the file it names, wherever the command runs it from
