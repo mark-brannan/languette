@@ -297,6 +297,8 @@ Feature: guard-private-terms
     Examples:
       | tool                                           | input                                                                     | verdict   |
       | mcp__github__get_issue                         | {"owner":"o","repo":"r","body":"Wanderlust"}                              | is silent |
+      | mcp__github_inline_comment__create_inline_comment | {"path":"a.ts","line":3,"body":"Wanderlust"}                           | denies    |
+      | mcp__github_inline_comment__create_inline_comment | {"path":"a.ts","line":3,"body":"clean"}                                | is silent |
 
     @also_guard-signed-comments
     Examples:

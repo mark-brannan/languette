@@ -82,7 +82,7 @@ NAME = "guard-private-terms"
 _MCP = ("create_issue|update_issue|issue_write|add_issue_comment|create_pull_request|update_pull_request|"
         "add_pull_request_review_comment|create_pull_request_review|pull_request_review_write|"
         "add_comment_to_pending_review|create_and_submit_pull_request_review|submit_pending_pull_request_review|"
-        "add_reply_to_pull_request_comment|update_issue_comment")
+        "add_reply_to_pull_request_comment|update_issue_comment|create_inline_comment")
 # The tools run.py wires the guard to; the MCP ones by their name's tail.
 TOOLS = re.compile(rf"(?:Bash|mcp__.*__(?:{_MCP}))\Z")
 _MCP_TOOL = re.compile(rf"mcp__.*__(?:{_MCP})\Z")
