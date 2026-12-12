@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.0.34](https://github.com/mark-brannan/languette/compare/v0.0.33...v0.0.34) (2026-12-12)
+
+
+### Bug Fixes
+
+* **scan:** a &lt;&lt; inside arithmetic opens no heredoc ([#454](https://github.com/mark-brannan/languette/issues/454)) ([21afe73](https://github.com/mark-brannan/languette/commit/21afe73bdf96e3665a713fda6938b76dbaaad5d3))
+
+
+### Documentation
+
+* **contributing:** approved guards go ahead with no ready wait ([#457](https://github.com/mark-brannan/languette/issues/457)) ([f06276b](https://github.com/mark-brannan/languette/commit/f06276b06ee310d166b2ec4e5bb8473794867165))
+
 ## [0.0.33](https://github.com/mark-brannan/languette/compare/v0.0.32...v0.0.33) (2026-12-11)
 
 
