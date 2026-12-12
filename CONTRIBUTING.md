@@ -28,7 +28,9 @@ A guard never comes straight from a miss. The issue gives:
 A miss is often a workflow gap, and a guard at most a backstop for it.
 
 Prototype it elsewhere. A pull request here, even a draft, waits for the
-maintainer's `ready` label on the issue.
+maintainer's `ready` label on the issue. A guard the maintainer has already
+discussed and approved, with its design defined, waits for neither: file its
+issue and build it here.
 
 ## Building a guard
 
