@@ -2,7 +2,6 @@
 plugin's options, the stdlib-only rule for languette/, the README table."""
 
 import ast
-import importlib
 import json
 import os
 import re

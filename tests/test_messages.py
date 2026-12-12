@@ -8,9 +8,9 @@ import string
 from hamcrest import assert_that, empty, equal_to
 
 from languette.messages import MESSAGES
-from paths import ROOT as _ROOT
+from paths import ROOT
 
-ROOT = _ROOT / "languette"
+PKG = ROOT / "languette"
 
 
 def _calls():
@@ -18,7 +18,7 @@ def _calls():
     The rules engine says a rule's `why`: its one such call stands for each shipped rule's, with
     that call's blanks, at line 0 of the rule set's file. A rule whose test says its own reason has none."""
     found, rule_said = [], []
-    for f in sorted(ROOT.rglob("*.py")):
+    for f in sorted(PKG.rglob("*.py")):
         for n in ast.walk(ast.parse(f.read_text())):
             if isinstance(n, ast.Call) and getattr(n.func, "id", None) == "say" and n.args:
                 code = n.args[0].value if isinstance(n.args[0], ast.Constant) else None
@@ -28,7 +28,7 @@ def _calls():
                     continue
                 found.append((f.name, n.lineno, code, blanks))
     assert len(rule_said) == 1, f"the engine says a rule's why {len(rule_said)} times, want once"
-    for f in sorted((ROOT / "rules").glob("*.py")):
+    for f in sorted((PKG / "rules").glob("*.py")):
         if f.name != "__init__.py":
             rule_set = importlib.import_module(f"languette.rules.{f.stem}").RULE_SET
             found += [(f.name, 0, r["why"], rule_said[0]) for r in rule_set["rules"] if "why" in r]
@@ -61,7 +61,7 @@ def test_a_blank_with_braces_in_it_is_filled_as_text():
 
 def test_the_listing_page_is_the_catalog():
     from languette.messages import listing
-    page = ROOT.parent / "docs" / "messages.md"
+    page = ROOT / "docs" / "messages.md"
     assert_that(page.read_text(), equal_to(listing()), "regenerate: python -m languette.messages > docs/messages.md")
 
 
@@ -69,6 +69,6 @@ def test_the_fail_closed_phrase_is_said_where_no_message_can_be():
     """The doctor reads a deny holding messages.FAILS_CLOSED as no guard's judgement, so the
     hooks.json wrapper and run.py's Python floor, which say theirs without the catalog, say it."""
     from languette.messages import FAILS_CLOSED
-    hooks = (ROOT.parent / "hooks" / "hooks.json").read_text()
-    floor = (ROOT / "run.py").read_text().split("sys.version_info < (", 1)[1].split("sys.exit", 1)[0]
+    hooks = (ROOT / "hooks" / "hooks.json").read_text()
+    floor = (PKG / "run.py").read_text().split("sys.version_info < (", 1)[1].split("sys.exit", 1)[0]
     assert_that([hooks.count(FAILS_CLOSED) > 0, FAILS_CLOSED in floor], equal_to([True, True]))
