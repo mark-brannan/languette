@@ -147,7 +147,7 @@ def _here(places, a, start):
     if places is None:
         return "-"
     p = places[a]
-    if p == {start}:
+    if start is not None and p == {start}:
         return "-"
     return next(iter(p)) if len(p) == 1 and None not in p else "?"
 

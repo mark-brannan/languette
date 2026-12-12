@@ -109,6 +109,7 @@ Feature: guard-git-stacked-base
       | cd gl && git push origin :claude/lonely                                                 | denies, naming "!3 unrelated" | 20 glab mr list --source-branch claude/lonely -F json |
       | pushd {TMP}/gl && glab api -X DELETE projects/:id/repository/branches/claude%2Fbase-branch | denies, naming "!1 stacked change" | 20 glab mr list --target-branch claude/base-branch |
       | (cd {TMP}/gl && make) && git push origin --delete claude/base-branch                    | denies, naming "is the base branch of open PR(s)" | 20 gh pr list --state open --base claude/base-branch |
+      | cd {TMP}/gl && gh api -X DELETE repos/{owner}/{repo}/git/refs/heads/claude/base-branch  | denies, naming "is the base branch of open PR(s)" | 20 gh pr list --state open --base claude/base-branch |
 
   Scenario Outline: a deletion whose directory a cd leaves unknown is asked about
     Given a clone of "https://gitlab.com/g/p.git" at "{TMP}/gl" on branch "claude/topic"
