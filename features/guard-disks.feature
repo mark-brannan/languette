@@ -95,6 +95,10 @@ Feature: guard-disks
       | set -u; S=/tmp; W=$S/w; cd "$W" && echo x > out           | is silent                                  | one built from another                        |
       | cd /dev && sh -c 'cat x > sda'                            | denies, naming "`cd` earlier"              | the command's own cd reaches its nested shell |
       | eval 'cd "$D"' && cat x > sda                             | denies, naming "`cd` earlier"              | eval runs its text in the command's own shell |
+      | command eval 'cd "$D"' && cat x > sda                     | denies, naming "`cd` earlier"              | so does a builtin that reaches one            |
+      | trap 'cd /dev && true' EXIT; cat x > sda                  | denies, naming "`cd` earlier"              | and a trap                                    |
+      | S=/tmp; S[1]=/dev; cd $S && cat x > sda                   | denies, naming "`cd` earlier"              | a name written any other way is not followed  |
+      | S=/tmp; declare -n R=S; R=/dev; cd $S && cat x > sda      | denies, naming "`cd` earlier"              |                                               |
       | S=/dev; cd "$S" && cat x > sda                            | denies, naming "`cd` earlier"              | a variable followed into /dev                 |
       | S=/dev; cat x > $S/sda                                    | denies, naming "writes onto a disk device" |                                               |
       | S=/tmp; S=/dev; cd $S && cat x > sda                      | denies, naming "`cd` earlier"              | a name set twice is not followed              |

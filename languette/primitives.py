@@ -483,7 +483,10 @@ _DISK_VALUE_OPTS = {
     "wipe": ("-t", "-o", "-n", "-s", "--types", "--offset", "--iterations", "--size", "--random-source"),
 }
 _DISK_CD_FLAGS = ("-P", "-L", "-e", "-@", "--")
-_IN_SHELL = re.compile(r"\A(?:eval|source|\.)\Z")  # run their text in the command's own shell
+# The builtins that run text in the command's own shell, or reach one that does (`builtin eval`,
+# `command source`); `.` only in command position, where it is not a path.
+_IN_SHELL = frozenset("eval source trap builtin command mapfile readarray bind complete compgen fc".split())
+_DOT = re.compile(r"\A\.\Z")
 
 _DISKS_GUARD = "guard-disks"
 _DISKS_WAY_OUT = say("disks_way_out")
@@ -547,7 +550,8 @@ def _known_paths(scans):
     bare assignments (and `set -eu`-style lines), to a literal absolute path or one built from
     such a variable: it holds that value at every later step of that text. A run ends at the
     first other command, or at a pipe, `&` or parenthesis, whose assignments would not reach
-    what follows. A name set, read into or named anywhere else in the command is dropped."""
+    what follows. A name that shows anywhere else in the command but as a plain `$name` or
+    `${name}` read (set again, read into, `name[0]=`, `declare -n x=name`) is dropped."""
     s = next(s for _, s, nested in scans if not nested)
     out = {}
     for a, b in s.segments():
@@ -570,10 +574,10 @@ def _known_paths(scans):
             else:
                 out.pop(name, None)
     for name in list(out):
-        uses = sum(1 for _, t, _ in scans for k, w, q in zip(t.k, t.w, t.q)
-                   for x in ([w] if k == "w" else re.split(r"[\s;&|()]+", q))
-                   if x == name or re.match(re.escape(name) + r"\+?=", x))
-        if uses != 1:
+        n = re.escape(name)
+        token = re.compile(r"(?<![A-Za-z0-9_])" + n + r"(?![A-Za-z0-9_])")
+        read = re.compile(r"\$(?:" + n + r"(?![A-Za-z0-9_{])|\{" + n + r"\})")
+        if sum(len(token.findall(t)) - len(read.findall(t)) for t, _, _ in scans) != 1:
             del out[name]
     return out
 
@@ -677,8 +681,9 @@ class _DiskJudge(_TargetJudge):
     def run(self, doc):
         """A cd in a nested text (`sh -c '...'`, a quoted argument a program may run) moves only
         that text's shell, so it leaves the command's own relative targets alone; a cd in the
-        command's own text reaches every nested text it starts. `eval`, `source` and `.` run their
-        text in the command's own shell, so beside one every cd counts for the whole command.
+        command's own text reaches every nested text it starts. Only a builtin runs text in the
+        command's own shell (_IN_SHELL: `eval`, `source`, `.`, `trap`, and `builtin` or `command`
+        in front of one), so beside one every cd counts for the whole command.
         A variable the command sets to a path before anything else runs is read in its own text
         (_known_paths); a nested text's shell may not see it, so there it stays unresolved."""
         scans = self.scans(doc)
@@ -687,8 +692,10 @@ class _DiskJudge(_TargetJudge):
             self.known = {} if nested else known
             moved.append(any(a <= b and self.lands_in_dev(s, a, b) for a, b in s.segments()))
         own = any(m for m, (_, _, nested) in zip(moved, scans) if not nested)
-        in_shell = any(not nested and a <= b and sw.cmd_index(s, a, b, _IN_SHELL, True) is not None
-                       for _, s, nested in scans for a, b in s.segments())
+        in_shell = any(not nested and (any(k == "w" and w in _IN_SHELL for k, w in zip(s.k, s.w)) or
+                                       any(a <= b and sw.cmd_index(s, a, b, _DOT, True) is not None
+                                           for a, b in s.segments()))
+                       for _, s, nested in scans)
         for t, s, nested in scans:
             self.known = {} if nested else known
             self.dev_moved = any(moved) if nested or in_shell else own
