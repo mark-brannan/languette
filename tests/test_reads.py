@@ -9,7 +9,7 @@ import types
 import pytest
 
 from harness import answered
-from languette import issue_writes, paths, untrusted_reads
+from languette import paths, untrusted_reads
 from languette.document import Document
 from languette.quoting import _heredocs
 from languette.verdict import Need, Refuse
