@@ -594,6 +594,15 @@ Feature: guard-recursive-delete
       """
     Then the guard denies, naming "rm -r examples"
 
+  Scenario: a << inside arithmetic is a shift, so the lines below it are still commands
+    When the agent runs:
+      """
+      echo $((1 <<EOF))
+      rm -rf examples
+      EOF
+      """
+    Then the guard denies, naming "rm -r examples"
+
   Scenario: an escaped < before a second heredoc opener on a line
     When the agent runs:
       """
