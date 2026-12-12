@@ -81,6 +81,34 @@ Feature: guard-disks
       | sudo -nD /dev tee sda                   | denies, naming "`cd` earlier"               | a short cluster                        |
       | sudo -u root tee sda                    | is silent                                   | -u takes root as its value             |
 
+  Scenario Outline: a cd moves only its own shell, and a variable the command set to a path is followed
+    When the agent runs `<command>`
+    Then the guard <verdict>
+
+    Examples:
+      | command                                                   | verdict                                    | note                                          |
+      | cd /tmp && echo x > out.md; sh -c 'cd "$D" && make'       | is silent                                  | the cd in sh -c moves only that shell         |
+      | sh -c 'cd "$D"' && cat x > sda                            | is silent                                  |                                               |
+      | cd "$D" && echo x > /tmp/out                              | is silent                                  | an absolute path outside /dev, whatever the cd |
+      | S=/tmp/w; cd "$S" && echo x > out.log                     | is silent                                  | a variable set to a literal path              |
+      | S=/tmp/w; cd $S && cat x > $S/out                         | is silent                                  |                                               |
+      | set -u; S=/tmp; W=$S/w; cd "$W" && echo x > out           | is silent                                  | one built from another                        |
+      | cd /dev && sh -c 'cat x > sda'                            | denies, naming "`cd` earlier"              | the command's own cd reaches its nested shell |
+      | eval 'cd "$D"' && cat x > sda                             | denies, naming "`cd` earlier"              | eval runs its text in the command's own shell |
+      | command eval 'cd "$D"' && cat x > sda                     | denies, naming "`cd` earlier"              | so does a builtin that reaches one            |
+      | trap 'cd /dev && true' EXIT; cat x > sda                  | denies, naming "`cd` earlier"              | and a trap                                    |
+      | S=/tmp; S[1]=/dev; cd $S && cat x > sda                   | denies, naming "`cd` earlier"              | a name written any other way is not followed  |
+      | S=/tmp; declare -n R=S; R=/dev; cd $S && cat x > sda      | denies, naming "`cd` earlier"              |                                               |
+      | S=/tmp; source env.sh; cd $S && cat x > sda               | denies, naming "`cd` earlier"              | a sourced file may set it again               |
+      | S=/tmp; . ./env.sh; cd $S && cat x > sda                  | denies, naming "`cd` earlier"              |                                               |
+      | S=/dev; cd "$S" && cat x > sda                            | denies, naming "`cd` earlier"              | a variable followed into /dev                 |
+      | S=/dev; cat x > $S/sda                                    | denies, naming "writes onto a disk device" |                                               |
+      | S=/tmp; S=/dev; cd $S && cat x > sda                      | denies, naming "`cd` earlier"              | a name set twice is not followed              |
+      | cd "$S" && cat x > sda; S=/tmp                            | denies, naming "`cd` earlier"              | set after the cd                              |
+      | S=/tmp \| cat; cd $S && cat x > sda                       | denies, naming "`cd` earlier"              | set in a pipeline, which does not keep it     |
+      | D=$(mktemp -d); cd "$D" && cat x > sda                    | denies, naming "`cd` earlier"              | a value only known when it runs               |
+      | S=/tmp; bash -c 'cd $S && cat x > sda'                    | denies, naming "`cd` earlier"              | a nested shell may not see the variable       |
+
   Scenario Outline: mkfs, wipefs and shred are denied on anything but the agent's own area
     When the agent runs `<command>`
     Then the guard denies, naming "<naming>"
