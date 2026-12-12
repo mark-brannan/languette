@@ -833,3 +833,6 @@ heading is the UTC stamp, so `agent_decisions.md#<stamp>` links one entry.
 
 ### 20261211t180325z
 - guard-infra binds its approvals to the command too, not only ask-first; bypass-hooks and the issue door stay unbound an ask shows the command when any of its questions holds it whole as a code span a command quote withholds is bound to its raw text io_counts rows for the new scenarios set from the pin check's measured counts, not a whole update run Undo: see the PR body's Pencil list for each undo ([#455](https://github.com/mark-brannan/languette/pull/455))
+
+### 20261212t135737z
+- tests/io_counts.json left untouched: no pin moves (in-process scenarios name no guard; the new row is @hook, unpinned); suite green against existing pins Undo: regenerate with LANGUETTE_PIN_IO=update and commit ([#462](https://github.com/mark-brannan/languette/pull/462))
