@@ -839,3 +839,6 @@ heading is the UTC stamp, so `agent_decisions.md#<stamp>` links one entry.
 
 ### 20261212t135745z
 - new scenario placed in features/wiring.feature, not guard-recursive-delete.feature: it is about the runner's wiring Undo: move the scenario ([#462](https://github.com/mark-brannan/languette/pull/462))
+
+### 20261213t062551z
+- research table file named docs/research/guard-default-numbers.md Undo: rename the file ([#465](https://github.com/mark-brannan/languette/pull/465))
