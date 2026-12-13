@@ -842,3 +842,6 @@ heading is the UTC stamp, so `agent_decisions.md#<stamp>` links one entry.
 
 ### 20261213t062551z
 - research table file named docs/research/guard-default-numbers.md Undo: rename the file ([#465](https://github.com/mark-brannan/languette/pull/465))
+
+### 20261213t062608z
+- post the #426 table as a new comment linking the PR, not an edit of the earlier comment Undo: delete the comment, edit the earlier one ([#465](https://github.com/mark-brannan/languette/pull/465))
