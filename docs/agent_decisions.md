@@ -845,3 +845,6 @@ heading is the UTC stamp, so `agent_decisions.md#<stamp>` links one entry.
 
 ### 20261213t062608z
 - post the #426 table as a new comment linking the PR, not an edit of the earlier comment Undo: delete the comment, edit the earlier one ([#465](https://github.com/mark-brannan/languette/pull/465))
+
+### 20261213t232142z
+- guard-review-threads strips only a signature the signed_comments_signature setting names; no built-in default shape Undo: fall back to the documented example signature when the setting is empty ([#466](https://github.com/mark-brannan/languette/pull/466))
