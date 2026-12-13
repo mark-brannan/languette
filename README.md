@@ -354,10 +354,9 @@ shows a comment beside what leaves.
 comma-separated, for example `churn-ok,mixed-loops-ok`; empty, the default,
 guards no label.
 
-`review_thread_logins` lists the logins, besides the login the call acts as
-(gh's, or the App's for `gh-agent`), whose reply lets `guard-review-threads`
-pass a thread's resolve, comma-separated, for example `you,your-app`; empty,
-the default, counts that login alone.
+`review_thread_logins` lists the logins, besides the one the call acts as (gh's,
+or the App's for `gh-agent`), whose reply lets `guard-review-threads` pass a
+resolve, comma-separated, for example `you,your-app`; empty counts that one.
 
 `guard-signed-comments` is experimental. On, it denies any comment not posted
 from a bot's account (a GitHub App's, its login ending in `[bot]`), and any
