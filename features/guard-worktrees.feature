@@ -249,6 +249,7 @@ Feature: guard-worktrees
         | /tmp   | sh -c 'dotfiles switch some-branch' |
         | /tmp   | time config checkout some-branch    |
         | /tmp   | if config checkout some-branch; then :; fi |
+        | /tmp   | sh -c 'time config checkout some-branch' |
 
     Scenario Outline: the alias's file restore and other verbs pass, and its names out of command position are not git
       Given the working directory is "{PROJ}"
@@ -264,6 +265,7 @@ Feature: guard-worktrees
         | ./config checkout some-branch        |
         | /usr/bin/dotfiles checkout some-branch |
         | env config checkout some-branch      |
+        | sh -c 'env config checkout some-branch' |
 
     Scenario Outline: plain git reaches $HOME's worktree only if git resolves there
       Given the working directory is "<cwd>"

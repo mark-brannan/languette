@@ -175,7 +175,7 @@ def cmd_index(s, a, b, cmd, nested, parents=None, prose=PROSE):
     matches `parents` or is a wrapper's repository name, or the segment is led by a prose consumer and no segment
     is a shell; a git alias's name (lexicon.GIT_ALIASES) counts only in command position, where a shell
     expands an alias, there or past shell keywords (`time config ...`; `kubectl config rm x` holds no git). Nested: only the command position, past assignments,
-    wrappers with their options, and shell keywords."""
+    wrappers with their options, and shell keywords; an alias's name only where no program wrapper (env, sudo) came first."""
     if not nested:
         c = seg_cmd(s, a, b)
         for i in range(a, b + 1):
@@ -186,19 +186,20 @@ def cmd_index(s, a, b, cmd, nested, parents=None, prose=PROSE):
             if i == c and s.w[c] in prose and not s.shellseg:
                 return None
         return None
-    wrap, skip = None, False
+    wrap, skip, prog = None, False, False
     for i in range(a, b + 1):
         if s.k[i] != "w":
             return None
         if skip:                               # a wrapper option's value
             skip = False
             continue
-        if cmd.search(s.w[i]):
+        if cmd.search(s.w[i]) and not (prog and s.w[i] in GIT_ALIASES):
             return i
         if _ASSIGN.match(s.w[i]):
             continue
         if s.w[i] in WRAP:
             wrap = s.w[i]
+            prog = prog or wrap not in KEYWORD_LEADS   # a program runs the next word: no alias expands there
             continue
         if wrap and (s.w[i].startswith("-") or re.fullmatch(r"[0-9]+[smhd]?", s.w[i])):
             skip = s.w[i] in _WRAP_VALUED.get(wrap, ())
