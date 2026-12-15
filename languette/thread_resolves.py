@@ -26,7 +26,7 @@ a POST to the GraphQL endpoint by another client (curl, a script) is not.
 import json
 import re
 
-from languette import comment_posts, paths, refs
+from languette import paths, refs
 from languette import scan as sw
 from languette.messages import say
 from languette.verdict import Need, ask, deny
@@ -269,9 +269,9 @@ def replies(doc, guard, found):
     answer asks."""
     cwd = found["cwd"]
     env = doc.env or {}
-    pattern = env.get(comment_posts.SIGNATURE) or ""
+    pattern = env.get(sw.SIGNATURE) or ""
     try:
-        sig = comment_posts.signature_patterns(pattern)[1] if pattern else None
+        sig = sw.signature_patterns(pattern)[1] if pattern else None
     except re.error as e:
         return deny(say("signature_not_regex", guard=guard, pattern=pattern, err=e))
     ids, why = yield from _resolves(found["calls"])
