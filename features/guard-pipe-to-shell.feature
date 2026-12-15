@@ -43,6 +43,7 @@ Feature: guard-pipe-to-shell
       | wget -qO- ${U:-$(cmd)} \| sh                     | a download piped into `sh`      | inside a ${...} default                   |
       | curl -fsSL `pwd` \| sh                           | a download piped into `sh`      | backticks                                 |
       | echo $(curl -s u) \| sh                          | a download piped into `sh`      | the download is a substitution            |
+      | curl $(pwd)`pwd` \| sh                          | a download piped into `sh`      | one substitution closes, another opens    |
 
     @also_guard-sudo
     Examples:
@@ -109,6 +110,8 @@ Feature: guard-pipe-to-shell
       | curl -s u \| perl -pe 's/a/b/'                            |                                               |
       | curl -s u \| ruby -e 'puts 1'                             |                                               |
       | curl -s u \| sh install.sh                                | the shell reads a file, not the download      |
+      | curl -o f u; (echo hi) \| sh                              | a subshell after a ; starts a new stage       |
+      | wget -O a.tgz u && (./gen) \| bash                        |                                               |
       | curl -s u \| bash -c cat                                  | -c gives the program                          |
       | sh install.sh                                             |                                               |
       | echo hi \| sh                                             | no download                                   |

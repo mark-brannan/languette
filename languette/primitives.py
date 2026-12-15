@@ -125,15 +125,17 @@ def _pipe_why(doc, s, nested):
     carried, held = False, []
     for a, b in sorted(segs.items()):
         sep = s.op[a - 1] if a > 0 else ""
-        before, closed = carried, False
+        closed = False
         while held and sep[:1] in (")", "`"):
             # the end of a substitution: the stage it sits in holds a download if it, or the
             # substitution, did (`curl $(pwd) | sh`, `echo $(curl u) | sh`)
             carried, sep, closed = carried or held.pop(), sep[1:], True
+        stage = carried
         if not (closed and not sep) and "|" not in sep.replace("||", "").replace("&&", ""):
             carried = False
-        if not closed and sep.endswith(_FED):
-            held.append(before)
+        if sep.endswith(_FED):
+            # a lone `$(` continues its stage; `; (` starts a new one
+            held.append(stage if len(sep) == 1 else carried)
         c = sw.seg_cmd(s, a, b)
         g = sw.cmd_index(s, a, b, _INTERP, nested)
         fed = (b + 1 < len(s.w) and s.op[b + 1].startswith(_FED)
