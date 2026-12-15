@@ -400,9 +400,9 @@ def read_json(path):
     try:
         return json.loads(text)
     except ValueError as e:
-        raise Refuse(f"not JSON ({e})")
+        raise Refuse(say("json_invalid", err=e))
     except RecursionError:
-        raise Refuse("not JSON (nested too deep to parse)")
+        raise Refuse(say("json_too_deep"))
 
 
 def read_rules(path, *args, **kwargs):

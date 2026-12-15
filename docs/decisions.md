@@ -4,6 +4,16 @@ Decisions that settle languette's public interface. The README says what the
 interface is; this file says what was decided and why, one line each. Every
 line is the maintainer's (@mark-brannan) unless it says otherwise.
 
+## Approved guards go ahead: 2026-12-12
+
+- A guard the maintainer has already discussed and approved, with its design
+  defined, needs no `ready` label: its issue is filed and it is built here,
+  with no prototype elsewhere. A guard that arrives with no such discussion
+  still waits for `ready` ([#457](https://github.com/mark-brannan/languette/pull/457)).
+  Narrows the `ready` wait under New guards.
+- Why (the agent's reading, not a quote): work already talked through should
+  not stall on a second sign-off.
+
 ## The public import: 2026-12-06
 
 - Languette offers a Python import of public parts, still experimental, with

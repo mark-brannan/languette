@@ -11,7 +11,8 @@ its fields, in a file a field or --input names, or in a heredoc fed to
 id. The guard reads every such thread from GitHub, through `gh api graphql`,
 and denies unless the login the call acts as (gh's, or the App's for gh-agent), or a
 login the review_thread_logins setting lists, replied after the bot's last comment, and that reply names a
-commit or a link. A listed login's comment is a reply unless it opens the
+commit or a link. A last line the signed_comments_signature setting matches, for
+any session, is set aside first: its session hex is no commit. A listed login's comment is a reply unless it opens the
 thread. It checks that a record is named, not that the commit exists. A thread
 no bot commented on passes. A query that opens with `{` or `query` is a read
 whatever it holds, since GraphQL runs no mutation from it. A `gh api graphql`
@@ -206,7 +207,13 @@ def _bot(c):
     return refs.bot(a.get("login"), a.get("__typename")) or _login(c) in BOTS
 
 
-def _judge(guard, tid, viewer, comments, also=()):
+def _unsigned(body, sig):
+    """body with its last non-empty line set aside when sig matches it whole."""
+    lines = body.rstrip().split("\n")
+    return "\n".join(lines[:-1]) if sig and sig.fullmatch(lines[-1].rstrip()) else body
+
+
+def _judge(guard, tid, viewer, comments, also=(), sig=None):
     """deny for one thread, or None. The viewer's comments are replies, even
     when the viewer is itself a bot; so is a comment from a login in the
     review_thread_logins option, unless it opens the thread. The thread's
@@ -220,7 +227,8 @@ def _judge(guard, tid, viewer, comments, also=()):
     mine = [c for c in comments[bots[-1] + 1:] if _login(c) in me]
     if not mine:
         return deny(say("rt_no_reply", guard=guard, tid=tid, viewer=viewer, do=DO))
-    if not any(SHA.search(str(c.get("body") or "")) or LINK.search(str(c.get("body") or "")) for c in mine):
+    bodies = [_unsigned(str(c.get("body") or ""), sig) for c in mine]
+    if not any(SHA.search(b) or LINK.search(b) for b in bodies):
         return deny(say("rt_no_link", guard=guard, tid=tid, do=DO))
     return None
 
@@ -263,6 +271,12 @@ def replies(doc, guard, found):
     name, each read from GitHub and judged; a call it cannot read denies, GitHub that cannot
     answer asks."""
     cwd = found["cwd"]
+    env = doc.env or {}
+    pattern = env.get(sw.SIGNATURE) or ""
+    try:
+        sig = sw.signature_patterns(pattern)[1] if pattern else None
+    except re.error as e:
+        return deny(say("signature_not_regex", guard=guard, pattern=pattern, err=e))
     ids, why = yield from _resolves(found["calls"])
     if why:
         return deny(say("rt_unknown_thread", guard=guard, why=why, do=DO))
@@ -270,7 +284,7 @@ def replies(doc, guard, found):
         got = yield from _thread(cwd, tid, client)
         if isinstance(got, str):
             return ask(say("rt_unreadable", guard=guard, tid=tid, got=got))
-        v = _judge(guard, tid, *got, sw.listed((doc.env or {}).get(OPTION)))
+        v = _judge(guard, tid, *got, sw.listed(env.get(OPTION)), sig)
         if v:
             return v
     return None

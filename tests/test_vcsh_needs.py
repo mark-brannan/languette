@@ -8,7 +8,6 @@ import pytest
 from harness import answered
 from languette.document import Document
 from languette.run import GUARD
-from languette.verdict import Need
 
 guard_bypass_ruleset = GUARD["guard-bypass-ruleset"]
 
