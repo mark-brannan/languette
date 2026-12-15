@@ -566,6 +566,7 @@ def beside_rows(cwd):
 # --- every other config, through its guard's own loader ---------------------
 
 DENIES_ALL = "every Bash command is denied"
+SIGNATURE_EXAMPLE = "🤖 .+ · {session}"   # a last line like `🤖 claude-opus-5-5 · high · 5a74df74`
 
 
 def refused_options(options):
@@ -589,6 +590,9 @@ def configs_row(options, cwd):
     lines, deny_all, refused = [], [], refused_options(options)
     for name, why in refused.items():
         lines.append(line(FAIL, f"{name}: {why}", line("", "to put it back to its default: languette doctor --fix")))
+    if is_on("", options.get("guard_signed_comments")) and not host.env_value(options.get("signed_comments_signature") or ""):
+        lines.append(line(WARN, "guard-signed-comments is on with no signed_comments_signature: only the account is checked",
+                          line("", f"to check the signature too: languette config signed_comments_signature='{SIGNATURE_EXAMPLE}'")))
     env = host.guard_env(options)
     try:
         files = loaders.repo_files(cwd, env)
