@@ -258,7 +258,8 @@ Feature: guard-recursive-delete
       | {HOME}/project     | printf "%s\\n" "rm -rf examples" > notes.txt         | is silent |                                                 |
       | {HOME}/project     | echo "rm -rf examples" \| sh                         | denies    | prose piped into a shell is executed            |
       | {HOME}/project     | echo rm -rf examples \| bash                         | denies    |                                                 |
-      | {HOME}/project     | python3 -c "import os; os.system('rm -rf examples')" | is silent | a non-shell command's quoted text is data      |
+      | {HOME}/project     | python3 -c "import os; os.system('rm -rf examples')" | denies    | an interpreter runs its quoted code             |
+      | {HOME}/project     | perl -e 'system("rm -rf examples")'                  | denies    | an interpreter runs its quoted code             |
       | {HOME}/project     | mytool --run "rm -rf examples"                       | is silent | a non-shell command's quoted text is data      |
       | {HOME}/project     | curl -d "rm -rf ~" http://x                          | is silent | quoted prose naming a command                   |
       | {HOME}/project     | ls "rm -rf ~"                                        | is silent | quoted prose naming a command                   |
