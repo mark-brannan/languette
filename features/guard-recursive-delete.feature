@@ -264,6 +264,7 @@ Feature: guard-recursive-delete
       | {HOME}/project     | ls "rm -rf ~"                                        | is silent | quoted prose naming a command                   |
       | {HOME}/project     | bash -c "rm -rf examples"                            | denies    | a shell reads its quoted string                 |
       | {HOME}/project     | eval "rm -rf ~"                                      | denies    | eval reads its quoted string                    |
+      | {HOME}/project     | /bin/sh -c "rm -rf ~"                                | denies    | a shell called by its path                      |
       | {HOME}/project     | env sh -c "rm -rf ~"                                 | denies    | an executor's quoted string is scanned          |
 
     @also_ask-first @also_deny-always

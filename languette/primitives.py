@@ -17,6 +17,7 @@ from languette import (branch_deletions, comment_posts, hook_skips, infra_runs, 
                        opened_prs, paths, posts, pushes, secrets, thread_resolves, untrusted_reads,
                        work_losses, worktree_reaches)
 from languette import scan as sw
+from languette.lexicon import EXEC
 from languette.messages import say
 from languette.verdict import Refuse, ask, deny, planned
 
@@ -224,9 +225,9 @@ def _outside(targets, physical, allowed):
 
 
 class _EveryCommand:
-    """A prose set holding every command word: only a shell or an executor's quoted strings are read."""
-    def __contains__(self, _):
-        return True
+    """A prose set holding every command word but a shell or an executor, however its path is spelled."""
+    def __contains__(self, word):
+        return sw.basename(word) not in EXEC | sw.SHELL
 
 
 class _RmJudge(_TargetJudge):

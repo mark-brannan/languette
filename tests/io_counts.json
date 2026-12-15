@@ -1985,6 +1985,7 @@
  "tests/test_features.py::test_from_under_the_sessions_own_scratchpad_an_unresolved_directory_is_allowed_with_a_note[{TMP}/scratch/claude-1000/proj/aaaaaaaa-1111-4222-8333-444444444444/scratchpad/wt]": {"git": 2},
  "tests/test_features.py::test_from_under_the_sessions_own_scratchpad_an_unresolved_directory_is_allowed_with_a_note[{TMP}/scratch/claude-1000/proj/aaaaaaaa-1111-4222-8333-444444444444/scratchpad]": {"git": 2},
  "tests/test_features.py::test_generated_directories_the_agents_own_areas_and_anything_that_is_not_a_recursive_rm[/opt/proj-rm -rf dist-is silent-a generated name nested under /]": {"git": 1},
+ "tests/test_features.py::test_generated_directories_the_agents_own_areas_and_anything_that_is_not_a_recursive_rm[{HOME}/project-/bin/sh -c \"rm -rf ~\"-denies-a shell called by its path]": {"git": 3},
  "tests/test_features.py::test_generated_directories_the_agents_own_areas_and_anything_that_is_not_a_recursive_rm[{HOME}/project-bash -c \"rm -rf examples\"-denies-a shell reads its quoted string]": {"git": 1},
  "tests/test_features.py::test_generated_directories_the_agents_own_areas_and_anything_that_is_not_a_recursive_rm[{HOME}/project-cd ~/project && rm -rf {HOME}/project/node_modules-is silent-a cd does not move an absolute target]": {"git": 4},
  "tests/test_features.py::test_generated_directories_the_agents_own_areas_and_anything_that_is_not_a_recursive_rm[{HOME}/project-curl -d \"rm -rf ~\" http://x-is silent-quoted prose naming a command]": {"git": 3},
