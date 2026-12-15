@@ -229,6 +229,38 @@ Feature: guard-worktrees
         | cwd    | command                          |
         | /nonexistent | yadm checkout some-branch  |
 
+    # The bare-repo setup is a shell alias, `alias config='git --git-dir=$HOME/.cfg
+    # --work-tree=$HOME'`, which the guard cannot see. Its common names, `config`
+    # and `dotfiles`, are read as yadm is: $HOME's work tree from anywhere. Only
+    # in command position, where a shell expands an alias; elsewhere the word is
+    # a file or another program's verb.
+    Scenario Outline: the bare-repo alias's common names are denied anywhere
+      Given the working directory is "<cwd>"
+      When the agent runs `<command>`
+      Then the guard denies
+
+      Examples:
+        | cwd    | command                             |
+        | {PROJ} | config checkout some-branch         |
+        | /tmp   | config switch -c new-branch         |
+        | {PROJ} | dotfiles checkout some-branch       |
+        | /tmp   | ls && config checkout some-branch   |
+        | /tmp   | sh -c 'dotfiles switch some-branch' |
+
+    Scenario Outline: the alias's file restore and other verbs pass, and its names out of command position are not git
+      Given the working directory is "{PROJ}"
+      When the agent runs `<command>`
+      Then the guard is silent
+
+      Examples:
+        | command                              |
+        | config checkout -- .bashrc           |
+        | config status                        |
+        | cp config checkout                   |
+        | kubectl config use-context prod      |
+        | ./config checkout some-branch        |
+        | /usr/bin/dotfiles checkout some-branch |
+
     Scenario Outline: plain git reaches $HOME's worktree only if git resolves there
       Given the working directory is "<cwd>"
       When the agent runs `<command>`

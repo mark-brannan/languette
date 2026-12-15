@@ -57,3 +57,12 @@ def test_the_git_dir_follows_xdg_config_home_and_a_relative_one_is_refused():
     assert {n.args[2] for n in seen if n.kind == "git"} == {"--git-dir=/x/vcsh/repo.d/dots.git"}
     seen = needs(guard_bypass_ruleset, "vcsh dots push origin main", {"HOME": "/h", "XDG_CONFIG_HOME": "x"})
     assert [n for n in seen if n.kind == "git"] == []
+
+
+@pytest.mark.parametrize("command", ["config push origin main", "dotfiles push origin HEAD:main"])
+def test_ruleset_never_runs_a_git_aliass_name(command):
+    """The bare-repo alias (`alias config='git --git-dir=... --work-tree=$HOME'`) lives in the
+    user's shell: run from a hook, the word is whatever program the path holds, or none."""
+    seen = needs(guard_bypass_ruleset, command)
+    assert [n for n in seen if n.kind == "git"] == []
+    assert not {"config", "dotfiles"} & set(programs(seen))

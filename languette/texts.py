@@ -8,7 +8,7 @@ import re
 
 from . import lexer                            # lexer.Scan, so a stand-in for it reaches these calls too
 from .quoting import strip_heredocs, _ASSIGN, _heredocs
-from .lexicon import basename, EXEC, GIT, LOOP, PROSE, SHELL, WRAP
+from .lexicon import basename, EXEC, GIT, GIT_ALIASES, LOOP, PROSE, SHELL, WRAP
 from .ladder import TooMany
 from .git_calls import git_wrapper
 from .lexer import seg_cmd
@@ -168,12 +168,13 @@ def cmd_index(s, a, b, cmd, nested, parents=None, prose=PROSE):
     """Index in a..b of the word that is the command `cmd` (a compiled regex)
     describes, or None. Top level: any word counts unless the word before it
     matches `parents` or is a wrapper's repository name, or the segment is led by a prose consumer and no segment
-    is a shell. Nested: only the command position, past assignments, wrappers
-    with their options, and shell keywords."""
+    is a shell; a git alias's name (lexicon.GIT_ALIASES) counts only in command position, where a shell
+    expands an alias (`kubectl config rm x` holds no git). Nested: only the command position, past assignments,
+    wrappers with their options, and shell keywords."""
     if not nested:
         c = seg_cmd(s, a, b)
         for i in range(a, b + 1):
-            if (s.k[i] == "w" and cmd.search(s.w[i]) and
+            if (s.k[i] == "w" and cmd.search(s.w[i]) and (i == c or s.w[i] not in GIT_ALIASES) and
                     not (i > a and s.k[i - 1] == "w" and parents is not None and
                          (parents.search(s.w[i - 1]) or _repo_word(s, a, i - 1)))):
                 return i
