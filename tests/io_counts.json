@@ -3190,6 +3190,8 @@
  "tests/test_features.py::test_the_signature_line_has_one_shape[\\U0001f916 claude-opus-5-5 \\xb7 xhigh \\xb7 5a74df74-is silent]": {"git": 3, "run": 1},
  "tests/test_features.py::test_the_signature_line_has_one_shape[\\U0001f916 some-model \\xb7 - \\xb7 00000000-is silent]": {"git": 3, "run": 1},
  "tests/test_features.py::test_the_signature_line_has_one_shape[\\U0001f916claude-opus-5-5 \\xb7 high \\xb7 5a74df74-denies, naming \"first line\"]": {"git": 3, "run": 1},
+ "tests/test_features.py::test_the_signatures_session_hex_is_not_a_commit[\\U0001f916 Fixed in 96d9b1c.\\n\\n\\U0001f916 claude-opus-5-5 \\xb7 medium \\xb7 5a74df74-the guard is silent]": {"git": 1, "run": 1},
+ "tests/test_features.py::test_the_signatures_session_hex_is_not_a_commit[\\U0001f916 Fixed.\\n\\n\\U0001f916 claude-opus-5-5 \\xb7 medium \\xb7 5a74df74-the guard denies, naming \"names no commit and no link\"]": {"git": 1, "run": 1},
  "tests/test_features.py::test_the_transcript_is_missing": {"git": 1},
  "tests/test_features.py::test_the_transcript_is_missing_and_the_command_is_a_preview": {"git": 1},
  "tests/test_features.py::test_the_turns_one_write_may_be_gitlabs": {"git": 3},

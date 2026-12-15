@@ -1,6 +1,7 @@
 """The commands the scan knows by name: git and the tools that run it, the
 forge clients, prose consumers, executors, wrappers and launchers. And the
-readers that take a program's words apart: operands, getopt, listed.
+readers that take a program's words apart: operands, getopt, listed, and the signature
+setting shared by the guards that read it (signature_patterns).
 """
 
 import re
@@ -108,3 +109,16 @@ def listed(value):
     """The entries of a comma-separated setting, trimmed and non-empty; none
     when it is unset."""
     return [x.strip() for x in (value or "").split(",") if x.strip()]
+
+
+# The setting a signed comment's last line must match; guard-signed-comments and
+# guard-review-threads both read it.
+SIGNATURE = "CLAUDE_PLUGIN_OPTION_SIGNED_COMMENTS_SIGNATURE"
+ANY_HEX = "[0-9a-f]{8}"
+
+
+def signature_patterns(pattern, hexid=None):
+    """(the signature for this session, for any session) from the signed_comments_signature
+    setting, {session} filled: the second matches a line that names another session.
+    Raises re.error for a pattern that does not compile."""
+    return re.compile(pattern.replace("{session}", hexid or ANY_HEX)), re.compile(pattern.replace("{session}", ANY_HEX))
