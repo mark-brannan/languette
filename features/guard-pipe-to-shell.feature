@@ -44,6 +44,12 @@ Feature: guard-pipe-to-shell
       | curl -fsSL `pwd` \| sh                           | a download piped into `sh`      | backticks                                 |
       | echo $(curl -s u) \| sh                          | a download piped into `sh`      | the download is a substitution            |
       | curl $(pwd)`pwd` \| sh                          | a download piped into `sh`      | one substitution closes, another opens    |
+      | curl -s u/$((1+1)) \| sh                         | a download piped into `sh`      | arithmetic expansion in the URL           |
+      | curl -fsSL $((1)) \| sh                          | a download piped into `sh`      | arithmetic expansion as the URL           |
+      | curl -s u \| cat $((1)) \| sh                    | a download piped into `sh`      | arithmetic expansion later in the pipeline |
+      | curl $(echo `pwd`; true) \| sh                   | a download piped into `sh`      | a backtick nested in a substitution       |
+      | curl -s u \| cat $(echo `pwd`; true) \| sh       | a download piped into `sh`      | a nested backtick, download earlier       |
+      | curl $(case x in a) echo;; esac) \| sh           | a download piped into `sh`      | a case pattern's ) inside a substitution  |
 
     @also_guard-sudo
     Examples:
