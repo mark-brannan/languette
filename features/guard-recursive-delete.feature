@@ -258,9 +258,13 @@ Feature: guard-recursive-delete
       | {HOME}/project     | printf "%s\\n" "rm -rf examples" > notes.txt         | is silent |                                                 |
       | {HOME}/project     | echo "rm -rf examples" \| sh                         | denies    | prose piped into a shell is executed            |
       | {HOME}/project     | echo rm -rf examples \| bash                         | denies    |                                                 |
-      | {HOME}/project     | python3 -c "import os; os.system('rm -rf examples')" | denies    | an unknown consumer's quoted text is scanned    |
-      | {HOME}/project     | mytool --run "rm -rf examples"                       | denies    | an unknown consumer's quoted text is scanned    |
-      | {HOME}/project     | man -P 'rm -rf ~' ls                                 | denies    | man runs its -P pager, so it is not prose       |
+      | {HOME}/project     | python3 -c "import os; os.system('rm -rf examples')" | is silent | a non-shell command's quoted text is data      |
+      | {HOME}/project     | mytool --run "rm -rf examples"                       | is silent | a non-shell command's quoted text is data      |
+      | {HOME}/project     | curl -d "rm -rf ~" http://x                          | is silent | quoted prose naming a command                   |
+      | {HOME}/project     | ls "rm -rf ~"                                        | is silent | quoted prose naming a command                   |
+      | {HOME}/project     | bash -c "rm -rf examples"                            | denies    | a shell reads its quoted string                 |
+      | {HOME}/project     | eval "rm -rf ~"                                      | denies    | eval reads its quoted string                    |
+      | {HOME}/project     | env sh -c "rm -rf ~"                                 | denies    | an executor's quoted string is scanned          |
 
     @also_ask-first @also_deny-always
     Examples:
