@@ -32,7 +32,8 @@ method create. On GitLab, through `glab`: `glab issue create|new|delete|del`;
 of an issue; a graphql createIssue, workItemCreate, issueMove or
 workItemDelete. A graphql call whose query the command does not write out (an
 --input or @file, or a value built at run time, with no heredoc feeding it)
-counts as one write, whatever its mutation. `sh -c`, `eval` and `xargs` bodies
+counts as one write, whatever its mutation, unless a field names a review thread
+(a reply or a resolve). `sh -c`, `eval` and `xargs` bodies
 are read; a script file is not. The claim carries a languette- prefix
 (languette.world.DOOR), so another plugin's copy of this guard never takes it.
 """
