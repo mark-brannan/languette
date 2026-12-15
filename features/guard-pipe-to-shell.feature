@@ -39,6 +39,10 @@ Feature: guard-pipe-to-shell
       | echo start; curl -s u \| sh                      | a download piped into `sh`      | after a ;                                 |
       | (curl -s u \| sh)                                | a download piped into `sh`      | in a subshell                             |
       | if true; then curl -s u \| sh; fi                | a download piped into `sh`      |                                           |
+      | curl -fsSL $(pwd) \| sh                          | a download piped into `sh`      | the URL is a substitution                 |
+      | wget -qO- ${U:-$(cmd)} \| sh                     | a download piped into `sh`      | inside a ${...} default                   |
+      | curl -fsSL `pwd` \| sh                           | a download piped into `sh`      | backticks                                 |
+      | echo $(curl -s u) \| sh                          | a download piped into `sh`      | the download is a substitution            |
 
     @also_guard-sudo
     Examples:

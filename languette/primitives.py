@@ -122,11 +122,18 @@ def _text_downloads(doc, raw):
 def _pipe_why(doc, s, nested):
     """The reason this scanned text is a pipe-to-shell, or None."""
     segs = {a: b for a, b in s.segments() if a <= b}
-    carried = False
+    carried, held = False, []
     for a, b in sorted(segs.items()):
         sep = s.op[a - 1] if a > 0 else ""
-        if "|" not in sep.replace("||", "").replace("&&", ""):
+        before, closed = carried, False
+        while held and sep[:1] in (")", "`"):
+            # the end of a substitution: the stage it sits in holds a download if it, or the
+            # substitution, did (`curl $(pwd) | sh`, `echo $(curl u) | sh`)
+            carried, sep, closed = carried or held.pop(), sep[1:], True
+        if not (closed and not sep) and "|" not in sep.replace("||", "").replace("&&", ""):
             carried = False
+        if not closed and sep.endswith(_FED):
+            held.append(before)
         c = sw.seg_cmd(s, a, b)
         g = sw.cmd_index(s, a, b, _INTERP, nested)
         fed = (b + 1 < len(s.w) and s.op[b + 1].startswith(_FED)
@@ -195,7 +202,9 @@ class _TargetJudge:
         try:
             t = self.resolve(raw, s.k[idx] == "q", self.cwd, self.home, self.moved)
         except paths.Unresolved as e:
-            self.blocked(raw, what, str(e))
+            # the scan cuts a word at a substitution it holds: `${FOO:-$(x)}` reads `${FOO:-$`
+            cut = raw.endswith("$") and idx + 1 < len(s.w) and s.op[idx + 1].startswith("(")
+            self.blocked(raw + "(...)" if cut else raw, what, str(e))
         self.inspect(t, raw, what)
         self.targets.append((t, what, raw))
 
