@@ -224,10 +224,13 @@ def _outside(targets, physical, allowed):
     return None
 
 
+_RUNNERS = EXEC | sw.SHELL
+
+
 class _EveryCommand:
     """A prose set holding every command word but a shell, an executor or an interpreter (python, perl, node, ruby), however its path is spelled."""
     def __contains__(self, word):
-        return sw.basename(word) not in EXEC | sw.SHELL and not _INTERP.search(word)
+        return sw.basename(word) not in _RUNNERS and not _INTERP.search(word)
 
 
 class _RmJudge(_TargetJudge):

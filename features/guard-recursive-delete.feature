@@ -267,12 +267,19 @@ Feature: guard-recursive-delete
       | {HOME}/project     | eval "rm -rf ~"                                      | denies    | eval reads its quoted string                    |
       | {HOME}/project     | /bin/sh -c "rm -rf ~"                                | denies    | a shell called by its path                      |
       | {HOME}/project     | env sh -c "rm -rf ~"                                 | denies    | an executor's quoted string is scanned          |
+      | {HOME}/project     | mytool "rm -rf examples" \| /bin/sh                  | denies    | text piped into a shell by its path is executed |
+      | {HOME}/project     | mytool "rm -rf examples" \| env sh                   | denies    | text piped into a shell under env is executed   |
 
     @also_ask-first @also_deny-always
     Examples:
       | cwd                | command                                              | verdict   | note                                            |
       | /opt/proj          | rm -rf dist                                          | is silent | a generated name nested under /                 |
       | {HOME}/project/sub | rm -rf dist                                          | is silent | from a deeper cwd                               |
+
+    @also_guard-sudo
+    Examples:
+      | cwd                | command                                              | verdict   | note                                            |
+      | {HOME}/project     | mytool "rm -rf examples" \| sudo sh                  | denies    | text piped into a wrapped shell is executed     |
 
   Scenario: a heredoc body is not run
     When the agent runs:

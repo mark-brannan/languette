@@ -74,14 +74,15 @@ def writes(b, heredoc_only, appends=False):
 def texts_of(text, prose=PROSE, read=None):
     """[(text, nested)]: the text itself plus, recursively, every quoted string
     in it that holds whitespace and may run. A segment's quoted strings are
-    skipped only when it is led by a prose consumer, holds no executor, and no
-    segment of its text is a shell. A command substitution inside double
-    quotes runs whoever leads the segment, so its body is queued alone,
-    heredocs stripped, even where the words around it are prose. A `<<<`
-    here-string a shell reads is queued too, as a heredoc fed to one is. `prose`
-    widens the consumer set for a guard whose command names also appear as
-    arguments (pkill -f). Past NESTED_CAP texts it raises TooMany rather
-    than read some and pass the rest unread, so a pathological command can
+    skipped only when it is led by a prose consumer, holds no executor, no
+    segment of its text is a shell, and no segment piped on from it holds one
+    (piped_to_shell: `| sudo sh`, `| /bin/sh`, `| env sh`). A command
+    substitution inside double quotes runs whoever leads the segment, so its
+    body is queued alone, heredocs stripped, even where the words around it
+    are prose. A `<<<` here-string a shell reads is queued too, as a heredoc
+    fed to one is. `prose` widens the consumer set for a guard whose command
+    names also appear as arguments (pkill -f). Past NESTED_CAP texts it raises
+    TooMany rather than read some and pass the rest unread, so a pathological command can
     neither spin nor hide its last string. `read` scans each text, Scan when
     None: languette.document passes its own, which scans each text once."""
     out = [(text, False)]
@@ -95,7 +96,8 @@ def texts_of(text, prose=PROSE, read=None):
         s = (read or lexer.Scan)(out[x][0])
         for a, b in s.segments():
             c = seg_cmd(s, a, b)
-            ex = s.shellseg or any(s.k[j] == "w" and s.w[j] in EXEC for j in range(a, b + 1))
+            ex = (s.shellseg or any(s.k[j] == "w" and s.w[j] in EXEC for j in range(a, b + 1))
+                  or piped_to_shell(s, b))
             if ex or c is None or s.w[c] not in prose:
                 for j in range(a, b + 1):
                     if s.k[j] == "q":
@@ -110,6 +112,18 @@ def texts_of(text, prose=PROSE, read=None):
 
 def _is_shell(word):
     return basename(word) in SHELL
+
+
+def piped_to_shell(s, b):
+    """Does a segment piped on from the one ending at b hold a shell word, by any
+    spelling (`| sudo sh`, `| /bin/sh`, `| env sh`)? `.` counts only as a command:
+    as an argument (`grep x .`) it is a path."""
+    while b + 1 in s.pipes:
+        a, b = next((x, y) for x, y in s.segments() if x == b + 2)
+        c = seg_cmd(s, a, b)
+        if any(s.k[i] == "w" and _is_shell(s.w[i]) and (s.w[i] != "." or i == c) for i in range(a, b + 1)):
+            return True
+    return False
 
 
 def fed_to_shell(s, a, b):
