@@ -66,6 +66,9 @@ _CLIENTS = (
                        "mutation": {"createIssue": "create", "workItemCreate": "create", "issueMove": "transfer",
                                     "workItemDelete": "delete"}}),
 )
+# A review-thread reply or resolve names its thread in a field (threadId, pullRequestReviewThreadId, ...);
+# createIssue, transferIssue and deleteIssue take a repository or an issue, never a thread.
+_THREAD_FIELD = re.compile(r"(?i)thread")
 SHUT = ("the door is shut. One issue create, transfer or delete per human turn, and this turn's is spent or "
         "the human has not spoken since.")
 IN_FLIGHT = f"an issue create, transfer or delete is already in flight this turn. {SHUT}"
@@ -160,7 +163,8 @@ class _Writes:
             # this call's own (scan's HEREDOC mark among its words) feeds it.
             srcs = [a.text for a in api.args if a.flag == "--input" or a.key == "query"]
             fed = hd and any(s.k[i] == "w" and s.w[i] == "HEREDOC" for i in range(sub1 + 1, hi + 1))
-            if not m and api.writes is None and not (fed and srcs and all(x in ("-", "query=@-") for x in srcs)):
+            thread = any(_THREAD_FIELD.search(a.key or "") for a in api.args)   # a reply or resolve, not an issue
+            if not m and api.writes is None and not thread and not (fed and srcs and all(x in ("-", "query=@-") for x in srcs)):
                 self.unread = True
                 self._emit(rep, "create")
 
