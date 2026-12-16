@@ -1,0 +1,4 @@
+#!/bin/sh
+# A stand-in for gh-agent, which runs gh as the agent's App: the gh stub, answering as
+# GH_AGENT_LOGIN (agent[bot] when unset) instead of GH_LOGIN, and logging as gh does.
+GH_LOGIN="${GH_AGENT_LOGIN:-agent[bot]}" exec "$(dirname "$0")/gh" "$@"
