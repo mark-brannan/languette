@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.0.34](https://github.com/mark-brannan/languette/compare/v0.0.33...v0.0.34) (2026-12-16)
+
+
+### Bug Fixes
+
+* **guard-disks:** a cd no longer refuses an ordinary file write ([#461](https://github.com/mark-brannan/languette/issues/461)) ([cca4892](https://github.com/mark-brannan/languette/commit/cca4892239119334d7c73c85db2499e743b8bf64))
+* **guard-git-stacked-base:** look up a deletion where a cd moved it ([#463](https://github.com/mark-brannan/languette/issues/463)) ([07d336e](https://github.com/mark-brannan/languette/commit/07d336ef1e8bc366c1541e2c8bb72b5c6316df6b))
+* **guard-review-threads:** a signature's session hex is not a commit ([#466](https://github.com/mark-brannan/languette/issues/466)) ([f44d322](https://github.com/mark-brannan/languette/commit/f44d32223e0549c1f8a53f36a0509700046e6aad))
+* **scan:** a &lt;&lt; inside arithmetic opens no heredoc ([#454](https://github.com/mark-brannan/languette/issues/454)) ([21afe73](https://github.com/mark-brannan/languette/commit/21afe73bdf96e3665a713fda6938b76dbaaad5d3))
+
+
+### Documentation
+
+* **contributing:** approved guards go ahead with no ready wait ([#457](https://github.com/mark-brannan/languette/issues/457)) ([f06276b](https://github.com/mark-brannan/languette/commit/f06276b06ee310d166b2ec4e5bb8473794867165))
+* **research:** the number each guard's default turns on ([#426](https://github.com/mark-brannan/languette/issues/426)) ([#465](https://github.com/mark-brannan/languette/issues/465)) ([212d49f](https://github.com/mark-brannan/languette/commit/212d49f33857855616dda386e36732a955e174cf))
+
+
+### Dependencies
+
+* bump pytest-xdist from 3.8.0 to 3.9.0 in the dev-dependencies group ([#483](https://github.com/mark-brannan/languette/issues/483)) ([5d953b5](https://github.com/mark-brannan/languette/commit/5d953b597d12898fccd0424d2e84dd907617b12f))
+
 ## [0.0.33](https://github.com/mark-brannan/languette/compare/v0.0.32...v0.0.33) (2026-12-11)
 
 
