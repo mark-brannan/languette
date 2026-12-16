@@ -875,10 +875,13 @@ Feature: guard-worktrees
       Then the guard denies, naming "git merge --ff-only <branch>"
       And the guard denies, not naming "git checkout <branch>"
 
-    Scenario: a deny advises the fast-forward, and says why a self-made worktree is foreign
+    # A worktree the session's own `git worktree add` made is its own with no cd
+    # in the same command (the add scenarios below), so the advice does not ask for one.
+    Scenario: a deny advises the fast-forward, and says which self-made worktrees are its own
       When the agent runs `git -C {TMP}/repo/.claude/worktrees/theirs status`
       Then the guard denies, naming "git merge --ff-only theirs"
-      And the guard denies, naming "yours only when the command that creates it also"
+      And the guard denies, naming "making it with a `git worktree add` of your own"
+      And the guard denies, not naming "also `cd`s into it"
 
     Scenario: an unreadable payload is a deny
       When the payload is:

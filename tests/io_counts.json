@@ -385,7 +385,7 @@
  "tests/test_features.py::test_a_deletion_whose_directory_a_cd_leaves_unknown_is_asked_about[cd {TMP}/gl && sh -c 'git push origin --delete claude/base-branch'-a nested text after a cd]": {"git": 5},
  "tests/test_features.py::test_a_deletion_whose_directory_a_cd_leaves_unknown_is_asked_about[cd {TMP}/gl; git push origin --delete claude/base-branch-the cd may have failed]": {"git": 6},
  "tests/test_features.py::test_a_denied_batch_does_not_spend_the_door": {"git": 6},
- "tests/test_features.py::test_a_deny_advises_the_fastforward_and_says_why_a_selfmade_worktree_is_foreign": {"git": 5},
+ "tests/test_features.py::test_a_deny_advises_the_fastforward_and_says_which_selfmade_worktrees_are_its_own": {"git": 5},
  "tests/test_features.py::test_a_deny_of_a_chain_says_one_refused_segment_refuses_the_whole_command[git add -A | cat-a pipe is a chain too]": {"git": 1},
  "tests/test_features.py::test_a_deny_of_a_chain_says_one_refused_segment_refuses_the_whole_command[git status && git add -A-the refused segment comes second]": {"git": 1},
  "tests/test_features.py::test_a_deny_of_one_command_has_no_chain_footer": {"git": 1},
