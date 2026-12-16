@@ -98,12 +98,31 @@ def short(approved, wants):
     return any(len(approved[label]) < n for label, n in wants.items())
 
 
+# Between a label and the command it is bound to, in a wants key: no label or command holds it.
+_BOUND = "\x00"
+
+
+def bound(label, cmd):
+    """The wants key for `label` bound to the command text `cmd`: a yes to the label pays for
+    this run only when the ask it answered shows the command (world._said). A key is still a
+    string, so a label two guards ask for, one bound and one not, is two keys one yes can
+    answer, and spends once."""
+    return f"{label}{_BOUND}{cmd}"
+
+
+def unbound(key):
+    """(label, the command the key is bound to, or None) of a wants key."""
+    label, sep, cmd = key.partition(_BOUND)
+    return label, (cmd if sep else None)
+
+
 def spend(kind, *args, lost=None):
     """An ask finding: the call passes once the runner has spent this, after the
     verdict, and only when the verdict lets the call through (run.py). The guard
     spends nothing itself, so no approval goes on a call another guard denies.
 
-        approvals   {label: runs}         one of the user's yeses per run, read again
+        approvals   {label: runs}         one of the user's yeses per run (a label
+                                          may be bound to the command, bound()), read again
                                           after the verdict; every guard's labels
                                           are spent together, in one claim, and the
                                           transcript, this call's tool_use in it, is

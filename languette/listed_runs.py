@@ -38,8 +38,11 @@ sh` are seen through by the scanner; prose (grep, git commit -m, cat, echo
 into nothing) and process tools (pkill -f, pgrep) are not commands.
 
 Approval is in the transcript: an AskUserQuestion tool_use whose answer
-(tool_result, not is_error) to one of its questions is exactly approve_label;
-the question's text is the agent's and proves nothing. approve_labels are
+(tool_result, not is_error) to one of its questions is exactly approve_label,
+and one of whose questions shows the command, whole, as code (in backticks or
+a fenced block). The question's text is the agent's and proves no yes; it only
+binds the yes to the command the user was shown, so a yes to `npm run e2e --
+--jobs=1` is no yes to `npm run e2e -- --jobs=16`. approve_labels are
 unique within a file, so one click approves one command. A label both files
 give is one button, which a run of either spends: the doctor warns of it,
 and the guard adds the runs wanted of each. Each approval
@@ -61,7 +64,7 @@ from languette import paths
 from languette import scan as sw
 from languette.messages import say
 from languette.secrets import quote
-from languette.verdict import NO_PROMPT, Need, Refuse, approve, deny
+from languette.verdict import NO_PROMPT, Need, Refuse, approve, bound, deny
 
 CONFIG = ".languette/ask-first.json"
 USER = "ask-first.json"             # the user's own list, under paths.user_config
@@ -174,10 +177,13 @@ def approval(doc, guard, found):
                         then="Run it once, on its own."))
 
     # A label two lists share is one button, and each run of either spends it: the counts add.
+    # Each is bound to this command: a yes pays only for a command its ask showed.
+    shown = quote(doc)
+    key = {c["approve_label"]: bound(c["approve_label"], shown or doc.text.strip()) for _, c, _ in hits}
+    shown = shown or say("command_withheld")
     wants = {}
     for _, c, n in hits:
-        wants[c["approve_label"]] = n + wants.get(c["approve_label"], 0)
-    shown = quote(doc) or say("command_withheld")
+        wants[key[c["approve_label"]]] = n + wants.get(key[c["approve_label"]], 0)
     approved, done = yield from approve(
         wants,
         lambda e: say("transcript_unreadable", guard=guard, err=e, cmd=shown,
@@ -186,8 +192,8 @@ def approval(doc, guard, found):
         return done[0]
     parts = []
     for path, c, n in hits:
-        have = len(approved[c["approve_label"]])
-        if have >= wants[c["approve_label"]]:
+        have = len(approved[key[c["approve_label"]]])
+        if have >= wants[key[c["approve_label"]]]:
             continue
         cheaper = say("ask_first_cheaper", cheaper=c["cheaper"]) if c.get("cheaper") else ""
         if doc.mode in NO_PROMPT:  # any other mode, unknown or missing included, stays an ask
