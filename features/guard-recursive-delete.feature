@@ -258,15 +258,28 @@ Feature: guard-recursive-delete
       | {HOME}/project     | printf "%s\\n" "rm -rf examples" > notes.txt         | is silent |                                                 |
       | {HOME}/project     | echo "rm -rf examples" \| sh                         | denies    | prose piped into a shell is executed            |
       | {HOME}/project     | echo rm -rf examples \| bash                         | denies    |                                                 |
-      | {HOME}/project     | python3 -c "import os; os.system('rm -rf examples')" | denies    | an unknown consumer's quoted text is scanned    |
-      | {HOME}/project     | mytool --run "rm -rf examples"                       | denies    | an unknown consumer's quoted text is scanned    |
-      | {HOME}/project     | man -P 'rm -rf ~' ls                                 | denies    | man runs its -P pager, so it is not prose       |
+      | {HOME}/project     | python3 -c "import os; os.system('rm -rf examples')" | denies    | an interpreter runs its quoted code             |
+      | {HOME}/project     | perl -e 'system("rm -rf examples")'                  | denies    | an interpreter runs its quoted code             |
+      | {HOME}/project     | mytool --run "rm -rf examples"                       | is silent | a non-shell command's quoted text is data      |
+      | {HOME}/project     | curl -d "rm -rf ~" http://x                          | is silent | quoted prose naming a command                   |
+      | {HOME}/project     | ls "rm -rf ~"                                        | is silent | quoted prose naming a command                   |
+      | {HOME}/project     | bash -c "rm -rf examples"                            | denies    | a shell reads its quoted string                 |
+      | {HOME}/project     | eval "rm -rf ~"                                      | denies    | eval reads its quoted string                    |
+      | {HOME}/project     | /bin/sh -c "rm -rf ~"                                | denies    | a shell called by its path                      |
+      | {HOME}/project     | env sh -c "rm -rf ~"                                 | denies    | an executor's quoted string is scanned          |
+      | {HOME}/project     | mytool "rm -rf examples" \| /bin/sh                  | denies    | text piped into a shell by its path is executed |
+      | {HOME}/project     | mytool "rm -rf examples" \| env sh                   | denies    | text piped into a shell under env is executed   |
 
     @also_ask-first @also_deny-always
     Examples:
       | cwd                | command                                              | verdict   | note                                            |
       | /opt/proj          | rm -rf dist                                          | is silent | a generated name nested under /                 |
       | {HOME}/project/sub | rm -rf dist                                          | is silent | from a deeper cwd                               |
+
+    @also_guard-sudo
+    Examples:
+      | cwd                | command                                              | verdict   | note                                            |
+      | {HOME}/project     | mytool "rm -rf examples" \| sudo sh                  | denies    | text piped into a wrapped shell is executed     |
 
   Scenario: a heredoc body is not run
     When the agent runs:

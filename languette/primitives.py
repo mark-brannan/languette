@@ -17,6 +17,7 @@ from languette import (branch_deletions, comment_posts, hook_skips, infra_runs, 
                        opened_prs, paths, posts, pushes, secrets, thread_resolves, untrusted_reads,
                        work_losses, worktree_reaches)
 from languette import scan as sw
+from languette.lexicon import EXEC
 from languette.messages import say
 from languette.verdict import Refuse, ask, deny, planned
 
@@ -199,9 +200,11 @@ class _TargetJudge:
         self.inspect(t, raw, what)
         self.targets.append((t, what, raw))
 
+    prose = sw.PROSE
+
     def scans(self, doc):
         """[(text, scan, nested)] of the command; any cd anywhere makes every relative target unresolvable."""
-        out = [(t, doc.scan(t), nested) for t, nested in doc.texts()]
+        out = [(t, doc.scan(t), nested) for t, nested in doc.texts(self.prose)]
         self.moved = paths.moves_directory([(s, nested) for _, s, nested in out])
         return out
 
@@ -221,8 +224,18 @@ def _outside(targets, physical, allowed):
     return None
 
 
+_RUNNERS = EXEC | sw.SHELL
+
+
+class _EveryCommand:
+    """A prose set holding every command word but a shell, an executor or an interpreter (python, perl, node, ruby), however its path is spelled."""
+    def __contains__(self, word):
+        return sw.basename(word) not in _RUNNERS and not _INTERP.search(word)
+
+
 class _RmJudge(_TargetJudge):
     """Every recursive target in the command; `what` is the trigger, rm or find."""
+    prose = _EveryCommand()
 
     def blocked(self, raw, what, why):
         label = ("find" + ("" if raw == "" else " " + raw) + " -delete" if what == "find"

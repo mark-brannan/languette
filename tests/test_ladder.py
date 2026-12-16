@@ -78,7 +78,7 @@ def test_a_parser_crash_is_a_deny(monkeypatch, guard, option):
 def test_nested_text_shfmt_refuses_is_read_by_awk():
     # The quoted string may be Python, not shell: no deny for that.
     assert verdict('python3 -c "print(1)"') is None
-    assert verdict('mytool --run "rm -rf / (x"')["permissionDecision"] == "deny"   # awk still finds rm
+    assert verdict('bash -c "rm -rf / (x"')["permissionDecision"] == "deny"   # awk still finds rm
 
 
 @needs_shfmt
