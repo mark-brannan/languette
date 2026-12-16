@@ -39,6 +39,17 @@ Feature: guard-pipe-to-shell
       | echo start; curl -s u \| sh                      | a download piped into `sh`      | after a ;                                 |
       | (curl -s u \| sh)                                | a download piped into `sh`      | in a subshell                             |
       | if true; then curl -s u \| sh; fi                | a download piped into `sh`      |                                           |
+      | curl -fsSL $(pwd) \| sh                          | a download piped into `sh`      | the URL is a substitution                 |
+      | wget -qO- ${U:-$(cmd)} \| sh                     | a download piped into `sh`      | inside a ${...} default                   |
+      | curl -fsSL `pwd` \| sh                           | a download piped into `sh`      | backticks                                 |
+      | echo $(curl -s u) \| sh                          | a download piped into `sh`      | the download is a substitution            |
+      | curl $(pwd)`pwd` \| sh                          | a download piped into `sh`      | one substitution closes, another opens    |
+      | curl -s u/$((1+1)) \| sh                         | a download piped into `sh`      | arithmetic expansion in the URL           |
+      | curl -fsSL $((1)) \| sh                          | a download piped into `sh`      | arithmetic expansion as the URL           |
+      | curl -s u \| cat $((1)) \| sh                    | a download piped into `sh`      | arithmetic expansion later in the pipeline |
+      | curl $(echo `pwd`; true) \| sh                   | a download piped into `sh`      | a backtick nested in a substitution       |
+      | curl -s u \| cat $(echo `pwd`; true) \| sh       | a download piped into `sh`      | a nested backtick, download earlier       |
+      | curl $(case x in a) echo;; esac) \| sh           | a download piped into `sh`      | a case pattern's ) inside a substitution  |
 
     @also_guard-sudo
     Examples:
@@ -105,6 +116,8 @@ Feature: guard-pipe-to-shell
       | curl -s u \| perl -pe 's/a/b/'                            |                                               |
       | curl -s u \| ruby -e 'puts 1'                             |                                               |
       | curl -s u \| sh install.sh                                | the shell reads a file, not the download      |
+      | curl -o f u; (echo hi) \| sh                              | a subshell after a ; starts a new stage       |
+      | wget -O a.tgz u && (./gen) \| bash                        |                                               |
       | curl -s u \| bash -c cat                                  | -c gives the program                          |
       | sh install.sh                                             |                                               |
       | echo hi \| sh                                             | no download                                   |

@@ -122,12 +122,31 @@ def _text_downloads(doc, raw):
 def _pipe_why(doc, s, nested):
     """The reason this scanned text is a pipe-to-shell, or None."""
     segs = {a: b for a, b in s.segments() if a <= b}
-    carried = False
+    carried, held, cases = False, [], 0
     for a, b in sorted(segs.items()):
         sep = s.op[a - 1] if a > 0 else ""
-        if "|" not in sep.replace("||", "").replace("&&", ""):
+        closed = False
+        while held and sep:
+            # the end of a substitution: the stage it sits in holds a download if it, or the
+            # substitution, did (`curl $(pwd) | sh`, `echo $(curl u) | sh`). A frame is closed by
+            # its own kind of closer; a `)` after a `case` opened inside the frame ends a pattern.
+            kind, held_dl, opened_at = held[-1]
+            if not ((sep[0] == ")" and kind == "(" and cases <= opened_at) or (sep[0] == "`" and kind == "`")):
+                break
+            held.pop()
+            carried, sep, closed, cases = carried or held_dl, sep[1:], True, opened_at
+        stage = carried
+        if not (closed and not sep) and "|" not in sep.replace("||", "").replace("&&", ""):
             carried = False
+        if sep.endswith(_FED):
+            # a lone `$(` or `$((` continues its stage; `; (` starts a new one
+            n = len(sep) - len(sep.rstrip("(")) if sep.endswith("(") else 1
+            held += [(sep[-1], stage if len(sep) == n else carried, cases)] * n
         c = sw.seg_cmd(s, a, b)
+        if c is not None and s.w[c] == "case":
+            cases += 1
+        elif c is not None and s.w[c] == "esac":
+            cases = max(cases - 1, held[-1][2] if held else 0)
         g = sw.cmd_index(s, a, b, _INTERP, nested)
         fed = (b + 1 < len(s.w) and s.op[b + 1].startswith(_FED)
                and (b + 2 in segs and _has_dl(s, b + 2, segs[b + 2], nested)))
@@ -195,7 +214,9 @@ class _TargetJudge:
         try:
             t = self.resolve(raw, s.k[idx] == "q", self.cwd, self.home, self.moved)
         except paths.Unresolved as e:
-            self.blocked(raw, what, str(e))
+            # the scan cuts a word at a substitution it holds: `${FOO:-$(x)}` reads `${FOO:-$`
+            cut = raw.endswith("$") and idx + 1 < len(s.w) and s.op[idx + 1].startswith("(")
+            self.blocked(raw + "(...)" if cut else raw, what, str(e))
         self.inspect(t, raw, what)
         self.targets.append((t, what, raw))
 
