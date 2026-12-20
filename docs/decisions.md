@@ -4,6 +4,22 @@ Decisions that settle languette's public interface. The README says what the
 interface is; this file says what was decided and why, one line each. Every
 line is the maintainer's (@mark-brannan) unless it says otherwise.
 
+## Python 3.9 and its tests stay: 2026-12-20
+
+- Languette keeps Python 3.9, and the tests that run on it, by design, for
+  backwards compatibility. Those tests stay on pytest 8, the newest that
+  runs on 3.9, and
+  [CVE-2025-71176](https://github.com/advisories/GHSA-6w46-j5rx-g56g)
+  counts as mitigated there, not as a reason to drop 3.9.
+- Checked 2026-12-20: the flaw lets another local user on a shared Unix
+  machine interfere with pytest's directory under `/tmp`. CI runs the 3.9
+  tests on GitHub-hosted runners, one fresh machine per job. Languette ships
+  no dependencies, and the development setup installs pytest 9, which has
+  the fix.
+- Why (the agent's reading, not a quote): the 3.9 tests are what show
+  languette still works on the python3 macOS ships, and the fix exists only
+  for Python 3.10 and newer.
+
 ## Approved guards go ahead: 2026-12-12
 
 - A guard the maintainer has already discussed and approved, with its design
