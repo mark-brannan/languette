@@ -38,7 +38,8 @@ GIT_VALUE = frozenset("-C -c --git-dir --work-tree --namespace --config-env --at
 GIT_PUSH_VALUE = frozenset("-o --push-option --repo --receive-pack --exec".split())
 # git's subcommands' options that take the next word as their value, by subcommand: git's program
 # description (docs/design/guard-rules.md, "Primitives"). Long ones are listed whole; git takes any
-# unambiguous prefix, which the walk matches. A walk adds a subcommand here when it reads one, not before.
+# unambiguous prefix, and matching one is each walk's job, not this table's. A walk adds a subcommand
+# here when it reads one, not before.
 GIT_SUB_VALUE = {
     "commit": frozenset("-m -F -C -c -t --message --file --reuse-message --reedit-message --author --date "
                         "--template --cleanup --fixup --squash --trailer".split()),
