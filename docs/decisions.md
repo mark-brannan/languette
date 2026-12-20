@@ -8,7 +8,8 @@ line is the maintainer's (@mark-brannan) unless it says otherwise.
 
 - Languette keeps Python 3.9, and the tests that run on it, by design, for
   backwards compatibility. Those tests stay on pytest 8, the newest that
-  runs on 3.9, and
+  counts as mitigated there, not as a reason to drop 3.9. Adds to Python
+  floor.
   [CVE-2025-71176](https://github.com/advisories/GHSA-6w46-j5rx-g56g)
   counts as mitigated there, not as a reason to drop 3.9.
 - Checked 2026-12-20: the flaw lets another local user on a shared Unix
