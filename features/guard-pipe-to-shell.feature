@@ -57,6 +57,9 @@ Feature: guard-pipe-to-shell
       | (curl -s u;) \| sh                               | a download piped into `sh`      | a ; before the subshell ends              |
       | { curl -s u; } \| sh                             | a download piped into `sh`      | in a brace group                          |
       | curl -s u \| (sh)                                | a download piped into `sh`      | a subshell reads the download             |
+      | `curl -s u` \| sh                                | a download piped into `sh`      | the command starts with a backtick        |
+      | `curl -s u/$(uname)` \| sh                       | a download piped into `sh`      | a substitution inside leading backticks   |
+      | (echo $(x) case; curl -s u) \| sh                | a download piped into `sh`      | `case` is an argument, not a statement    |
 
     @also_guard-sudo
     Examples:

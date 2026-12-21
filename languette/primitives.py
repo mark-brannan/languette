@@ -132,9 +132,10 @@ class _Stages:
         self.stdin = self.carried = False
         self.held = []                         # per open ( or `: its kind, and the state it interrupts
         self.cases = 0                         # `case` words not yet ended by an esac
+        self.start = True                      # the next word begins a stage, not midway in one
 
-    def cross(self, sep):
-        ended = start = False                  # start: the next word begins a stage, not midway in one
+    def cross(self, sep, start=False):
+        ended = False
         for op in _OPS.findall(sep):
             kind, stdin, carried, cases = self.held[-1] if self.held else ("", False, False, 0)
             closes = op == _CLOSES.get(kind)
@@ -158,11 +159,14 @@ class _Stages:
                 ended = ended or self.carried
                 self.stdin = self.carried = False
                 start = True
+        self.start = start
 
-    def case_word(self, word):
-        if word == "case":
+    def case_word(self, words):
+        """The words of a segment from its command on. Midway in a stage `case` is an argument
+        (`echo $(x) case`), unless the `in` after its word shows a pattern or a body came before."""
+        if words[0] == "case" and (self.start or words[2:3] == ["in"]):
             self.cases += 1
-        elif word == "esac":
+        elif words[0] == "esac":
             self.cases = max(self.cases - 1, self.held[-1][3] if self.held else 0)
 
 
@@ -171,10 +175,10 @@ def _pipe_why(doc, s, nested):
     segs = {a: b for a, b in s.segments() if a <= b}
     at = _Stages()
     for a, b in sorted(segs.items()):
-        at.cross(s.op[a - 1] if a > 0 else "")
+        at.cross(s.op[a - 1] if a > 0 else s.lead, start=a == 0)
         c = sw.seg_cmd(s, a, b)
         if c is not None:
-            at.case_word(s.w[c])
+            at.case_word(s.w[c:b + 1])
         g = sw.cmd_index(s, a, b, _INTERP, nested)
         fed = (b + 1 < len(s.w) and s.op[b + 1].startswith(_FED)
                and (b + 2 in segs and _has_dl(s, b + 2, segs[b + 2], nested)))
