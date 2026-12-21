@@ -202,7 +202,12 @@ def cmd_index(s, a, b, cmd, nested, parents=None, prose=PROSE):
     with their options, and shell keywords. For GIT alone, where no such word
     is, a git alias's name counts too (_alias_index)."""
     g = _word_index(s, a, b, cmd, nested, parents, prose)
-    return _alias_index(s, a, b, nested) if g is None and cmd is GIT else g
+    if cmd is not GIT:
+        return g
+    alias = _alias_index(s, a, b, nested)
+    # An alias in command position outranks a later word that merely names git,
+    # unless that word comes straight after it (`dotfiles git ...`).
+    return g if alias is None or g == alias + 1 else alias
 
 
 def _word_index(s, a, b, cmd, nested, parents, prose):
