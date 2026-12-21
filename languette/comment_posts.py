@@ -51,11 +51,9 @@ _MCP = ("add_issue_comment|add_reply_to_pull_request_comment|add_comment_to_pend
 TOOLS = re.compile(rf"(?:Bash|mcp__.*__(?:{_MCP}))\Z")
 _MCP_TOOL = re.compile(rf"mcp__.*__(?:{_MCP})\Z")
 OPENING = "CLAUDE_PLUGIN_OPTION_SIGNED_COMMENTS_OPENING"
-SIGNATURE = "CLAUDE_PLUGIN_OPTION_SIGNED_COMMENTS_SIGNATURE"
 MCP = "CLAUDE_PLUGIN_OPTION_SIGNED_COMMENTS_MCP"
 # What signed_comments_mcp may say of a post through a GitHub MCP tool; unset is the first.
 MCP_RULES = ("deny", "ask", "allow")
-_ANY_HEX = "[0-9a-f]{8}"
 _MUTATION = re.compile(r"\b(?:addComment|addPullRequestReviewComment|addPullRequestReviewThreadReply|"
                        r"addPullRequestReview|submitPullRequestReview|updateIssueComment|"
                        r"updatePullRequestReviewComment|updatePullRequestReview|addDiscussionComment|"
@@ -206,13 +204,6 @@ def posted(doc):
     return {"posts": posts, "read": r}
 
 
-def signature_patterns(pattern, hexid=None):
-    """(the signature for this session, for any session) from the signed_comments_signature
-    setting, {session} filled: the second matches a line that names another session.
-    Raises re.error for a pattern that does not compile."""
-    return re.compile(pattern.replace("{session}", hexid or _ANY_HEX)), re.compile(pattern.replace("{session}", _ANY_HEX))
-
-
 def signatures(doc, guard, found):
     """The `signatures` handler: the posts the `comment-posts` test found, each body read
     where it is written and judged against the opening and signature settings, and gh's
@@ -221,11 +212,11 @@ def signatures(doc, guard, found):
     posts, r = found["posts"], found["read"]
     sid = payload.get("session_id")
     hexid = sid[:8] if isinstance(sid, str) and re.fullmatch(r"[0-9a-f]{8}", sid[:8]) else None
-    first, pattern = env.get(OPENING) or "", env.get(SIGNATURE) or ""
+    first, pattern = env.get(OPENING) or "", env.get(sw.SIGNATURE) or ""
     sig = loose = None
     if pattern:
         try:
-            sig, loose = signature_patterns(pattern, hexid)
+            sig, loose = sw.signature_patterns(pattern, hexid)
         except re.error as e:
             return deny(say("signature_not_regex", guard=guard, pattern=pattern, err=e))
     want = ([f"start the first line with `{first}`"] if first else []) + (
