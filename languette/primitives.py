@@ -119,40 +119,68 @@ def _text_downloads(doc, raw):
     return any(a <= b and _has_dl(s, a, b, False) for a, b in s.segments())
 
 
+_CLOSES = {"(": ")", "`": "`"}
+_OPS = re.compile(r"\|\||&&|\|&?|.", re.DOTALL)
+
+
+class _Stages:
+    """What a download feeds, as the walk of a text crosses its separators: `stdin` is True when
+    the stage at hand reads one, `carried` when its output holds one. One separator may pile up
+    several operators (`;)|`), so each is taken in turn."""
+
+    def __init__(self):
+        self.stdin = self.carried = False
+        self.held = []                         # per open ( or `: its kind, and the state it interrupts
+        self.cases = 0                         # `case` words not yet ended by an esac
+
+    def cross(self, sep):
+        ended = start = False                  # start: the next word begins a stage, not midway in one
+        for op in _OPS.findall(sep):
+            kind, stdin, carried, cases = self.held[-1] if self.held else ("", False, False, 0)
+            closes = op == _CLOSES.get(kind)
+            if op in ("|", "|&"):
+                self.stdin, start = self.carried, True
+            elif op == ")" and self.cases > cases:    # the end of a case pattern
+                self.stdin = self.carried = False
+                start = True
+            elif closes or op in (")", "}"):
+                # what is inside is part of the stage around it: `curl $(pwd) | sh`, `(curl u;) | sh`
+                self.carried, ended, start = self.carried or ended, False, False
+                if closes:
+                    self.held.pop()
+                    self.stdin, self.carried, self.cases = stdin, self.carried or carried, cases
+            elif op in _FED:
+                self.held.append((op, self.stdin, self.carried, self.cases))
+                if not start:                  # a substitution, not the subshell of `curl u | (sh)`
+                    self.stdin = self.carried = False
+                ended, start = False, True
+            elif op != "{" and not (op == "\n" and start):    # `|` and a newline is still a pipe
+                ended = ended or self.carried
+                self.stdin = self.carried = False
+                start = True
+
+    def case_word(self, word):
+        if word == "case":
+            self.cases += 1
+        elif word == "esac":
+            self.cases = max(self.cases - 1, self.held[-1][3] if self.held else 0)
+
+
 def _pipe_why(doc, s, nested):
     """The reason this scanned text is a pipe-to-shell, or None."""
     segs = {a: b for a, b in s.segments() if a <= b}
-    carried, held, cases = False, [], 0
+    at = _Stages()
     for a, b in sorted(segs.items()):
-        sep = s.op[a - 1] if a > 0 else ""
-        closed = False
-        while held and sep:
-            # the end of a substitution: the stage it sits in holds a download if it, or the
-            # substitution, did (`curl $(pwd) | sh`, `echo $(curl u) | sh`). A frame is closed by
-            # its own kind of closer; a `)` after a `case` opened inside the frame ends a pattern.
-            kind, held_dl, opened_at = held[-1]
-            if not ((sep[0] == ")" and kind == "(" and cases <= opened_at) or (sep[0] == "`" and kind == "`")):
-                break
-            held.pop()
-            carried, sep, closed, cases = carried or held_dl, sep[1:], True, opened_at
-        stage = carried
-        if not (closed and not sep) and "|" not in sep.replace("||", "").replace("&&", ""):
-            carried = False
-        if sep.endswith(_FED):
-            # a lone `$(` or `$((` continues its stage; `; (` starts a new one
-            n = len(sep) - len(sep.rstrip("(")) if sep.endswith("(") else 1
-            held += [(sep[-1], stage if len(sep) == n else carried, cases)] * n
+        at.cross(s.op[a - 1] if a > 0 else "")
         c = sw.seg_cmd(s, a, b)
-        if c is not None and s.w[c] == "case":
-            cases += 1
-        elif c is not None and s.w[c] == "esac":
-            cases = max(cases - 1, held[-1][2] if held else 0)
+        if c is not None:
+            at.case_word(s.w[c])
         g = sw.cmd_index(s, a, b, _INTERP, nested)
         fed = (b + 1 < len(s.w) and s.op[b + 1].startswith(_FED)
                and (b + 2 in segs and _has_dl(s, b + 2, segs[b + 2], nested)))
         if g is not None:
             name = sw.basename(s.w[g])
-            if carried and _reads_stdin(s, g, b):
+            if at.stdin and _reads_stdin(s, g, b):
                 return say("pipe_into", name=name)
             given, ops = _program(s, g, b)
             if fed and (given or not ops):
@@ -165,7 +193,7 @@ def _pipe_why(doc, s, nested):
         if c is not None and s.w[c] in ("source", ".") and fed and len(s.w[c + 1:b + 1]) == 0:
             return say("pipe_source", name=s.w[c])
         if _has_dl(s, a, b, nested):
-            carried = True
+            at.carried = True
     return None
 
 
