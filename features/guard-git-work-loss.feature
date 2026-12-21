@@ -17,8 +17,8 @@ Feature: guard-git-work-loss
   away unmerged work (`-d` refuses; use that). On a clean working tree the
   discards (checkout, restore, clean, `reset --hard`) have nothing to lose and
   pass. A git wrapper such as `yadm` or `vcsh` is treated as `git`, and so is a
-  bare-repo alias under its common names (`config`, `dotfiles`), in command
-  position only, where a shell expands an alias. `stow --adopt` asks:
+  bare-repo alias under its common names (`config`, `dotfiles`), only where the
+  agent's own shell expands an alias. `stow --adopt` asks:
   it moves each conflicting file from the target directory into the package,
   overwriting the repo's copy, which survives only if committed. `stow -D` and
   `-R` alone only remove or replace links and pass; so does a dry run (`-n`).
@@ -210,6 +210,16 @@ Feature: guard-git-work-loss
       | git clean -fd              | denies    | deletes untracked files   |
       | config restore .           | denies    | the bare-repo alias       |
       | dotfiles reset --hard      | denies    | the bare-repo alias       |
+      | dotfiles git reset --hard  | denies    | a real git outranks the alias's name |
+      | config yadm reset --hard   | denies    | so does a real wrapper    |
+      | time -p config reset --hard | denies   | an alias expands past a keyword's option |
+      | time X=1 config reset --hard | denies  | and past an assignment    |
+      | eval config reset --hard   | denies    | eval parses its words again |
+      | eval "config reset --hard" | denies    | and its string            |
+      | coproc config reset --hard | denies    | an alias expands after coproc |
+      | sh -c 'config reset --hard' | is silent | another shell has no aliases |
+      | dotfiles commit -m "config clean -fd alias" | is silent | the alias's name in a message |
+      | task add "config clean -fd then rebuild" | is silent | prose |
       | git checkout main          | is silent | switching branch          |
       | git checkout -b foo        | is silent |                           |
       | git checkout -- src/foo.ts | is silent | one path                  |

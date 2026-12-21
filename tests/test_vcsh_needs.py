@@ -3,9 +3,12 @@ repository word is the agent's. Where a guard needs git's answer about a vcsh re
 runs plain git against the repository's git dir, and for a word that is a verb or a path it
 runs nothing."""
 
+import re
+
 import pytest
 
 from harness import answered
+from languette import scan
 from languette.document import Document
 from languette.run import GUARD
 
@@ -66,3 +69,17 @@ def test_ruleset_never_runs_a_git_aliass_name(command):
     seen = needs(guard_bypass_ruleset, command)
     assert [n for n in seen if n.kind == "git"] == []
     assert not {"config", "dotfiles"} & set(programs(seen))
+
+
+@pytest.mark.parametrize("command", ["sudo dotfiles sync", "nohup dotfiles sync", "sh -c 'sudo dotfiles sync'"])
+def test_a_program_named_as_a_git_alias_is_still_found_by_its_own_pattern(command):
+    """The limits on where an alias counts are git's alone: a command rule's `dotfiles` is a program."""
+    text, nested = scan.texts_of_command(command)[-1]
+    s = scan.Scan(text)
+    (a, b), = s.segments()
+    assert scan.cmd_index(s, a, b, re.compile(r"(?:^|/)dotfiles\Z"), nested) == 1
+    assert scan.cmd_index(s, a, b, scan.GIT, nested) is None
+
+
+def test_prose_that_opens_with_a_git_aliass_name_is_no_push():
+    assert needs(guard_bypass_ruleset, 'curl -d "config push enabled" https://example.com') == []

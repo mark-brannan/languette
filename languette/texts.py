@@ -15,6 +15,11 @@ from .lexer import seg_cmd
 
 
 NESTED_CAP = 64
+# `nested` of a text the current shell itself parses, so its aliases expand there: a
+# substitution, or the string `eval` is given. Any other nested text's is True.
+SAME_SHELL = "same shell"
+_ALIAS_LEADS = KEYWORD_LEADS | {"coproc", "eval"}
+_LEAD_OPTIONS = {("time", "-p"), ("time", "--"), ("eval", "--")}
 # A wrapper's options that take a separate value, so the value is not the command (`sudo -u postgres pkill`).
 _WRAP_VALUED = {"sudo": frozenset("-u -g -h -p -C -D -R -T -U -r -t --user --group --host --prompt --close-from "
                                   "--chdir --chroot --command-timeout --other-user --role --type".split()),
@@ -82,26 +87,29 @@ def texts_of(text, prose=PROSE, read=None):
     widens the consumer set for a guard whose command names also appear as
     arguments (pkill -f). Past NESTED_CAP texts it raises TooMany rather
     than read some and pass the rest unread, so a pathological command can
-    neither spin nor hide its last string. `read` scans each text, Scan when
+    neither spin nor hide its last string. `nested` is SAME_SHELL for a text the
+    shell of the command parses itself, True for any other. `read` scans each text, Scan when
     None: languette.document passes its own, which scans each text once."""
     out = [(text, False)]
 
-    def add(t):
+    def add(t, nested=True):
         if len(out) >= NESTED_CAP:
             raise TooMany(f"it holds more than {NESTED_CAP - 1} nested shell strings", "limit")
-        out.append((t, True))
+        out.append((t, nested))
     x = 0
     while x < len(out):
         s = (read or lexer.Scan)(out[x][0])
+        within = True if out[x][1] is True else SAME_SHELL    # what a text this one's shell parses is
         for a, b in s.segments():
             c = seg_cmd(s, a, b)
             ex = s.shellseg or any(s.k[j] == "w" and s.w[j] in EXEC for j in range(a, b + 1))
             if ex or c is None or s.w[c] not in prose:
+                e = _past_leads(s, a, b)
                 for j in range(a, b + 1):
                     if s.k[j] == "q":
-                        add(s.q[j])
+                        add(s.q[j], within if j == e and "eval" in s.w[a:j] else True)
         for t in s.subs:
-            add(strip_heredocs(t))
+            add(strip_heredocs(t), within)
         for t, _ in shell_herestrings(s):
             add(t)
         x += 1
@@ -164,42 +172,64 @@ def _repo_word(s, a, i):
     return i > a and s.k[i - 1] == "w" and GIT.search(s.w[i - 1]) is not None and git_wrapper(s.w[i - 1])[1].repo
 
 
-def _alias_expands(s, c, i):
-    """Whether a shell expands an alias at word i: the command position c, or past only shell keywords from it."""
-    return c is not None and c <= i and all(s.k[j] == "w" and s.w[j] in KEYWORD_LEADS for j in range(c, i))
+def _past_leads(s, a, b):
+    """Index of the first word of a..b past what the current shell reads before a command and
+    still expands an alias after: assignments, its keywords (`time -p`), `coproc`, and `eval`,
+    which parses its words again. None when there is none."""
+    lead = None
+    for i in range(a, b + 1):
+        w = s.w[i] if s.k[i] == "w" else ""
+        if w in _ALIAS_LEADS:
+            lead = w
+        elif not (_ASSIGN.match(w) or (lead, w) in _LEAD_OPTIONS):
+            return i
+    return None
+
+
+def _alias_index(s, a, b, nested):
+    """Index in a..b of a git alias's name (lexicon.GIT_ALIASES) where the current shell expands it,
+    or None: a program (`env config`) or another shell (`sh -c 'config ...'`) has no aliases, and
+    any other quoted text may be prose (`-m "config switch to zsh"`)."""
+    i = _past_leads(s, a, b) if nested in (False, SAME_SHELL) else None
+    return i if i is not None and s.k[i] == "w" and s.w[i] in GIT_ALIASES else None
 
 
 def cmd_index(s, a, b, cmd, nested, parents=None, prose=PROSE):
     """Index in a..b of the word that is the command `cmd` (a compiled regex)
     describes, or None. Top level: any word counts unless the word before it
     matches `parents` or is a wrapper's repository name, or the segment is led by a prose consumer and no segment
-    is a shell; a git alias's name (lexicon.GIT_ALIASES) counts only in command position, where a shell
-    expands an alias, there or past shell keywords (`time config ...`; `kubectl config rm x` holds no git). Nested: only the command position, past assignments,
-    wrappers with their options, and shell keywords; an alias's name only where no program wrapper (env, sudo) came first."""
+    is a shell. Nested: only the command position, past assignments, wrappers
+    with their options, and shell keywords. For GIT alone, where no such word
+    is, a git alias's name counts too (_alias_index)."""
+    g = _word_index(s, a, b, cmd, nested, parents, prose)
+    return _alias_index(s, a, b, nested) if g is None and cmd is GIT else g
+
+
+def _word_index(s, a, b, cmd, nested, parents, prose):
+    """cmd_index, by the words `cmd` matches."""
     if not nested:
         c = seg_cmd(s, a, b)
         for i in range(a, b + 1):
-            if (s.k[i] == "w" and cmd.search(s.w[i]) and (s.w[i] not in GIT_ALIASES or _alias_expands(s, c, i)) and
+            if (s.k[i] == "w" and cmd.search(s.w[i]) and
                     not (i > a and s.k[i - 1] == "w" and parents is not None and
                          (parents.search(s.w[i - 1]) or _repo_word(s, a, i - 1)))):
                 return i
             if i == c and s.w[c] in prose and not s.shellseg:
                 return None
         return None
-    wrap, skip, prog = None, False, False
+    wrap, skip = None, False
     for i in range(a, b + 1):
         if s.k[i] != "w":
             return None
         if skip:                               # a wrapper option's value
             skip = False
             continue
-        if cmd.search(s.w[i]) and not (prog and s.w[i] in GIT_ALIASES):
+        if cmd.search(s.w[i]):
             return i
         if _ASSIGN.match(s.w[i]):
             continue
         if s.w[i] in WRAP:
             wrap = s.w[i]
-            prog = prog or wrap not in KEYWORD_LEADS   # a program runs the next word: no alias expands there
             continue
         if wrap and (s.w[i].startswith("-") or re.fullmatch(r"[0-9]+[smhd]?", s.w[i])):
             skip = s.w[i] in _WRAP_VALUED.get(wrap, ())

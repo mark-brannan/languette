@@ -14,7 +14,7 @@ from .verdict import Refuse
 
 
 def git_wrapper(word):
-    """(name, row) of the GIT_WRAPPERS entry a word that GIT matched names."""
+    """(name, row) of the GIT_WRAPPERS entry a word that cmd_index found for GIT names."""
     name = basename(word)
     return name, GIT_WRAPPERS[name]
 

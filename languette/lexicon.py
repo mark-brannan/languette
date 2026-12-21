@@ -13,14 +13,14 @@ from collections import namedtuple
 # alias: a name a shell alias gives git, not a program: the bare-repository setup
 # (`alias config='git --git-dir=$HOME/.cfg --work-tree=$HOME'`), under the names its
 # common write-ups use. The user's shell files are not read, so the name is a guess:
-# it counts only in command position, where an alias expands, is never run by a
-# guard, and never makes what follows it read as prose.
+# it counts only where the current shell expands an alias (texts.cmd_index), behind
+# any real wrapper's word, is never run by a guard, and never makes what follows it
+# read as prose. GIT matches no alias, so a pattern of anyone else's meets none either.
 Wrapper = namedtuple("Wrapper", "home repo alias", defaults=(False,))
 GIT_WRAPPERS = {"git": Wrapper(False, False), "yadm": Wrapper(True, False), "vcsh": Wrapper(True, True),
                 "config": Wrapper(True, False, True), "dotfiles": Wrapper(True, False, True)}
 GIT_ALIASES = frozenset(w for w, row in GIT_WRAPPERS.items() if row.alias)
-GIT = re.compile(r"(?:^|/)(?:" + "|".join(w for w in GIT_WRAPPERS if w not in GIT_ALIASES) + r")\Z"
-                 r"|\A(?:" + "|".join(GIT_ALIASES) + r")\Z")
+GIT = re.compile(r"(?:^|/)(?:" + "|".join(w for w in GIT_WRAPPERS if w not in GIT_ALIASES) + r")\Z")
 GH = re.compile(r"(?:^|/)gh\Z")
 GLAB = re.compile(r"(?:^|/)glab\Z")
 # Either forge's client (docs/design/forges.md); client() says which a word is.

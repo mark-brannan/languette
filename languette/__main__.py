@@ -35,7 +35,7 @@ def scan_doc(text, command=None):
                 continue
             c = a if rx is None else scan.cmd_index(s, a, b, rx, nested)
             if c is not None:
-                segments.append({"nested": nested, "words": [
+                segments.append({"nested": bool(nested), "words": [
                     {"text": s.q[i] if s.k[i] == "q" else s.w[i], "quoted": s.k[i] == "q"}
                     for i in range(c, b + 1)]})
     return {"languette_scan": SCAN_VERSION, "segments": segments}
