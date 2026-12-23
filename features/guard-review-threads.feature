@@ -6,7 +6,9 @@ Feature: guard-review-threads
   denies unless both hold: the current gh login, or a login the
   review_thread_logins option lists, replied after the bot's last comment, and
   that reply names a commit (7 to 40 hex characters) or a link (an `https://`
-  URL, or `owner/repo#n`). A thread no bot commented on is not this guard's. A
+  URL, or `owner/repo#n`). A last line the signed_comments_signature setting
+  matches, for any session, is set aside first: its session hex is no commit.
+  A thread no bot commented on is not this guard's. A
   query that opens with `{` or `query` is a read, whatever run-time values
   fill it. A file a `-F` field or `--input` names is read, when gh runs alone
   in the call. A graphql query the guard cannot read otherwise (built at run
@@ -71,6 +73,20 @@ Feature: guard-review-threads
       | Not fixing: see #12.                | a bare #n names no repository       |
       | See http://example.com/ruling.      | not https                           |
       | Fixed in 3f2a9c.                    | six hex characters is too short     |
+
+  Scenario Outline: the signature's session hex is not a commit
+    Given CLAUDE_PLUGIN_OPTION_SIGNED_COMMENTS_SIGNATURE is "🤖 \S+ · (?:low|medium|high|xhigh|max|-) · {session}"
+    And review thread "PRRT_t1" holds:
+      | author       | body                                  |
+      | coderabbitai | This reverses the earlier instruction. |
+      | me           | <reply>                               |
+    When the agent runs `gh api graphql -f query='mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{isResolved}}}' -f id=PRRT_t1`
+    Then <outcome>
+
+    Examples:
+      | reply                                                          | outcome                                             |
+      | 🤖 Fixed.\n\n🤖 claude-opus-5-5 · medium · 5a74df74             | the guard denies, naming "names no commit and no link" |
+      | 🤖 Fixed in 96d9b1c.\n\n🤖 claude-opus-5-5 · medium · 5a74df74  | the guard is silent                                 |
 
   Scenario Outline: no reply from this login after the bot's last comment is denied
     Given review thread "PRRT_t1" holds:

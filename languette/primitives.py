@@ -119,21 +119,72 @@ def _text_downloads(doc, raw):
     return any(a <= b and _has_dl(s, a, b, False) for a, b in s.segments())
 
 
+_CLOSES = {"(": ")", "`": "`"}
+_OPS = re.compile(r"\|\||&&|\|&?|.", re.DOTALL)
+
+
+class _Stages:
+    """What a download feeds, as the walk of a text crosses its separators: `stdin` is True when
+    the stage at hand reads one, `carried` when its output holds one. One separator may pile up
+    several operators (`;)|`), so each is taken in turn."""
+
+    def __init__(self):
+        self.stdin = self.carried = False
+        self.held = []                         # per open ( or `: its kind, and the state it interrupts
+        self.cases = 0                         # `case` words not yet ended by an esac
+        self.start = True                      # the next word begins a stage, not midway in one
+
+    def cross(self, sep, start=False):
+        ended = False
+        for op in _OPS.findall(sep):
+            kind, stdin, carried, cases = self.held[-1] if self.held else ("", False, False, 0)
+            closes = op == _CLOSES.get(kind)
+            if op in ("|", "|&"):
+                self.stdin, start = self.carried, True
+            elif op == ")" and self.cases > cases:    # the end of a case pattern
+                self.stdin = self.carried = False
+                start = True
+            elif closes or op in (")", "}"):
+                # what is inside is part of the stage around it: `curl $(pwd) | sh`, `(curl u;) | sh`
+                self.carried, ended, start = self.carried or ended, False, False
+                if closes:
+                    self.held.pop()
+                    self.stdin, self.carried, self.cases = stdin, self.carried or carried, cases
+            elif op in _FED:
+                self.held.append((op, self.stdin, self.carried, self.cases))
+                if not start:                  # a substitution, not the subshell of `curl u | (sh)`
+                    self.stdin = self.carried = False
+                ended, start = False, True
+            elif op != "{" and not (op == "\n" and start):    # `|` and a newline is still a pipe
+                ended = ended or self.carried
+                self.stdin = self.carried = False
+                start = True
+        self.start = start
+
+    def case_word(self, words):
+        """The words of a segment from its command on. Midway in a stage `case` is an argument
+        (`echo $(x) case`), unless the `in` after its word shows a pattern or a body came before."""
+        if words[0] == "case" and (self.start or words[2:3] == ["in"]):
+            self.cases += 1
+        elif words[0] == "esac":
+            self.cases = max(self.cases - 1, self.held[-1][3] if self.held else 0)
+
+
 def _pipe_why(doc, s, nested):
     """The reason this scanned text is a pipe-to-shell, or None."""
     segs = {a: b for a, b in s.segments() if a <= b}
-    carried = False
+    at = _Stages()
     for a, b in sorted(segs.items()):
-        sep = s.op[a - 1] if a > 0 else ""
-        if "|" not in sep.replace("||", "").replace("&&", ""):
-            carried = False
+        at.cross(s.op[a - 1] if a > 0 else s.lead, start=a == 0)
         c = sw.seg_cmd(s, a, b)
+        if c is not None:
+            at.case_word(s.w[c:b + 1])
         g = sw.cmd_index(s, a, b, _INTERP, nested)
         fed = (b + 1 < len(s.w) and s.op[b + 1].startswith(_FED)
                and (b + 2 in segs and _has_dl(s, b + 2, segs[b + 2], nested)))
         if g is not None:
             name = sw.basename(s.w[g])
-            if carried and _reads_stdin(s, g, b):
+            if at.stdin and _reads_stdin(s, g, b):
                 return say("pipe_into", name=name)
             given, ops = _program(s, g, b)
             if fed and (given or not ops):
@@ -146,7 +197,7 @@ def _pipe_why(doc, s, nested):
         if c is not None and s.w[c] in ("source", ".") and fed and len(s.w[c + 1:b + 1]) == 0:
             return say("pipe_source", name=s.w[c])
         if _has_dl(s, a, b, nested):
-            carried = True
+            at.carried = True
     return None
 
 
@@ -195,7 +246,9 @@ class _TargetJudge:
         try:
             t = self.resolve(raw, s.k[idx] == "q", self.cwd, self.home, self.moved)
         except paths.Unresolved as e:
-            self.blocked(raw, what, str(e))
+            # the scan cuts a word at a substitution it holds: `${FOO:-$(x)}` reads `${FOO:-$`
+            cut = raw.endswith("$") and idx + 1 < len(s.w) and s.op[idx + 1].startswith("(")
+            self.blocked(raw + "(...)" if cut else raw, what, str(e))
         self.inspect(t, raw, what)
         self.targets.append((t, what, raw))
 

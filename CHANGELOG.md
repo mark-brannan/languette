@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.0.34](https://github.com/mark-brannan/languette/compare/v0.0.33...v0.0.34) (2026-12-21)
+
+
+### Bug Fixes
+
+* **guard-disks:** a cd no longer refuses an ordinary file write ([#461](https://github.com/mark-brannan/languette/issues/461)) ([cca4892](https://github.com/mark-brannan/languette/commit/cca4892239119334d7c73c85db2499e743b8bf64))
+* **guard-git-stacked-base:** look up a deletion where a cd moved it ([#463](https://github.com/mark-brannan/languette/issues/463)) ([07d336e](https://github.com/mark-brannan/languette/commit/07d336ef1e8bc366c1541e2c8bb72b5c6316df6b))
+* **guard-pipe-to-shell:** a download whose URL is a substitution is denied ([#474](https://github.com/mark-brannan/languette/issues/474)) ([d4e4e37](https://github.com/mark-brannan/languette/commit/d4e4e37cd8672025f783e3b2f232af4ae518b002))
+* **guard-review-threads:** a signature's session hex is not a commit ([#466](https://github.com/mark-brannan/languette/issues/466)) ([f44d322](https://github.com/mark-brannan/languette/commit/f44d32223e0549c1f8a53f36a0509700046e6aad))
+* **scan:** a &lt;&lt; inside arithmetic opens no heredoc ([#454](https://github.com/mark-brannan/languette/issues/454)) ([21afe73](https://github.com/mark-brannan/languette/commit/21afe73bdf96e3665a713fda6938b76dbaaad5d3))
+
+
+### Documentation
+
+* **contributing:** approved guards go ahead with no ready wait ([#457](https://github.com/mark-brannan/languette/issues/457)) ([f06276b](https://github.com/mark-brannan/languette/commit/f06276b06ee310d166b2ec4e5bb8473794867165))
+* **decisions:** Python 3.9 and its tests stay ([#485](https://github.com/mark-brannan/languette/issues/485)) ([0c0aa5a](https://github.com/mark-brannan/languette/commit/0c0aa5a2e8b665146ce1e5910261c845d672b43c))
+* **research:** the number each guard's default turns on ([#426](https://github.com/mark-brannan/languette/issues/426)) ([#465](https://github.com/mark-brannan/languette/issues/465)) ([212d49f](https://github.com/mark-brannan/languette/commit/212d49f33857855616dda386e36732a955e174cf))
+
+
+### Dependencies
+
+* bump pytest-xdist from 3.8.0 to 3.9.0 in the dev-dependencies group ([#483](https://github.com/mark-brannan/languette/issues/483)) ([5d953b5](https://github.com/mark-brannan/languette/commit/5d953b597d12898fccd0424d2e84dd907617b12f))
+
 ## [0.0.33](https://github.com/mark-brannan/languette/compare/v0.0.32...v0.0.33) (2026-12-11)
 
 
