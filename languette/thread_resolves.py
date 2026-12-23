@@ -99,7 +99,7 @@ def _calls(doc, command, cwd, home):
     read by _resolves, through the runner."""
     buf = command.replace("HEREDOC", "HEREDOC_") + "\n"      # a typed HEREDOC must not pass for scan's mark
     hd = "\n".join(_decoded(b) for b in doc.heredoc_bodies(buf))
-    scans = [(doc.scan(t), nested) for t, nested in doc.texts(text=buf)]
+    scans = [(doc.scan(t), nested) for t, nested in doc.texts(prose=sw.PROSE | {"gh-agent"}, text=buf)]
     alone, moved = sw.alone(scans, GH_CLIENT), paths.moves_directory(scans)
     out = []
     for s, nested in scans:
@@ -241,7 +241,7 @@ def _thread(cwd, tid, client="gh"):
     except Exception as e:  # noqa: BLE001 -- gh missing or hung: the reason is the ask
         return f"{client} did not run ({type(e).__name__})"
     if rc != 0:
-        return f"gh exited {rc}: {(err or out).strip()[:200]}"
+        return f"{client} exited {rc}: {(err or out).strip()[:200]}"
     try:
         data = json.loads(out)["data"]
         viewer = data["viewer"]["login"]
