@@ -851,3 +851,6 @@ heading is the UTC stamp, so `agent_decisions.md#<stamp>` links one entry.
 
 ### 20261223t075509z
 - an approval's shown command is compared exactly, inner blanks included Undo: revert the clause of be2429c ([#455](https://github.com/mark-brannan/languette/pull/455))
+
+### 20261223t075518z
+- a command whose secret cannot be masked takes no approval Undo: revert the clause of be2429c ([#455](https://github.com/mark-brannan/languette/pull/455))
