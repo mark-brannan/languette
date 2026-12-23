@@ -66,6 +66,7 @@ class World:
     def __init__(self, env, payload):
         self.env, self.payload = env, payload
         self._deadline = time.monotonic() + RUN_DEADLINE   # when the run's program-backed facts must be done
+        self.timeouts = 0                      # program-backed facts that timed out, or were asked too late to start
         self._seen = None                      # the transcripts' History (scan), read once
         self._logins = None                    # tea's logins, read once (None: not yet)
         # (payload, door open) -> ({label: runs}, door taken): what the runner would have spent
@@ -84,19 +85,24 @@ class World:
 
     # --- facts -----------------------------------------------------------
 
-    def _left(self, argv, timeout):
-        """`timeout`, cut to the seconds the run's deadline leaves. With none left, raises
-        subprocess.TimeoutExpired, which each fact below fails on as it fails on its own timeout."""
+    def _program(self, argv, timeout, **kw):
+        """subprocess.run on `argv`, `timeout` cut to the seconds the run's deadline leaves. With
+        none left it raises subprocess.TimeoutExpired unstarted, which each fact below fails on as
+        it fails on its own timeout. Either way the timeout is counted, for the runner's warning."""
         left = self._deadline - time.monotonic()
-        if left <= 0:
-            raise subprocess.TimeoutExpired(argv, 0)
-        return min(timeout, left)
+        try:
+            if left <= 0:
+                raise subprocess.TimeoutExpired(argv, 0)
+            return subprocess.run(argv, env=self.env, capture_output=True, stdin=subprocess.DEVNULL,
+                                  timeout=min(timeout, left), **kw)
+        except subprocess.TimeoutExpired:
+            self.timeouts += 1
+            raise
 
     def _stdout(self, argv, cwd, timeout):
         """The stripped stdout of `argv` when it exits 0 with some, else None."""
         try:
-            r = subprocess.run(argv, cwd=cwd, env=self.env, capture_output=True, text=True,
-                               timeout=self._left(argv, timeout), stdin=subprocess.DEVNULL)
+            r = self._program(argv, timeout, cwd=cwd, text=True)
         except (OSError, subprocess.SubprocessError):
             return None
         out = r.stdout.strip()
@@ -114,8 +120,7 @@ class World:
             return self._login_api(row["cli"], host, path)
         argv = [row["cli"], "api", *(() if host == row["host"] else ("--hostname", host)), path]
         try:
-            r = subprocess.run(argv, env=self.env, capture_output=True, text=True,
-                               timeout=self._left(argv, FORGE_TIMEOUT), stdin=subprocess.DEVNULL)
+            r = self._program(argv, FORGE_TIMEOUT, text=True)
             body = json.loads(r.stdout)
         except (OSError, subprocess.SubprocessError, ValueError):
             return None, None
@@ -150,8 +155,7 @@ class World:
             return None, None
         argv = [cli, "api", "--include", "--login", login, path]
         try:
-            r = subprocess.run(argv, env=self.env, capture_output=True, text=True,
-                               timeout=self._left(argv, FORGE_TIMEOUT), stdin=subprocess.DEVNULL)
+            r = self._program(argv, FORGE_TIMEOUT, text=True)
             body = json.loads(r.stdout)
         except (OSError, subprocess.SubprocessError, ValueError):
             return None, None
@@ -211,8 +215,7 @@ class World:
         return ("" if r == "/" else r) + rest
 
     def _run(self, cwd, timeout, *argv):
-        r = subprocess.run(list(argv), cwd=cwd, env=self.env, capture_output=True,
-                           timeout=self._left(list(argv), timeout), stdin=subprocess.DEVNULL)
+        r = self._program(list(argv), timeout, cwd=cwd)
         dec = lambda b: b.decode("utf-8", "surrogateescape")
         return r.returncode, dec(r.stdout), dec(r.stderr)
 

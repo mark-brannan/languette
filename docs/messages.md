@@ -194,6 +194,12 @@ json_too_deep: not JSON (nested too deep to parse)
 judged: {guard}: {why}
 ```
 
+## lookup
+
+```
+lookup_timed_out: {guards}: not fully checked: a git or forge lookup timed out, so this call may be one the guard would have stopped. Check what it changes, another session's worktree included.
+```
+
 ## loop
 
 ```
