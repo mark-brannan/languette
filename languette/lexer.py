@@ -71,6 +71,7 @@ class Scan:
         self.quoted = []                   # per word: any part of it quoted or backslash-escaped
         self.subs = []                     # bodies of $(...) and `...` inside double quotes
         self.op = []                       # per word: a separator's operator text, else ""
+        self.lead = ""                     # the operators before the first word, which make no separator
         self.pipes = set()                 # the separators that are a | or |&
         self.herestrings = []              # (index of the word after it, text, live) per <<< operand, quotes removed
         self._cur, self._have, self._quoted, self._skip, self._livecur = "", False, False, False, False
@@ -195,6 +196,7 @@ class Scan:
         and consecutive operators pile up on one separator, so `op` reads `;}` for `; }`."""
         self._skip = self._here = False
         if not self.w:
+            self.lead += op
             return
         if self.k[-1] == ";":
             self.op[-1] += op
