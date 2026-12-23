@@ -95,6 +95,11 @@ MESSAGES = {
     ),
     # Stands for the command in a reason when a secret in it cannot be masked in place.
     "command_withheld": "<command withheld: it holds a secret that cannot be masked in place>",
+    "approval_unshowable": (
+        "{guard}: this command needs the user's approval, and it holds a secret that cannot be masked in place, so "
+        "no question can show it and no approval can pay for it. Do not put the secret in a question: rewrite the "
+        "command to read it from an environment variable or a file."
+    ),
     "transcript_unreadable": (
         "{guard}: cannot read the session transcript to look for the user's approval, or "
         "record it as spent ({err}), so `{cmd}` is denied. {then}"

@@ -13,6 +13,7 @@ af_label_shared: commands[{n}].approve_label '{label}' is shared with another co
 
 ```
 approval_lost: languette: another call spent the user's approval while this one was judged ({guards}), so this call is denied. Ask the user again.
+approval_unshowable: {guard}: this command needs the user's approval, and it holds a secret that cannot be masked in place, so no question can show it and no approval can pay for it. Do not put the secret in a question: rewrite the command to read it from an environment variable or a file.
 ```
 
 ## ask

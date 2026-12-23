@@ -488,10 +488,42 @@ Feature: ask-first
       Examples:
         | command                       | verdict   | note                          |
         | npm run e2e -- --jobs=1       | is silent | the command the ask showed    |
-        | npm   run e2e  --  --jobs=1   | is silent | blanks count alike            |
+        | npm   run e2e  --  --jobs=1   | denies    | not the command as shown      |
         | npm run e2e                   | denies    | a part of the command         |
         | npm run e2e -- --jobs=16      | denies    | the same label, more cores    |
         | npm ci && npm run e2e -- --jobs=1 | denies | the command with more around it |
+
+    Scenario: two blanks inside quotes are not one
+      Given the transcript holds:
+        """
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_A", "name": "AskUserQuestion", "input": {"questions": [{"question": "Run `npm run e2e -- --grep=\"my test\"`?", "header": "Walk", "multiSelect": false, "options": [{"label": "Run e2e", "description": "46 min"}, {"label": "Skip", "description": ""}]}]}}]}}
+        {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_A", "content": "Your questions have been answered."}]}, "toolUseResult": {"answers": {"Run `npm run e2e -- --grep=\"my test\"`?": "Run e2e"}}}
+        """
+      When the agent runs `npm run e2e -- --grep="my  test"`
+      Then the guard denies
+
+    Scenario: a run spends the yes whose ask showed less, leaving the other command its yes
+      Given the transcript holds:
+        """
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_A", "name": "AskUserQuestion", "input": {"questions": [{"question": "Run `npm run e2e`, or `npm run e2e -- --jobs=1`?", "header": "Walk", "multiSelect": false, "options": [{"label": "Run e2e", "description": "46 min"}, {"label": "Skip", "description": ""}]}]}}]}}
+        {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_A", "content": "Your questions have been answered."}]}, "toolUseResult": {"answers": {"Run `npm run e2e`, or `npm run e2e -- --jobs=1`?": "Run e2e"}}}
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_B", "name": "AskUserQuestion", "input": {"questions": [{"question": "Run `npm run e2e`?", "header": "Walk", "multiSelect": false, "options": [{"label": "Run e2e", "description": "46 min"}, {"label": "Skip", "description": ""}]}]}}]}}
+        {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_B", "content": "Your questions have been answered."}]}, "toolUseResult": {"answers": {"Run `npm run e2e`?": "Run e2e"}}}
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_1", "name": "Bash", "input": {"command": "npm run e2e"}}]}}
+        {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_1", "content": "ok"}]}}
+        """
+      When the agent runs `npm run e2e -- --jobs=1`
+      Then the guard is silent
+
+    @also_guard-secrets
+    Scenario: a command whose secret cannot be masked takes no approval
+      Given the transcript holds:
+        """
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_A", "name": "AskUserQuestion", "input": {"questions": [{"question": "Run `npm run e2e` (e2e)?", "header": "Walk", "multiSelect": false, "options": [{"label": "Run e2e", "description": "46 min"}, {"label": "Skip", "description": ""}]}]}}]}}
+        {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_A", "content": "Your questions have been answered."}]}, "toolUseResult": {"answers": {"Run `npm run e2e` (e2e)?": "Run e2e"}}}
+        """
+      When the agent runs `npm run e2e -- --token="gh""p_0123456789abcdefghijABCDEFGHIJ012345"`
+      Then the guard denies, naming "no approval can pay for it"
 
     Scenario: the yes must be to the question that showed the command
       Given the transcript holds:

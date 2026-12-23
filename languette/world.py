@@ -260,7 +260,8 @@ class World:
         (scan), whose result does not show they never ran. A call with no
         result yet counts as spent. What a past call spent is what the runner would have
         spent for it (self.wants_of): every guard's labels at once, one yes per run, the
-        oldest first, and a yes that answered two labels spent for both. A label bound to a
+        from the ask that showed
+        the fewest code spans, then the oldest, and a yes that answered two labels spent for both. A label bound to a
         command (verdict.bound) takes only a yes whose ask showed that command. A past issue write
         that took the human turn's door spent no yes, and shuts the door until the next human
         turn; one that never ran shuts nothing, and moves the turn's slot on. Raises OSError
@@ -269,7 +270,7 @@ class World:
             raise ValueError("no runner to replay the past calls with")
         hist = self._scan()
         own = hist.own(self._call())
-        # The yeses no call has spent yet, oldest first, each with its answer: a past call
+        # The yeses no call has spent yet, in the order they are spent, each with its answer: a past call
         # may want a label, or a command, this call does not, and spends from them all.
         pool, used, door, turn, refused = [], {}, False, None, 0
         said = {}
@@ -289,6 +290,9 @@ class World:
                 door, turn, refused = True, rest[0], 0
             elif kind == "yes":
                 pool.append(tuple(rest))
+                # The ask that showed the least is spent first, so a yes that could pay for
+                # other commands is left for them; equals stay oldest first (stable sort).
+                pool.sort(key=_breadth)
             elif kind == "call":
                 ran = rest[0] not in hist.never_ran
                 # Only a yes this call could spend makes a past call worth judging again.
@@ -532,31 +536,35 @@ def _questions(inp):
 _SPAN = re.compile(r"(`+)(.+?)(?<!`)\1(?!`)", re.S)
 
 
-def _lines(text):
-    """`text` with each line's runs of blanks made one space and blank lines dropped. Line
-    breaks stay: in a shell a newline ends a command, so `kubectl delete ns prod` and
-    `--dry-run=client` on two lines are not the one-line dry run. A blank is what a shell
-    splits words on, a space or a tab, and a line ends at \\n (or \\r\\n) only: str.split
-    would also take a no-break space for a blank, so `rm -rf a b` would show `rm -rf a<NBSP>b`,
-    one file of another name."""
-    lines = (re.sub(r"[ \t]+", " ", line).strip(" \t") for line in re.split(r"\r?\n", text))
-    return "\n".join(line for line in lines if line)
+def _code(text):
+    """`text` as it is compared: \\r\\n as \\n, the blanks and line ends around it dropped.
+    Nothing inside it is normalised: two blanks in quotes or a heredoc are not one, and a
+    newline ends a command."""
+    return text.replace("\r\n", "\n").strip(" \t\n")
 
 
-def _shows(question, cmd):
-    """Whether `question` shows the command `cmd` as code: a code span (`...`, or a fenced
-    block with its language word) whose text is the whole command, line for line, runs of
-    blanks counting alike. A part of the command, or the command with more around it, is
-    not it: a yes to `terraform destroy -target=x` is no yes to `terraform destroy`."""
-    want = _lines(cmd)
+def _spans(question):
+    """The text of each code span of `question`, a fence's language word dropped."""
     for ticks, code in _SPAN.findall(question):
         if len(ticks) >= 3 and "\n" in code:
             first, _, rest = code.partition("\n")
             if re.fullmatch(r"[\w+-]*", first.strip()):
-                code = rest                    # the fence's language word
-        if want and _lines(code) == want:
-            return True
-    return False
+                code = rest
+        yield _code(code)
+
+
+def _breadth(entry):
+    """How many different code spans the ask of a pool entry (id, answer) showed."""
+    return len({code for q in entry[1][0] for code in _spans(q)})
+
+
+def _shows(question, cmd):
+    """Whether `question` shows the command `cmd` as code: a code span (`...`, or a fenced
+    block with its language word) whose text is exactly the command (_code). A part of the
+    command, or the command with more around it, is not it: a yes to
+    `terraform destroy -target=x` is no yes to `terraform destroy`."""
+    want = _code(cmd)
+    return bool(want) and want in _spans(question)
 
 
 def _said(answer, label):

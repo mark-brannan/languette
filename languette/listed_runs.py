@@ -179,8 +179,9 @@ def approval(doc, guard, found):
     # A label two lists share is one button, and each run of either spends it: the counts add.
     # Each is bound to this command: a yes pays only for a command its ask showed.
     shown = quote(doc)
-    key = {c["approve_label"]: bound(c["approve_label"], shown or doc.text.strip()) for _, c, _ in hits}
-    shown = shown or say("command_withheld")
+    if shown is None:          # no ask can show it without its secret
+        return deny(say("approval_unshowable", guard=guard))
+    key = {c["approve_label"]: bound(c["approve_label"], shown) for _, c, _ in hits}
     wants = {}
     for _, c, n in hits:
         wants[key[c["approve_label"]]] = n + wants.get(key[c["approve_label"]], 0)

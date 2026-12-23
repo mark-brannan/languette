@@ -140,7 +140,7 @@ def spend(kind, *args, lost=None):
 def approvals(wants):
     """The user's yeses this call may spend, per label: `approved = yield from
     approvals({label: runs})` is {label: AskUserQuestion ids}, the yeses no earlier
-    call spent, oldest first. Nothing is written.
+    call spent, in the order they are spent. Nothing is written.
     The world's OSError or ValueError, for a payload with no transcript or a
     transcript that can't be read, is raised from here."""
     return (yield Need("approvals", dict(wants)))

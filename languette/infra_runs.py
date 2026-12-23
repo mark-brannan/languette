@@ -311,9 +311,10 @@ def approval(doc, guard, found):
         return deny(say("loop", guard=guard, what=", ".join(f"`{r}`" for r in found),
                         then="Run it once, on its own, after looking at what it would remove."))
     shown = quote(doc)
+    if shown is None:          # no ask can show it without its secret
+        return deny(say("approval_unshowable", guard=guard))
     # Bound to this command: a yes pays only for a command its ask showed.
-    key = {r: bound(RULES[r][0], shown or doc.text.strip()) for r in found}
-    shown = shown or say("command_withheld")
+    key = {r: bound(RULES[r][0], shown) for r in found}
     approved, done = yield from approve(
         {key[r]: len(found[r]) for r in found},
         lambda e: say("transcript_unreadable", guard=guard, err=e, cmd=shown,
