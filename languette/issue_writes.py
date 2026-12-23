@@ -32,8 +32,9 @@ method create. On GitLab, through `glab`: `glab issue create|new|delete|del`;
 of an issue; a graphql createIssue, workItemCreate, issueMove or
 workItemDelete. A graphql call whose query the command does not write out (an
 --input or @file, or a value built at run time, with no heredoc feeding it)
-counts as one write, whatever its mutation, unless a field names a review thread
-(a reply or a resolve). `sh -c`, `eval` and `xargs` bodies
+counts as one write, whatever its mutation. A `gh` call with a threadId or
+pullRequestReviewThreadId field and no --input (a reply or a resolve) still counts
+as one, but never as a loop. `sh -c`, `eval` and `xargs` bodies
 are read; a script file is not. The claim carries a languette- prefix
 (languette.world.DOOR), so another plugin's copy of this guard never takes it.
 """
@@ -67,7 +68,7 @@ _CLIENTS = (
                        "mutation": {"createIssue": "create", "workItemCreate": "create", "issueMove": "transfer",
                                     "workItemDelete": "delete"}}),
 )
-# A review-thread reply or resolve names its thread in a field (threadId, pullRequestReviewThreadId, ...);
+# A review-thread reply or resolve names its thread in a field (threadId or pullRequestReviewThreadId);
 # createIssue, transferIssue and deleteIssue take a repository or an issue, never a thread.
 _THREAD_FIELD = re.compile(r"(?i)\A(?:pullRequestReview)?threadId\Z")
 SHUT = ("the door is shut. One issue create, transfer or delete per human turn, and this turn's is spent or "
@@ -104,9 +105,9 @@ class _Writes:
                 if a <= b:
                     self._segment(s, a, b, nested)
 
-    def _emit(self, rep, verb, number=None, repo=None):
+    def _emit(self, rep, verb, number=None, repo=None, loops=True):
         self.found.append((verb, number, repo))
-        if self.depth > 0 or rep:
+        if loops and (self.depth > 0 or rep):
             self.loop = True
 
     def _segment(self, s, lo, hi, nested):
@@ -164,12 +165,12 @@ class _Writes:
             # this call's own (scan's HEREDOC mark among its words) feeds it.
             srcs = [a.text for a in api.args if a.flag == "--input" or a.key == "query"]
             fed = hd and any(s.k[i] == "w" and s.w[i] == "HEREDOC" for i in range(sub1 + 1, hi + 1))
-            # A reply or resolve, not an issue: GitHub only, and not with --input, where fields go in the URL.
+            # Likely a reply or resolve: one write, never a loop. GitHub only, and not with --input, where fields go in the URL.
             thread = cli == "gh" and not any(a.flag == "--input" for a in api.args) \
                 and any(_THREAD_FIELD.search(a.key or "") for a in api.args)
-            if not m and api.writes is None and not thread and not (fed and srcs and all(x in ("-", "query=@-") for x in srcs)):
+            if not m and api.writes is None and not (fed and srcs and all(x in ("-", "query=@-") for x in srcs)):
                 self.unread = True
-                self._emit(rep, "create")
+                self._emit(rep, "create", loops=not thread)
 
 
 def _writes(doc):

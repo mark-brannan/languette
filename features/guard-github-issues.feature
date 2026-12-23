@@ -29,9 +29,10 @@ Feature: guard-github-issues
   deleteIssue, on github.com's endpoint or an Enterprise server's; a graphql
   call whose query the command does not write out (an --input or @file, or a
   value built at run time, with no heredoc of its own feeding it), whatever
-  its mutation, unless a field names a review thread (a reply or a resolve,
-  never an issue write, in a loop or not); the MCP create_issue, transfer_issue, delete_issue, and
-  issue_write with method create. The command is read through the shell
+  its mutation; the MCP create_issue, transfer_issue, delete_issue, and
+  issue_write with method create. A `gh` call with a threadId or
+  pullRequestReviewThreadId field and no --input (a reply or a resolve) still
+  counts as one write, but never as a loop. The command is read through the shell
   scanner, so `sh -c`, `eval` and `xargs` bodies are seen; a script file is
   not.
 
@@ -175,8 +176,9 @@ Feature: guard-github-issues
     Then the guard is silent
 
   # A reply to a review thread, or its resolve, names its thread in a field; an issue write never does.
-  Scenario Outline: a loop of review-thread replies is not an issue write
-    When the agent runs `<command>`
+  Scenario Outline: a loop of review-thread replies is one write, never a loop
+    When the human speaks, opening the door
+    And the agent runs `<command>`
     Then the guard is silent
 
     @also_guard-review-threads @also_guard-signed-comments
@@ -189,10 +191,40 @@ Feature: guard-github-issues
       | command                                                                                       |
       | for t in a b; do gh api graphql -F query=@reply.graphql -f pullRequestReviewThreadId=$t; done |
 
+  # The two guards that would refuse this unread query are off, so the reply runs and the replay counts it.
+  Scenario: a loop of review-thread replies spends the turn's one write
+    Given CLAUDE_PLUGIN_OPTION_GUARD_REVIEW_THREADS is "false"
+    And CLAUDE_PLUGIN_OPTION_GUARD_SIGNED_COMMENTS is "false"
+    When the human speaks, opening the door
+    And the agent runs `for t in a b; do gh api graphql -f query="$Q" -f threadId=$t -f body=x; done`
+    And the agent runs `gh issue create -t t -b b`
+    Then the guard denies, naming "the door is shut"
+
   @also_guard-review-threads @also_guard-signed-comments
-  Scenario: a loop of graphql calls that name no thread still counts as a loop of writes
-    When the agent runs `for t in a b; do gh api graphql -f query="$Q" -f id=$t -f body=x; done`
+  Scenario: with the door shut, a loop of review-thread replies is denied
+    When the agent runs `for t in a b; do gh api graphql -f query="$Q" -f threadId=$t -f body=x; done`
+    Then the guard denies, naming "the door is shut"
+
+  Scenario Outline: any other loop of unread graphql calls still counts as a loop of writes
+    When the human speaks, opening the door
+    And the agent runs `<command>`
     Then the guard denies, naming "inside a loop"
+
+    @also_guard-review-threads @also_guard-signed-comments
+    Examples: no field names a thread
+      | command                                                                |
+      | for t in a b; do gh api graphql -f query="$Q" -f id=$t -f body=x; done |
+
+    @also_guard-review-threads @also_guard-signed-comments @also_guard-bypass-labels
+    Examples: the field is matched whole, --input takes no exemption, and only gh has one
+      | command                                                                                    |
+      | for t in a b; do gh api graphql -F query=@create_issue.graphql -f title=t -f threadUrl=$t; done |
+      | for t in a b; do gh api graphql --input q.json -f threadId=$t; done                        |
+
+    @also_guard-bypass-labels
+    Examples: glab has no exemption
+      | command                                                                               |
+      | for t in a b; do glab api graphql -F query=@create_issue.graphql -f threadId=$t; done |
 
   Scenario Outline: a -R/--repo flag before the subcommand is still seen
     When the agent runs `<command>`
