@@ -848,3 +848,6 @@ heading is the UTC stamp, so `agent_decisions.md#<stamp>` links one entry.
 
 ### 20261213t232142z
 - guard-review-threads strips only a signature the signed_comments_signature setting names; no built-in default shape Undo: fall back to the documented example signature when the setting is empty ([#466](https://github.com/mark-brannan/languette/pull/466))
+
+### 20261223t075509z
+- an approval's shown command is compared exactly, inner blanks included Undo: revert the clause of be2429c ([#455](https://github.com/mark-brannan/languette/pull/455))
