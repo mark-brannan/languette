@@ -219,16 +219,16 @@ def segments(doc, prose=PROSE):
 INERT = frozenset("cd true :".split())
 
 
-def alone(scans, cmd):
-    """One segment is the command `cmd`, and every other is a shell running
-    quoted text the scan already holds (not built at run time) or a command
-    that writes no file."""
+def alone(scans, cmd, index=cmd_index):
+    """One segment is the command `cmd`, as `index` finds it, and every other is a
+    shell running quoted text the scan already holds (not built at run time) or a
+    command that writes no file."""
     ghs = 0
     for s, nested in scans:
         for a, b in s.segments():
             if a > b:
                 continue
-            if cmd_index(s, a, b, cmd, nested) is not None:
+            if index(s, a, b, cmd, nested) is not None:
                 ghs += 1                       # a second gh can download into the file
                 if ghs > 1:
                     return False

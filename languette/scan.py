@@ -26,4 +26,4 @@ from .texts import alone, cmd_index, fed_to_shell, segments, shell_herestrings, 
 from .bodies import Bodies
 from .cd_tracking import cd_present, SEP_OPS
 from .stops import CTL_HOST, CTL_STOPS, PROGRAMS, SERVICE_STOPS, SYSV_CMDS
-from .command_rules import ASK_MATCH_KEYS, BadRules, ENGINE_MATCH_KEYS, load_rules, match_rule, SHIPPED_MATCH_KEYS
+from .command_rules import ASK_MATCH_KEYS, BadRules, ENGINE_MATCH_KEYS, load_rules, match_rule, placed_index, SHIPPED_MATCH_KEYS

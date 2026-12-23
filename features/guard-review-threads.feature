@@ -3,7 +3,7 @@ Feature: guard-review-threads
   A review bot's thread is resolved only on a fix or a record. When a Bash
   call resolves a GitHub review thread (`gh api graphql` with a
   `resolveReviewThread` mutation), the guard reads that thread from GitHub and
-  denies unless both hold: the current gh login, or a login the
+  denies unless both hold: the login the call acts as, or a login the
   review_thread_logins option lists, replied after the bot's last comment, and
   that reply names a commit (7 to 40 hex characters) or a link (an `https://`
   URL, or `owner/repo#n`). A last line the signed_comments_signature setting
@@ -11,7 +11,8 @@ Feature: guard-review-threads
   A thread no bot commented on is not this guard's. A
   query that opens with `{` or `query` is a read, whatever run-time values
   fill it. A file a `-F` field or `--input` names is read, when gh runs alone
-  in the call. A graphql query the guard cannot read otherwise (built at run
+  in the call. gh-agent is read only where it runs, not where its path is
+  another command's operand. A graphql query the guard cannot read otherwise (built at run
   time, a file it cannot open, stdin with no heredoc) or a thread it cannot
   identify is a deny that says so; GitHub that cannot be read is an ask, as
   for the other guards that ask GitHub.
@@ -28,11 +29,11 @@ Feature: guard-review-threads
   gh is a stub throughout: it answers as GH_LOGIN, and each thread a scenario
   sets up is what it answers for that id; any other id is not found. The
   review_thread_logins option adds comma-separated logins whose comments count
-  as the gh login's own replies, except the one that opens the thread, which
+  as that login's own replies, except the one that opens the thread, which
   is a finding if a bot wrote it, even from a listed login; unset, none. An
   entry empty once normalised, such as `[bot]`, is dropped. A bot is an author GitHub calls
   a Bot, a login ending in `[bot]`, or one of coderabbitai, claude,
-  copilot-pull-request-reviewer and github-actions; the gh login's own
+  copilot-pull-request-reviewer and github-actions; the acting login's own
   comments are replies, even when that login is a bot. The guard checks that a
   reply names a record, not that the commit exists. Only gh and gh-agent are read: a POST to
   the GraphQL endpoint by another client (curl, a script) is not this guard's.
@@ -261,6 +262,25 @@ Feature: guard-review-threads
       | app     | Done.             | denies, naming "names no commit"         | the App's reply names no record       |
       | me      | Fixed in 3f2a9c1. | denies, naming "no reply from app[bot]" | the user's reply is not the App's     |
 
+  Scenario Outline: gh-agent is read where it runs, however it is started
+    When the agent runs `<command>`
+    Then the guard denies, naming "the thread id is built at run time"
+
+    Examples:
+      | command                                                                                                  | note                 |
+      | GH_X=1 bin/gh-agent api graphql -f query='mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){x}}' | past an assignment |
+      | xargs gh-agent api graphql -f query='mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){x}}'    | through xargs        |
+
+  Scenario Outline: a gh-agent path another command takes is not a run of it
+    When the agent runs `<command>`
+    Then the guard is silent
+    And the stub "gh" was not called
+
+    Examples:
+      | command                         | note   |
+      | cp bin/gh-agent "$tmp"          | copied |
+      | shellcheck bin/gh-agent $FILES  | linted |
+
   Scenario Outline: a bot's own login replying with the fix may resolve its thread
     Given GH_LOGIN is "<viewer>"
     And review thread "PRRT_t1" holds:
@@ -478,6 +498,7 @@ Feature: guard-review-threads
       | command                                                                                         | verdict                                          | note                       |
       | gh api graphql -F query=@resolve.graphql -f id=PRRT_t1                                         | denies, naming "no reply from me after"          | a resolve from a file      |
       | gh api graphql --input resolve.json                                                            | denies, naming "no reply from me after"          | a resolve from --input     |
+      | cd /x/gh-agent && gh api graphql -F query=@{PROJ}/resolve.graphql -f id=PRRT_ok                | is silent                                        | gh-agent only names a directory |
 
     @also_guard-signed-comments @also_guard-github-issues
     Examples:

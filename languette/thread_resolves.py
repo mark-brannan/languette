@@ -33,8 +33,8 @@ from languette.verdict import Need, ask, deny
 
 OPTION = "CLAUDE_PLUGIN_OPTION_REVIEW_THREAD_LOGINS"
 RESOLVE = re.compile(r"(?<![A-Za-z0-9_])resolveReviewThread(?![A-Za-z0-9_])")
-# gh, or gh-agent, which runs gh as the agent's App: either resolves a thread.
-GH_CLIENT = re.compile(r"(?:^|/)gh(?:-agent)?\Z")
+# gh-agent runs gh as the agent's App, so it resolves a thread as gh does.
+GH_AGENT = re.compile(r"(?:^|/)gh-agent\Z")
 THREAD = re.compile(r"PRRT_[A-Za-z0-9_-]+")
 BOTS = frozenset("coderabbitai claude copilot-pull-request-reviewer github-actions".split())
 SHA = re.compile(r"(?<![0-9A-Za-z])[0-9a-f]{7,40}(?![0-9A-Za-z])", re.I)
@@ -92,6 +92,14 @@ def _args(s, g, b):
     return fields, inputs, words
 
 
+def _client_index(s, a, b, gh, nested):
+    """Index in a..b of the client the segment runs, or None: gh as cmd_index finds it, or
+    gh-agent only where it runs, since a script's path is often another command's operand
+    (cp, shellcheck, cd)."""
+    found = (sw.cmd_index(s, a, b, gh, nested), sw.placed_index(s, a, b, GH_AGENT))
+    return min((i for i in found if i is not None), default=None)
+
+
 def _calls(doc, command, cwd, home):
     """One record per gh call that may reach the GraphQL endpoint and is not
     a plain read: its literal text, its query's text, the files it reads
@@ -100,11 +108,11 @@ def _calls(doc, command, cwd, home):
     buf = command.replace("HEREDOC", "HEREDOC_") + "\n"      # a typed HEREDOC must not pass for scan's mark
     hd = "\n".join(_decoded(b) for b in doc.heredoc_bodies(buf))
     scans = [(doc.scan(t), nested) for t, nested in doc.texts(prose=sw.PROSE | {"gh-agent"}, text=buf)]
-    alone, moved = sw.alone(scans, GH_CLIENT), paths.moves_directory(scans)
+    alone, moved = sw.alone(scans, sw.GH, _client_index), paths.moves_directory(scans)
     out = []
     for s, nested in scans:
         for a, b in s.segments():
-            g = sw.cmd_index(s, a, b, GH_CLIENT, nested) if a <= b else None
+            g = _client_index(s, a, b, sw.GH, nested) if a <= b else None
             if g is None:
                 continue
             fields, inputs, words = _args(s, g, b)

@@ -415,7 +415,7 @@ for beyond the command, it declares:
 | `guard-infra` | the transcript, the approvals spent |
 | `guard-git-stacked-base` | GitHub, through `gh` |
 | `guard-duplicate-prs` | the issue's timeline on GitHub, through `gh`, a `--body-file` it posts, and the checkout's `git remote` |
-| `guard-review-threads` | the files a graphql call reads; each thread it resolves, and the gh login, from GitHub through `gh` |
+| `guard-review-threads` | the files a graphql call reads; each thread it resolves, and the login the call acts as, from GitHub through the client that resolves it |
 | `guard-bypass-ruleset` | git, for where a push lands, and GitHub's rules for the default branch, through `gh`, asked on every such push |
 | `guard-github-issues` | the transcripts, for the human's turn and the writes since |
 | `guard-private-terms` | the terms file, the files a post reads, and the checkout's `git remote` |
