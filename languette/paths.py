@@ -69,10 +69,10 @@ def resolve(word, quoted, cwd, home, moved):
     t = word
     if quoted:
         raise Unresolved(say("rd_quoted_space"))
+    if re.search(r"[$`]", t):                  # `${FOO}` is a variable, not a brace expansion
+        raise Unresolved(say("rd_substitution"))
     if re.search(r"[*?\[{}]", t):
         raise Unresolved(say("rd_glob"))
-    if re.search(r"[$`]", t):
-        raise Unresolved(say("rd_substitution"))
     if re.search(r"[\t\n\r]", t):
         raise Unresolved(say("rd_tab_newline"))
     if t == ".." or re.search(r"(?:^|/)\.\.(?:/|\Z)", t):
