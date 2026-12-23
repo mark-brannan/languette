@@ -219,7 +219,7 @@
     "signed_comments_signature": {
       "type": "string",
       "title": "Signed comments: signature",
-      "description": "A regular expression a signed comment's last non-empty line must match whole; {session} in it is the first eight hex of the session id. Empty, the default, means the last line is not checked. For example `🤖 \\S+ · (?:low|medium|high|xhigh|max|-) · {session}`: the robot emoji, model, effort and session. A pattern that does not compile denies every comment.",
+      "description": "A regular expression a signed comment's last non-empty line must match whole; {session} in it is the first eight hex of the session id. Empty, the default, means the last line is not checked. For example `🤖 \\S+ · (?:low|medium|high|xhigh|max|-) · {session}`: the robot emoji, model, effort and session. guard-review-threads also reads it, to set a signature line aside from a reply. A pattern that does not compile denies every comment and every thread resolve.",
       "default": "",
       "required": false
     },
