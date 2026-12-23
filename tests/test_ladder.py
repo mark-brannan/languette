@@ -49,14 +49,21 @@ def test_a_command_shfmt_refuses_is_denied_not_read_by_awk():
     v = verdict("echo 'unclosed", guard="require-well-formed")
     assert v["permissionDecision"] == "deny"
     assert "shfmt: 1:6" in v["permissionDecisionReason"]
-    assert verdict("echo 'unclosed") is None       # the other guards skip it
+
+
+@needs_shfmt
+def test_under_another_guards_name_require_well_formed_still_denies_an_unparseable_command():
+    # The other guards skip a command the parser refuses, so a run naming one
+    # of them judged nothing and passed it. require-well-formed judges in its place.
+    v = verdict("rm -rf / 'unclosed", guard="guard-recursive-delete")
+    assert v["permissionDecision"] == "deny"
+    assert "shfmt: 1:10" in v["permissionDecisionReason"]
 
 
 @needs_shfmt
 def test_with_require_well_formed_off_the_other_guards_read_an_unparseable_command():
     command = "rm -rf / 'unclosed"
     env = {"HOME": os.environ["HOME"]}
-    assert run.respond(payload(command), env, only="guard-recursive-delete") == ""
     v = json.loads(run.respond(payload(command), {**env, "CLAUDE_PLUGIN_OPTION_REQUIRE_WELL_FORMED": "false"},
                                only="guard-recursive-delete"))["hookSpecificOutput"]
     assert v["permissionDecision"] == "deny"

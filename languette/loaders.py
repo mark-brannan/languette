@@ -8,7 +8,7 @@ no guard imports it. Standard library only.
 import os
 import re
 
-from languette import comment_posts, engine, host, listed_runs, paths, secrets, terms, verdict
+from languette import comment_posts, engine, host, listed_runs, paths, scan, secrets, terms, verdict
 from languette.rules import deny_always
 
 # A repo's file under .languette/ -> (the option that switches its guard, its loader: path -> generator).
@@ -46,7 +46,7 @@ def option(name, value, env):
             return f"{where} {terms.why_not(err)}" if err else None
     if name == "signed_comments_signature":
         try:
-            comment_posts.signature_patterns(value)
+            scan.signature_patterns(value)
         except re.error as e:
             return f"is not a regular expression ({e})"
     if name == "signed_comments_mcp" and value not in comment_posts.MCP_RULES:
