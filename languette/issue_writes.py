@@ -69,7 +69,7 @@ _CLIENTS = (
 )
 # A review-thread reply or resolve names its thread in a field (threadId, pullRequestReviewThreadId, ...);
 # createIssue, transferIssue and deleteIssue take a repository or an issue, never a thread.
-_THREAD_FIELD = re.compile(r"(?i)thread")
+_THREAD_FIELD = re.compile(r"(?i)\A(?:pullRequestReview)?threadId\Z")
 SHUT = ("the door is shut. One issue create, transfer or delete per human turn, and this turn's is spent or "
         "the human has not spoken since.")
 IN_FLIGHT = f"an issue create, transfer or delete is already in flight this turn. {SHUT}"
@@ -164,7 +164,9 @@ class _Writes:
             # this call's own (scan's HEREDOC mark among its words) feeds it.
             srcs = [a.text for a in api.args if a.flag == "--input" or a.key == "query"]
             fed = hd and any(s.k[i] == "w" and s.w[i] == "HEREDOC" for i in range(sub1 + 1, hi + 1))
-            thread = any(_THREAD_FIELD.search(a.key or "") for a in api.args)   # a reply or resolve, not an issue
+            # A reply or resolve, not an issue: GitHub only, and not with --input, where fields go in the URL.
+            thread = cli == "gh" and not any(a.flag == "--input" for a in api.args) \
+                and any(_THREAD_FIELD.search(a.key or "") for a in api.args)
             if not m and api.writes is None and not thread and not (fed and srcs and all(x in ("-", "query=@-") for x in srcs)):
                 self.unread = True
                 self._emit(rep, "create")
