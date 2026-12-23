@@ -22,6 +22,11 @@ MESSAGES = {
         "languette: no guard is named {name}, so this hook checks nothing. This is a gate and fails "
         "closed: reinstall the plugin, or copy the entry again from hooks/hooks.json"
     ),
+    # Told to the agent and the user when the call goes on though a guard's lookup timed out (run._warned).
+    "lookup_timed_out": (
+        "{guards}: not fully checked: a git or forge lookup timed out, so this call may be one the "
+        "guard would have stopped. Check what it changes, another session's worktree included."
+    ),
     # An ask where no one can answer it (languette.verdict.NO_PROMPT).
     "unattended_ask": (
         "{guard}: this needs the user's approval, and in {mode} no one is there to approve it, "
