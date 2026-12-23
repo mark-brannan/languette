@@ -489,6 +489,16 @@ Feature: doctor
     And it prints "to fix: give one of them its own approve_label, in ~/project/.languette/ask-first.json or ~/.config/languette/ask-first.json"
     And the doctor exits 0
 
+  Scenario: guard-signed-comments on with no signature is a warning with an example, and writes nothing
+    Given languette "cd31356ad5db" is installed at user scope
+    And the languette options are `{"guard_signed_comments": true}`
+    When the doctor runs
+    Then the "configs" row is ! "every option loads as its guard reads it; no .languette/ files"
+    And beneath it "guard-signed-comments is on with no signed_comments_signature: only the account is checked" is !
+    And it prints "to check the signature too: languette config signed_comments_signature='🤖 .+ · {session}'"
+    And the stored options are `{"guard_signed_comments": true}`
+    And the doctor exits 0
+
   Scenario: an option its guard refuses fails the row, and the fix is offered as a diff
     Given languette "cd31356ad5db" is installed at user scope
     And the languette options are `{"signed_comments_signature": "("}`
