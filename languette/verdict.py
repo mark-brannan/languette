@@ -196,6 +196,19 @@ def deny(reason):
     return {"permissionDecision": "deny", "permissionDecisionReason": reason}
 
 
+def named(guard, finding):
+    """`finding` with each reason it denies for, a lost spend's too, opening with the guard's
+    name; one that already opens so stands as it is. The runner names every guard's finding
+    here, so no message has to."""
+    if not finding:
+        return finding
+    keys = [LOST] if finding.get(LOST) else []
+    if finding.get("permissionDecision") == "deny":
+        keys.append("permissionDecisionReason")
+    return {**finding, **{k: say("judged", guard=guard, why=finding[k]) for k in keys
+                          if not finding[k].startswith(guard + ":")}}
+
+
 def ask(reason):
     return {"permissionDecision": "ask", "permissionDecisionReason": reason}
 

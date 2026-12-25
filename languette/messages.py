@@ -253,14 +253,15 @@ MESSAGES = {
     ),
     # A label that waives a CI gate.
     "bypass_label": (
-        "{guard}: the label `{label}` is a human's to apply, not a session's: it waives a CI gate, "
+        "{guard}: the label `{label}`, which the bypass_labels setting lists, is a human's to apply, not a "
+        "session's: it waives a CI gate, "
         "and a gate whose bypass the gated party can apply is not a gate. Split the change "
         "instead, or say in the PR body why it needs the waiver and leave the label for the "
         "user to add by hand."
     ),
     "bypass_label_unseen": (
         "{guard}: {unseen}, so the guard cannot tell whether it applies a bypass label "
-        "({labels}). Write the label literally in the command, or leave it for the "
+        "(the bypass_labels setting: {labels}). Write the label literally in the command, or leave it for the "
         "user to add."
     ),
     # Why a post's body cannot be read before it is sent (languette.bodies), said inside a guard's own message.
@@ -307,7 +308,8 @@ MESSAGES = {
     ),
     "signature_wrong": (
         "{guard}: this may post a GitHub comment under the user's login, so it must be signed as an agent's, "
-        "or a reader takes it for the user's own words. Here {problems}. {shape}"
+        "or a reader takes it for the user's own words. Here {problems}. {shape} The "
+        "signed_comments_opening and signed_comments_signature settings say what a signed comment looks like."
     ),
     # A GitHub comment that does not come from a bot's account.
     "signature_person": (
@@ -316,7 +318,8 @@ MESSAGES = {
     ),
     "signature_mcp_account": (
         "{guard}: {tool} posts with its MCP server's own token, and this hook cannot read whose account "
-        "that is, so it cannot tell that a bot posts it. Post it with gh, through the agent's GitHub App.{also}"
+        "that is, so it cannot tell that a bot posts it, and the signed_comments_mcp setting is `deny`. "
+        "Post it with gh, through the agent's GitHub App.{also}"
     ),
     "signature_mcp_ask": (
         "{guard}: {tool} posts with its MCP server's own token, and this hook cannot read whose account "
@@ -333,6 +336,8 @@ MESSAGES = {
     "signature_also": " It is not signed as an agent's either: {problems}. {shape}",
     # A command the user runs, not an agent: the host, the crontab, a protected service.
     "judged": "{guard}: {why}",
+    # A deny one rule's own switch turns off, where the guard's name does not give the setting.
+    "switched": "{why} (Setting: {switch}.)",
     # guard-git-work-loss's two relaxations, which hold only where an agent works: a linked worktree
     # or the session's scratchpad, never $HOME or a repo's main checkout.
     "wl_add_all_paths": (
@@ -621,16 +626,17 @@ MESSAGES = {
         "there to approve it: AskUserQuestion is denied unseen."
     ),
     "rd_not_allowed": (
-        "`{what}` is blocked: only the scratchpad, /tmp, agent worktrees and the generated "
-        "directories in GENERATED_NAMES in languette/primitives.py (node_modules, dist, coverage, .pio ...) may be removed "
-        "recursively, and {abs_} is none of those. `git status --short {raw}` and `git clean -n {raw}` "
-        "show what is there; `git rm` tracked files by path, and hand anything untracked to the user "
-        "-- a directory they own can hold downloads and logs no session knows about."
+        "`{what}` is blocked: only the scratchpad, /tmp, agent worktrees, generated directories "
+        "({names}) and what LANGUETTE_RM_ALLOW lists may be removed recursively, and {abs_} is none of "
+        "those. `git status --short {raw}` and `git clean -n {raw}` show what is there; `git rm` tracked "
+        "files by path, and hand anything untracked to the user -- a directory they own can hold "
+        "downloads and logs no session knows about. It is theirs to remove, or to allow in "
+        "LANGUETTE_RM_ALLOW, by absolute path or, below the top level of $HOME, by name."
     ),
     "rd_symlink_out": (
         "`{what}` is blocked: {abs_} resolves through a symlink to {phys}, which is not a generated "
-        "directory, the scratchpad, /tmp or an agent worktree. rm follows a trailing slash into the "
-        "link's target."
+        "directory, the scratchpad, /tmp, an agent worktree or anything LANGUETTE_RM_ALLOW lists. rm "
+        "follows a trailing slash into the link's target."
     ),
     "rm_malformed": (
         "{guard}: LANGUETTE_RM_ALLOW is malformed ({err}). Recursive rm and find -delete are "
@@ -669,12 +675,13 @@ MESSAGES = {
         "feeds it, or a file that exists before this call (written by an earlier call or the Write tool) "
         "named by a literal path: --body-file <path>, or -F <name>=@<path> in gh api. $TMPDIR, "
         "${{TMPDIR:-/tmp}} and $(mktemp) cannot be read, and a file this same command writes with a "
-        "pipe, redirect or sed is not there yet; a heredoc to a literal path in this command counts."
+        "pipe, redirect or sed is not there yet; a heredoc to a literal path in this command counts. "
+        "To post without the check, {to_private}."
     ),
     "pt_stdin": (
         "{guard}: the body comes from stdin (-F - / --input -) and there is no heredoc in the command, so it "
         "cannot be checked. Put the text in a heredoc in the same command, or in a file and pass "
-        "--body-file <path>."
+        "--body-file <path>. To post without the check, {to_private}."
     ),
     "pt_body_file": (
         "{guard}: --body-file {bad} cannot be read, so the text about to be posted cannot be checked. Write it "
@@ -682,7 +689,8 @@ MESSAGES = {
         "<<EOF) -- the gate reads the heredoc body directly, so the file need not exist yet. Otherwise "
         "create the file in an earlier command and retry. The path is resolved with the $VARs this "
         "same command assigns before it, after any cd in it, with . and .. collapsed; a variable set in "
-        "an earlier command is invisible here, so spell the path out."
+        "an earlier command is invisible here, so spell the path out. To post without the check, "
+        "{to_private}."
     ),
     "pt_terms_file": (
         "{guard}: the {option} option names {path}, which {why}, so text bound for a public repo cannot be "
@@ -704,7 +712,7 @@ MESSAGES = {
         "{guard}: the text about to be posted to a public repo holds private detail to redact ({changes}), "
         "and the command is too tangled to rewrite safely: the same text stands outside what is posted, or "
         "this Claude Code cannot rewrite a call. Make the substitutions by hand, writing each replacement "
-        "where its term was, and resend."
+        "where its term was, and resend. To post without the check, {to_private}."
     ),
     "pt_file_redact": (
         "{guard}: a file in the post ({files}) holds private detail to redact ({changes}), including "
@@ -719,7 +727,8 @@ MESSAGES = {
         "not paraphrase it into something recognisable."
     ),
     "rt_no_reply": (
-        "{guard}: review thread {tid} has no reply from {viewer} after the bot's last comment, so "
+        "{guard}: review thread {tid} has no reply from {viewer} after the bot's last comment, or from "
+        "a login the review_thread_logins setting lists, so "
         "resolving it would close a finding nobody answered. {do}"
     ),
     "rt_no_link": (

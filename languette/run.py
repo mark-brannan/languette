@@ -58,7 +58,7 @@ try:
     from languette.messages import say
     from languette import comment_posts, engine, issue_writes, opened_prs, posts, record, secrets
     from languette.document import Document
-    from languette.verdict import ASKS, LOST, SPEND, Act, deny, verdict
+    from languette.verdict import ASKS, LOST, SPEND, Act, deny, named, verdict
     from languette.world import ACTS, World
 
     def _load(name):
@@ -159,7 +159,7 @@ def drive(r, world, acts):
 def _finding(g, doc, world, acts):
     """(g's finding on `doc`, whether it crashed)."""
     try:
-        return drive(g.check(doc), world, acts), False
+        return named(g.NAME, drive(g.check(doc), world, acts)), False
     except Exception as e:  # noqa: BLE001
         return deny(say("guard_crashed", guard=g.NAME, kind=type(e).__name__, err=e)), True
 

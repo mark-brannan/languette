@@ -225,7 +225,7 @@ def signatures(doc, guard, found):
         if pattern else [])
     need = " and ".join(want)
     shape = need[:1].upper() + need[1:] + "."
-    signed = f"A signed body, as the settings have it: {need}."
+    signed = f"A signed body, as the signed_comments_opening and signed_comments_signature settings have it: {need}."
     cwd = payload.get("cwd")
     home = env.get("HOME") or ""
     files = {}

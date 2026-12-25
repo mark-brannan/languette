@@ -527,7 +527,8 @@ def tree_state(doc, guard, found):
             except Ask as r:
                 asked = asked or r
     except Refuse as r:
-        return deny(say("judged", guard=guard, why=r))
+        switch = f"guard_git_work_loss_{seg['git']['rule']}".lower()
+        return deny(say("judged", guard=guard, why=say("switched", why=r, switch=switch)))
     if asked:
         return ask(say("judged", guard=guard, why=asked))
     return None

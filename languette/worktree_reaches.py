@@ -919,7 +919,7 @@ def own_places(doc, guard, found):
     first refusal denies; else the dotfile managers' calls are asked about; else the notes,
     if any, are given."""
     notes, asked = [], []
-    for key, control in (("home", _checkout_home), ("reaches", _foreign)):
+    for key, control, switch in (("home", _checkout_home, CHECKOUT_HOME), ("reaches", _foreign, FOREIGN)):
         if found.get(key) is None:
             continue
         try:
@@ -928,7 +928,7 @@ def own_places(doc, guard, found):
             asked += q.args[0]
             continue
         except Refuse as r:
-            return deny(say("passed", text=r))
+            return deny(say("switched", why=r, switch=switch[len("CLAUDE_PLUGIN_OPTION_"):].lower()))
         if note:
             notes.append(note)
     if asked:
