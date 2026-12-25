@@ -47,7 +47,7 @@ from languette import paths
 from languette import scan as sw
 from languette.messages import say
 from languette.refs import FALLBACK, default_branches, git_asker
-from languette.verdict import Need, Refuse, ask, deny
+from languette.verdict import Need, Refuse, ask, deny, option_key
 from languette.worktree_reaches import in_own_place
 
 
@@ -64,7 +64,7 @@ class _Placed(Refuse):
         self.names = names
 
 
-# Each rule's own switch, CLAUDE_PLUGIN_OPTION_GUARD_GIT_WORK_LOSS_<RULE>, by git subcommand.
+# git subcommand -> the rule that judges it; _switch names the rule's own switch.
 RULE = {"add": "BLANKET_STAGING", "commit": "BLANKET_STAGING", "stash": "STASH", "push": "FORCE_PUSH",
         "checkout": "DISCARD", "restore": "DISCARD", "clean": "DISCARD", "reset": "DISCARD",
         "branch": "BRANCH_DELETE"}
@@ -392,9 +392,14 @@ def _stow_adopts(a):
     return adopt and stowed
 
 
+def _switch(rule):
+    """The environment variable of the rule's own switch."""
+    return f"CLAUDE_PLUGIN_OPTION_GUARD_GIT_WORK_LOSS_{rule}"
+
+
 def _off(env, rule):
     """The rule's own switch is exactly `false`."""
-    return env.get(f"CLAUDE_PLUGIN_OPTION_GUARD_GIT_WORK_LOSS_{rule}") == "false"
+    return env.get(_switch(rule)) == "false"
 
 
 
@@ -527,7 +532,8 @@ def tree_state(doc, guard, found):
             except Ask as r:
                 asked = asked or r
     except Refuse as r:
-        return deny(say("judged", guard=guard, why=r))
+        switch = option_key(_switch(seg["git"]["rule"]))
+        return deny(say("judged", guard=guard, why=say("switched", why=r, switch=switch)))
     if asked:
         return ask(say("judged", guard=guard, why=asked))
     return None

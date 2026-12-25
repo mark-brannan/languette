@@ -12,7 +12,7 @@ af_label_shared: commands[{n}].approve_label '{label}' is shared with another co
 ## approval
 
 ```
-approval_lost: languette: another call spent the user's approval while this one was judged ({guards}), so this call is denied. Ask the user again.
+approval_lost: {guard}: another call spent the user's approval while this one was judged (wanted by {guards}), so this call is denied. Ask the user again.
 approval_unshowable: {guard}: this command needs the user's approval, and it holds a secret that cannot be masked in place, so no question can show it and no approval can pay for it. Do not put the secret in a question: rewrite the command to read it from an environment variable or a file.
 ```
 
@@ -77,8 +77,8 @@ br_gh_live: the `gh` subcommand is built at run time and could be `pr merge --ad
 ## bypass
 
 ```
-bypass_label: {guard}: the label `{label}` is a human's to apply, not a session's: it waives a CI gate, and a gate whose bypass the gated party can apply is not a gate. Split the change instead, or say in the PR body why it needs the waiver and leave the label for the user to add by hand.
-bypass_label_unseen: {guard}: {unseen}, so the guard cannot tell whether it applies a bypass label ({labels}). Write the label literally in the command, or leave it for the user to add.
+bypass_label: {guard}: the label `{label}`, which the bypass_labels setting lists, is a human's to apply, not a session's: it waives a CI gate, and a gate whose bypass the gated party can apply is not a gate. Split the change instead, or say in the PR body why it needs the waiver and leave the label for the user to add by hand.
+bypass_label_unseen: {guard}: {unseen}, so the guard cannot tell whether it applies a bypass label (the bypass_labels setting: {labels}). Write the label literally in the command, or leave it for the user to add.
 ```
 
 ## chain
@@ -261,13 +261,13 @@ pt_unseen: {guard}: the flag `{unseen}` looks like it carries text to post, but 
 pt_what_body: the body or title
 pt_what_field: the `{name}` field
 pt_what_flag: the `{name}` value
-pt_opaque: {guard}: {what} is built at run time ({opaque}) and no heredoc in this command feeds it, and the hook reads the text before the command runs, so it cannot check it. Give it text it can read: a heredoc inside this command that feeds it, or a file that exists before this call (written by an earlier call or the Write tool) named by a literal path: --body-file <path>, or -F <name>=@<path> in gh api. $TMPDIR, ${{TMPDIR:-/tmp}} and $(mktemp) cannot be read, and a file this same command writes with a pipe, redirect or sed is not there yet; a heredoc to a literal path in this command counts.
-pt_stdin: {guard}: the body comes from stdin (-F - / --input -) and there is no heredoc in the command, so it cannot be checked. Put the text in a heredoc in the same command, or in a file and pass --body-file <path>.
-pt_body_file: {guard}: --body-file {bad} cannot be read, so the text about to be posted cannot be checked. Write it to that same path from a heredoc in this same command (cat > PATH <<EOF ... EOF, or tee PATH <<EOF) -- the gate reads the heredoc body directly, so the file need not exist yet. Otherwise create the file in an earlier command and retry. The path is resolved with the $VARs this same command assigns before it, after any cd in it, with . and .. collapsed; a variable set in an earlier command is invisible here, so spell the path out.
+pt_opaque: {guard}: {what} is built at run time ({opaque}) and no heredoc in this command feeds it, and the hook reads the text before the command runs, so it cannot check it. Give it text it can read: a heredoc inside this command that feeds it, or a file that exists before this call (written by an earlier call or the Write tool) named by a literal path: --body-file <path>, or -F <name>=@<path> in gh api. $TMPDIR, ${{TMPDIR:-/tmp}} and $(mktemp) cannot be read, and a file this same command writes with a pipe, redirect or sed is not there yet; a heredoc to a literal path in this command counts. To post without the check, {to_private}.
+pt_stdin: {guard}: the body comes from stdin (-F - / --input -) and there is no heredoc in the command, so it cannot be checked. Put the text in a heredoc in the same command, or in a file and pass --body-file <path>. To post without the check, {to_private}.
+pt_body_file: {guard}: --body-file {bad} cannot be read, so the text about to be posted cannot be checked. Write it to that same path from a heredoc in this same command (cat > PATH <<EOF ... EOF, or tee PATH <<EOF) -- the gate reads the heredoc body directly, so the file need not exist yet. Otherwise create the file in an earlier command and retry. The path is resolved with the $VARs this same command assigns before it, after any cd in it, with . and .. collapsed; a variable set in an earlier command is invisible here, so spell the path out. To post without the check, {to_private}.
 pt_terms_file: {guard}: the {option} option names {path}, which {why}, so text bound for a public repo cannot be judged, and every post to one is denied until it can be. Fix the path in the plugin's {option} option (/plugin configure languette@languette) or the file; a file with no terms in it is valid. To post without the check, {to_private}.
 pt_terms_default: {guard}: the {option} option is unset, so {path} is read, and it {why}: text bound for a public repo cannot be judged, and every post to one is denied until it can be. Fix or remove that file, or set the {option} option (/plugin configure languette@languette); a file with no terms in it is valid. To post without the check, {to_private}.
 pt_redacted: {guard}: the text about to be posted to a public repo held private detail. It is redacted ({changes}) and the call goes through with the replacements.
-pt_by_hand: {guard}: the text about to be posted to a public repo holds private detail to redact ({changes}), and the command is too tangled to rewrite safely: the same text stands outside what is posted, or this Claude Code cannot rewrite a call. Make the substitutions by hand, writing each replacement where its term was, and resend.
+pt_by_hand: {guard}: the text about to be posted to a public repo holds private detail to redact ({changes}), and the command is too tangled to rewrite safely: the same text stands outside what is posted, or this Claude Code cannot rewrite a call. Make the substitutions by hand, writing each replacement where its term was, and resend. To post without the check, {to_private}.
 pt_file_redact: {guard}: a file in the post ({files}) holds private detail to redact ({changes}), including a home directory, a hostname or an address, or a term of your redacted terms file. A redaction rewrites the call, never a file's contents. Make the substitutions in the file, then repeat the post, or post the text inline. To post without the check, {to_private}.
 pt_hits: {guard}: the text about to be posted to a public repo contains blocked term(s): {hits}. Private detail does not go on public GitHub, ever -- it stays in GitHub's history. Either {to_private} and link it from here, or rewrite the body without the term. Do not paraphrase it into something recognisable.
 ```
@@ -286,8 +286,8 @@ rd_root: that is the root of the filesystem
 rd_home: that is $HOME itself
 rd_find_no_start: with no start path find deletes under the working directory
 rd_no_target: no target is visible to this hook -- find -exec, xargs, brace expansion and quoted lists all look like this. Run rm on the resolved paths directly
-rd_not_allowed: `{what}` is blocked: only the scratchpad, /tmp, agent worktrees and the generated directories in GENERATED_NAMES in languette/primitives.py (node_modules, dist, coverage, .pio ...) may be removed recursively, and {abs_} is none of those. `git status --short {raw}` and `git clean -n {raw}` show what is there; `git rm` tracked files by path, and hand anything untracked to the user -- a directory they own can hold downloads and logs no session knows about.
-rd_symlink_out: `{what}` is blocked: {abs_} resolves through a symlink to {phys}, which is not a generated directory, the scratchpad, /tmp or an agent worktree. rm follows a trailing slash into the link's target.
+rd_not_allowed: `{what}` is blocked: only the scratchpad, /tmp, agent worktrees, generated directories ({names}) and what LANGUETTE_RM_ALLOW lists may be removed recursively, and {abs_} is none of those. `git status --short {raw}` and `git clean -n {raw}` show what is there; `git rm` tracked files by path, and hand anything untracked to the user -- a directory they own can hold downloads and logs no session knows about. It is theirs to remove, or to allow in LANGUETTE_RM_ALLOW, by absolute path or, below the top level of $HOME or /, by name.
+rd_symlink_out: `{what}` is blocked: {abs_} resolves through a symlink to {phys}, which is not a generated directory, the scratchpad, /tmp, an agent worktree or anything LANGUETTE_RM_ALLOW lists. rm follows a trailing slash into the link's target.
 ```
 
 ## recursive
@@ -305,7 +305,7 @@ rm_malformed: {guard}: LANGUETTE_RM_ALLOW is malformed ({err}). Recursive rm and
 ## rt
 
 ```
-rt_no_reply: {guard}: review thread {tid} has no reply from {viewer} after the bot's last comment, so resolving it would close a finding nobody answered. {do}
+rt_no_reply: {guard}: review thread {tid} has no reply from {viewer} after the bot's last comment, or from a login the review_thread_logins setting lists, so resolving it would close a finding nobody answered. {do}
 rt_no_link: {guard}: the reply on review thread {tid} after the bot's last comment names no commit and no link (a sha of 7 to 40 hex characters, an https:// URL, or owner/repo#n), so the dismissal rests on nothing. {do}
 rt_unknown_thread: {guard}: this graphql call may resolve a review thread, and the guard cannot tell which review thread ({why}), so it cannot check that a bot's finding was answered. Put the query and any thread's PRRT_ id in the command literally, pass run-time values as GraphQL variables (-f name=value), or run gh alone with an absolute path to the query file. {do}
 rt_unreadable: {guard}: this resolves review thread {tid}, and GitHub could not be read to check that a bot's finding on it was answered ({got}). Approve only if the thread was answered with the fix commit or a link to the record the dismissal rests on.
@@ -415,9 +415,9 @@ signature_flag_shape: the flag `{flag}` carries the body in a shape this hook do
 signature_input_not_json: the --input payload is not JSON this hook can read, so its signature cannot be checked. Write the JSON literally in a heredoc fed to --input -.
 signature_graphql_not_literal: the graphql body is not a string literal this hook can read, so its signature cannot be checked. Pass it as a variable (-f body=..., or from a heredoc).
 signature_graphql_variable: the graphql {field} comes from ${name}, which this hook cannot read, so its signature cannot be checked. Pass the body as its own variable, -f body=... or from a heredoc in the same command.
-signature_wrong: {guard}: this may post a GitHub comment under the user's login, so it must be signed as an agent's, or a reader takes it for the user's own words. Here {problems}. {shape}
+signature_wrong: {guard}: this may post a GitHub comment under the user's login, so it must be signed as an agent's, or a reader takes it for the user's own words. Here {problems}. {shape} The signed_comments_opening and signed_comments_signature settings say what a signed comment looks like.
 signature_person: {guard}: this posts to GitHub as {login}, a person's account, so a reader takes it for that person's own words. Post it through the agent's GitHub App, whose login ends in [bot].{also}
-signature_mcp_account: {guard}: {tool} posts with its MCP server's own token, and this hook cannot read whose account that is, so it cannot tell that a bot posts it. Post it with gh, through the agent's GitHub App.{also}
+signature_mcp_account: {guard}: {tool} posts with its MCP server's own token, and this hook cannot read whose account that is, so it cannot tell that a bot posts it, and the signed_comments_mcp setting is `deny`. Post it with gh, through the agent's GitHub App.{also}
 signature_mcp_ask: {guard}: {tool} posts with its MCP server's own token, and this hook cannot read whose account that is. Approve only if that server posts as the agent's GitHub App, whose login ends in [bot].
 signature_mcp_unknown: {guard}: the signed_comments_mcp setting `{rule}` is not one of {rules}, so a post through a GitHub MCP tool is denied. Fix the setting, or empty it to deny such posts.
 signature_account_unread: {guard}: this posts to GitHub, and gh could not say which account it posts as ({got}). Approve only if it posts through the agent's GitHub App, whose login ends in [bot].
@@ -427,13 +427,19 @@ signature_also:  It is not signed as an agent's either: {problems}. {shape}
 ## spend
 
 ```
-spend_failed: languette: cannot record the user's approval as spent ({guards}: {err}), so this call is denied. Ask the user to run it themselves.
+spend_failed: {guard}: cannot record the user's approval as spent (wanted by {guards}: {err}), so this call is denied. Ask the user to run it themselves.
 ```
 
 ## sudo
 
 ```
 sudo_root: `{cmd}` is blocked: it runs the command as root, and an agent works as the user, never as root. {way_user}
+```
+
+## switched
+
+```
+switched: {why} (Setting: {switch}.)
 ```
 
 ## symlink

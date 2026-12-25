@@ -1,13 +1,19 @@
 """The message catalog (languette/messages.py): a guard says a message by code,
-and the code and its blanks must exist. Read as source, never run."""
+and the code and its blanks must exist. The calls are read as source, never run."""
 
 import ast
 import importlib
 import string
+from types import SimpleNamespace
 
-from hamcrest import assert_that, empty, equal_to
+import pytest
+from hamcrest import assert_that, contains_string, empty, equal_to, starts_with
 
-from languette.messages import MESSAGES
+from harness import GUARD_NAMES
+from languette import run
+from languette.messages import MESSAGES, say
+from languette.posts import TO_PRIVATE
+from languette.verdict import deny, named, spend
 from paths import ROOT
 
 PKG = ROOT / "languette"
@@ -55,8 +61,44 @@ def test_every_message_in_the_catalog_is_said_somewhere():
 
 
 def test_a_blank_with_braces_in_it_is_filled_as_text():
-    from languette.messages import say
     assert_that(say("payload_unreadable", err="{x}"), equal_to("languette: unreadable hook payload ({x})"))
+
+
+def _template_guard(template):
+    """The guard a template's own words open with, else a stand-in's name."""
+    return next((g for g in GUARD_NAMES if template.startswith(g + ":")), "guard-x")
+
+
+@pytest.mark.parametrize("code", sorted(c for c, t in MESSAGES.items() if not t.startswith("languette:")))
+def test_a_guards_deny_opens_with_its_name_whatever_message_it_says(code):
+    """A deny made before any guard judges has no guard to name, and opens `languette:`."""
+    guard = _template_guard(MESSAGES[code])
+    why = say(code, **{b: guard if b == "guard" else "x" for b in _blanks(MESSAGES[code])})
+    got, crashed = run._finding(SimpleNamespace(NAME=guard, check=lambda doc: deny(why)), None, None, [])
+    assert_that([got["permissionDecisionReason"].count(guard + ":"), crashed], equal_to([1, False]))
+    assert_that(got["permissionDecisionReason"], starts_with(guard + ": "))
+
+
+def test_a_lost_spends_deny_opens_with_its_guards_name():
+    finding = spend("door", "S1", "toolu_1", lost="ask again")
+    assert_that(named("guard-x", finding), equal_to({**finding, "lost": "guard-x: ask again"}))
+
+
+# A deny a setting can lift, and the setting. The guard's own switch is its name's.
+SETTINGS = {
+    "rd_not_allowed": "LANGUETTE_RM_ALLOW", "rd_symlink_out": "LANGUETTE_RM_ALLOW",
+    "perm_not_allowed": "LANGUETTE_PERM_ALLOW", "perm_way_out": "LANGUETTE_PERM_ALLOW",
+    "protected_stop": "protected_services", "bypass_label": "bypass_labels", "bypass_label_unseen": "bypass_labels",
+    "rt_no_reply": "review_thread_logins", "signature_mcp_account": "signed_comments_mcp",
+    "signature_wrong": "signed_comments_signature", "asks_denied": "asks setting",
+    **{c: "private_repos" for c in ("pt_unseen", "pt_opaque", "pt_stdin", "pt_body_file", "pt_terms_file",
+                                   "pt_terms_default", "pt_by_hand", "pt_file_redact", "pt_hits")},
+}
+
+
+@pytest.mark.parametrize("code", sorted(SETTINGS))
+def test_a_deny_a_setting_can_lift_names_it(code):
+    assert_that(MESSAGES[code].replace("{to_private}", TO_PRIVATE), contains_string(SETTINGS[code]))
 
 
 def test_the_listing_page_is_the_catalog():

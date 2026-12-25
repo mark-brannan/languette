@@ -339,7 +339,7 @@ def _rm_verdict(targets, home, bases, physical, extra_roots=(), extra_names=()):
     abs_, kind, raw, phys = hit
     what = f"find {raw} -delete" if kind == "find" else f"rm -r {raw}"
     if phys is None:
-        return deny(say("rd_not_allowed", what=what, raw=raw, abs_=abs_))
+        return deny(say("rd_not_allowed", what=what, raw=raw, abs_=abs_, names=", ".join(GENERATED_NAMES)))
     return deny(say("rd_symlink_out", what=what, abs_=abs_, phys=phys))
 
 

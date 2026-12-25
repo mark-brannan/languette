@@ -31,6 +31,15 @@ ASKS_RULES = ("prompt", "deny")
 WAY_USER = "That is the user's to run, not an agent's: say what you need and hand them the exact command."
 
 
+# A plugin option's environment variable: this, then the manifest's key in capitals.
+OPTION = "CLAUDE_PLUGIN_OPTION_"
+
+
+def option_key(var):
+    """The plugin option the environment variable `var` holds, as the manifest names it."""
+    return var[len(OPTION):].lower()
+
+
 class Refuse(Exception):
     pass
 
@@ -213,6 +222,19 @@ def planned(doc, parse, plan, judge):
 
 def deny(reason):
     return {"permissionDecision": "deny", "permissionDecisionReason": reason}
+
+
+def named(guard, finding):
+    """`finding` with each reason it denies for, a lost spend's too, opening with the guard's
+    name; one that already opens so stands as it is. The runner names every guard's finding
+    here, so no message has to."""
+    if not finding:
+        return finding
+    keys = [LOST] if finding.get(LOST) else []
+    if finding.get("permissionDecision") == "deny":
+        keys.append("permissionDecisionReason")
+    return {**finding, **{k: say("judged", guard=guard, why=finding[k]) for k in keys
+                          if not finding[k].startswith(guard + ":")}}
 
 
 def ask(reason):

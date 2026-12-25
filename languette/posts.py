@@ -465,9 +465,9 @@ def check(doc):
     opaque = next((v for k, v in meta if k == "OPAQUE"), None)
     if gate and opaque is not None:
         what, value = opaque
-        return deny(say("pt_opaque", guard=NAME, what=what, opaque=value))
+        return deny(say("pt_opaque", guard=NAME, what=what, opaque=value, to_private=TO_PRIVATE))
     if gate and any(k == "STDIN" for k, _ in meta):
-        return deny(say("pt_stdin", guard=NAME))
+        return deny(say("pt_stdin", guard=NAME, to_private=TO_PRIVATE))
 
     # Replayed in command order, so a cd or an assignment before a path applies to it.
     home = env.get("HOME") or ""
@@ -509,7 +509,7 @@ def check(doc):
         text_file += body + "\n"
         files.append(f)
     if gate and bad is not None:
-        return deny(say("pt_body_file", guard=NAME, bad=bad))
+        return deny(say("pt_body_file", guard=NAME, bad=bad, to_private=TO_PRIVATE))
 
     # The hard block reads the text as written, before any redaction.
     found = terms.hits(text_cmd + text_file, blocked)
@@ -528,7 +528,7 @@ def check(doc):
                      _walk(ti, lambda v: terms.redact(v, applied)))
     new = _rewrite_posted(doc, ti["command"], meta, applied)
     if new is None:
-        return deny(say("pt_by_hand", guard=NAME, changes=_changes(posted, applied)))
+        return deny(say("pt_by_hand", guard=NAME, changes=_changes(posted, applied), to_private=TO_PRIVATE))
     return allow(say("pt_redacted", guard=NAME, changes=_changes(posted, applied)), {**ti, "command": new})
 
 
