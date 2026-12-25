@@ -872,3 +872,6 @@ heading is the UTC stamp, so `agent_decisions.md#<stamp>` links one entry.
 
 ### 20261225t015503z
 - a guard's own on/off switch is not spelled out in its denies: the guard's name is the switch's name Undo: add it in verdict.named ([#490](https://github.com/mark-brannan/languette/pull/490))
+
+### 20261225t015525z
+- require-well-formed and deny-always denies recorded bare stay unrecognised as never having run, as on main Undo: add both names to _REFUSED in languette/world.py ([#490](https://github.com/mark-brannan/languette/pull/490))
