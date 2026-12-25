@@ -353,10 +353,10 @@ shows a comment beside what leaves.
 comma-separated, for example `churn-ok,mixed-loops-ok`; empty, the default,
 guards no label.
 
-`review_thread_logins` lists the logins, besides the gh login, whose reply lets
-`guard-review-threads` pass a resolve: `you,your-app`; empty, the default, counts
-the gh login alone. A resolve through a command that wraps gh is judged only if
-`review_thread_gh_wrappers` maps it to the login it acts as: `my-gh=my-app[bot]`.
+`review_thread_logins` lists the logins, besides the login the call acts as,
+whose reply lets `guard-review-threads` pass a resolve: `you,your-app`; empty,
+the default, counts that login alone. A resolve through a command that wraps gh
+is judged only if `review_thread_gh_wrappers` maps it to the login it acts as: `my-gh=my-app[bot]`.
 
 `guard-signed-comments` is experimental. On, it denies any comment not posted
 from a bot's account (a GitHub App's, its login ending in `[bot]`), and any
