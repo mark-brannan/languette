@@ -194,6 +194,12 @@ json_too_deep: not JSON (nested too deep to parse)
 judged: {guard}: {why}
 ```
 
+## lookup
+
+```
+lookup_timed_out: {guards}: not fully checked: a git or forge lookup timed out, so this call may be one the guard would have stopped. Check what it changes, another session's worktree included.
+```
+
 ## loop
 
 ```
@@ -523,7 +529,7 @@ wt_dir_unclear_note: {guard}: allowed, but unchecked: can't tell which directory
 wt_foreign: {guard}: `{word}` is inside {ft}, a git worktree this session does not own. A hand-off carries a branch, an issue and a PR -- never a directory; another session may still be running in there, and it may be archived out from under you mid-turn.
     To read that branch, stay here: `git log/diff/show <branch>`, `git show <branch>:<path>` -- worktrees of a repo share objects and refs.
     To work on it, take your own worktree, one command, from anywhere: `{recipe}`, then `git merge --ff-only {branch}` inside it. If --ff-only fails, the histories have diverged: report that and stop.
-    If you made this worktree yourself in an earlier call, that is why: a worktree is yours only when the command that creates it also `cd`s into it, or it lives under your scratchpad. The recipe above does both.
+    If you made this worktree yourself, a worktree is yours when it lives under your scratchpad, or your transcript shows you starting in it, entering it with EnterWorktree(name=...), or making it with a `git worktree add` of your own; one a script or another session made is not, nor is one made again since. The recipe above is yours both ways.
     Worktree hygiene is the user's call, not a session's.
 wt_dotdot_missing: {guard}: `{raw}` has a `..` after a directory that does not exist, so where it lands cannot be resolved. Spell the path without `..`.
 wt_git_missing_owner: {guard}: git is missing, so worktree ownership cannot be checked. This is a gate and fails closed.
