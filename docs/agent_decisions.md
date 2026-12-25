@@ -878,3 +878,6 @@ heading is the UTC stamp, so `agent_decisions.md#<stamp>` links one entry.
 
 ### 20261225t023023z
 - guard-git-stacked-base's open-PR lookup keeps a 20 second bound, now the runner's own, not the runner's former 25 Undo: set PR_LIST_TIMEOUT in languette/world.py, and the figure in sb_unreadable ([#491](https://github.com/mark-brannan/languette/pull/491))
+
+### 20261225t023031z
+- a PR lookup that times out is killed at once, where GNU timeout first sent SIGTERM Undo: send SIGTERM first in World._program ([#491](https://github.com/mark-brannan/languette/pull/491))
