@@ -881,3 +881,6 @@ heading is the UTC stamp, so `agent_decisions.md#<stamp>` links one entry.
 
 ### 20261225t023031z
 - a PR lookup that times out is killed at once, where GNU timeout first sent SIGTERM Undo: send SIGTERM first in World._program ([#491](https://github.com/mark-brannan/languette/pull/491))
+
+### 20261225t033605z
+- a bad review_thread_gh_wrappers entry denies only a call that resolves a review thread, where a bad signed_comments_signature denies every graphql call the guard reads Undo: move the check above _resolves in languette/thread_resolves.py ([#456](https://github.com/mark-brannan/languette/pull/456))
