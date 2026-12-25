@@ -22,6 +22,11 @@ MESSAGES = {
         "languette: no guard is named {name}, so this hook checks nothing. This is a gate and fails "
         "closed: reinstall the plugin, or copy the entry again from hooks/hooks.json"
     ),
+    # Told to the agent and the user when the call goes on though a guard's lookup timed out (run._warned).
+    "lookup_timed_out": (
+        "{guards}: not fully checked: a git or forge lookup timed out, so this call may be one the "
+        "guard would have stopped. Check what it changes, another session's worktree included."
+    ),
     # An ask where no one can answer it (languette.verdict.NO_PROMPT).
     "unattended_ask": (
         "{guard}: this needs the user's approval, and in {mode} no one is there to approve it, "
@@ -95,6 +100,11 @@ MESSAGES = {
     ),
     # Stands for the command in a reason when a secret in it cannot be masked in place.
     "command_withheld": "<command withheld: it holds a secret that cannot be masked in place>",
+    "approval_unshowable": (
+        "{guard}: this command needs the user's approval, and it holds a secret that cannot be masked in place, so "
+        "no question can show it and no approval can pay for it. Do not put the secret in a question: rewrite the "
+        "command to read it from an environment variable or a file."
+    ),
     "transcript_unreadable": (
         "{guard}: cannot read the session transcript to look for the user's approval, or "
         "record it as spent ({err}), so `{cmd}` is denied. {then}"
@@ -217,9 +227,11 @@ MESSAGES = {
         "<branch>`, `git show <branch>:<path>` -- worktrees of a repo share objects and refs.\nTo "
         "work on it, take your own worktree, one command, from anywhere: `{recipe}`, then `git "
         "merge --ff-only {branch}` inside it. If --ff-only fails, the histories have diverged: "
-        "report that and stop.\nIf you made this worktree yourself in an earlier call, that is "
-        "why: a worktree is yours only when the command that creates it also `cd`s into it, or "
-        "it lives under your scratchpad. The recipe above does both.\nWorktree hygiene is the "
+        "report that and stop.\nIf you made this worktree yourself, a worktree is yours when it "
+        "lives under your scratchpad, or your transcript shows you starting in it, entering it "
+        "with EnterWorktree(name=...), or making it with a `git worktree add` of your own; one a "
+        "script or another session made is not, nor is one made again since. The recipe above "
+        "is yours both ways.\nWorktree hygiene is the "
         "user's call, not a session's."
     ),
     "wt_dotdot_missing": (
@@ -384,9 +396,9 @@ MESSAGES = {
     "ask_first_need": (
         "`{id}` ({path}) needs the user's approval for each run{times}. Cost: {cost}.{cheaper}"
         " If a cheaper form answers the question, use it instead. Otherwise call AskUserQuestion: "
-        "give the exact command (`{cmd}`), why it must run now, and the "
-        "cost above, with one option labelled exactly \"{label}\" and one to skip. "
-        "One approval is one run; ask again before running it again."
+        "give the exact command, whole and in backticks (`{cmd}`; a fenced block if it holds a "
+        "backtick), why it must run now, and the cost above, with one option labelled exactly \"{label}\" and one to skip. "
+        "One approval is one run of the command the question shows; ask again before running it again."
     ),
     "ask_first_unattended": (
         "`{id}` ({path}) needs the user's approval for each run, and in {mode} no one is there to "
@@ -604,9 +616,10 @@ MESSAGES = {
     "infra_times": "; it runs the rule {n} times and has {have} unspent approvals",
     "infra_need": (
         "`{cmd}` {what} (`{rule}`){times}. Cost: {cost}. Instead, look first: {instead}."
-        " If the user then wants this run, call AskUserQuestion: give the exact command, why it must run "
-        "now and the cost above, with one option labelled exactly \"{label}\" and one to skip. "
-        "One approval is one run; ask again before running it again."
+        " If the user then wants this run, call AskUserQuestion: give the exact command, whole and in "
+        "backticks (a fenced block if it holds a backtick), why it must run now and the cost above, with one option labelled exactly \"{label}\" "
+        "and one to skip. One approval is one run of the command the question shows; ask again before "
+        "running it again."
     ),
     # infra_need where no one can approve (languette.verdict.NO_PROMPT); unattended_way follows once.
     "infra_unattended": (

@@ -14,8 +14,8 @@ the name is defined.
 """
 
 from .quoting import heredoc_bodies, strip_heredocs, VAR_REF, _ASSIGN, _heredocs
-from .lexicon import (basename, CD, client, CLIENTS, getopt, GH, GIT, GIT_PUSH_VALUE, GIT_WRAPPERS, GLAB, LAUNCH, listed, operands,
-                      PROSE, PROSE_PROCESS, SHELL, SIGNATURE, signature_patterns)
+from .lexicon import (basename, CD, client, CLIENTS, getopt, GH, GIT, GIT_PUSH_VALUE, GIT_SUB_VALUE, GIT_WRAPPERS, GLAB, LAUNCH,
+                      listed, operands, PROSE, PROSE_PROCESS, SHELL, SIGNATURE, signature_patterns)
 from .ladder import (BASH_TIMEOUT, check, KEYWORD_LEADS, LENGTH_MAX, parse, RunFailed, RUNGS, shfmt,
                      SHFMT_MIN, SHFMT_TIMEOUT, TooBig, TooMany, Unparseable, weight)
 from .git_calls import add_options, git_env, git_wrapper, GitCall, long_option, wrapper_git

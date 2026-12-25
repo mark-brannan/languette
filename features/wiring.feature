@@ -58,6 +58,15 @@ Feature: wiring
     When the agent calls MCP tool "mcp__github__update_issue" with input `{"owner":"o","repo":"r","issue_number":3,"labels":["churn-ok"]}`
     Then the guard denies
 
+  # The other guards skip a command the parser refuses; require-well-formed
+  # judges it in their place, so the command narrowed to one of them denies it
+  # as the whole command does, rather than judging nothing.
+  Scenario: a command the parser refuses is denied under any one guard's name
+    Given the hook is the hooks.json command for "guard-recursive-delete"
+    When the agent runs `rm -rf / 'unclosed`
+    Then the guard denies
+    And the guard denies, naming "require-well-formed: this command does not parse"
+
 
   # The door is the human's turn in the transcript: no hook of its own opens it.
   Scenario: the hooks.json command for guard-github-issues lets the turn's first write through

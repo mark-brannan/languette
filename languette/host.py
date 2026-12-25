@@ -10,6 +10,7 @@ outside the guard pipeline: no guard imports it. Standard library only.
 """
 
 import functools
+import importlib.metadata
 import json
 import os
 import re
@@ -274,6 +275,26 @@ def version(inst):
     """An install's version, a commit shortened to seven characters."""
     v = str(inst.get("version") or "?")
     return v[:7] if SHA.fullmatch(v) else v
+
+
+def tree_version(root):
+    """The version in the pyproject.toml of the languette tree at `root`, a checkout or a plugin
+    install; None where there is none."""
+    try:
+        text = (Path(root) / "pyproject.toml").read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+    name, v = (re.search(rf'^{key} = "([^"]+)"', text, re.M) for key in ("name", "version"))
+    return v[1] if name and v and name[1] == "languette" else None
+
+
+def command_version():
+    """The version of the languette running: its own tree's, else its installed package's; None
+    when neither says. The tree first: another languette may be installed beside a checkout."""
+    try:
+        return tree_version(Path(__file__).resolve().parent.parent) or importlib.metadata.version("languette")
+    except importlib.metadata.PackageNotFoundError:
+        return None
 
 
 def env_value(v):
