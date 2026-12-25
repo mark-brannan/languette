@@ -860,3 +860,6 @@ heading is the UTC stamp, so `agent_decisions.md#<stamp>` links one entry.
 
 ### 20261225t013238z
 - the refused unclosed-quote command goes in the ladder test's expected list, not in a new exclusion rule ([#488](https://github.com/mark-brannan/languette/pull/488))
+
+### 20261225t015010z
+- doctor: a plugin at the command's version is a green version row, still said to be unchecked against the latest release Undo: return WARN in version_row ([#489](https://github.com/mark-brannan/languette/pull/489))
