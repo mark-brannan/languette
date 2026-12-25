@@ -333,6 +333,9 @@ def feature_commands(files=None):
             out.add("\n".join(x[ind:] for x in lines))
             return ""
         t = re.sub(r'"""\n(.*?)\n\s*"""', docstring, t, flags=re.S)
+        # A table's last column headed `note` is prose about the row.
+        t = re.sub(r"^[ \t]*\|.*\| *note *\|\n(?:[ \t]*\|.*\n?)+",
+                   lambda m: re.sub(r"(?<!\\)\|(?:\\\||[^|\n])*\|$", "|", m[0], flags=re.M), t, flags=re.M)
         out |= set(re.findall(r"`([^`\n]+)`", t))
         out |= {c.strip().replace("\\|", "|") for c in re.findall(r"^\s*\|\s*((?:\\\||[^|])+?)\s*\|", t, re.M)}
     return sorted(c for c in out if not re.search(r"<[a-z]+>", c))   # Outline placeholders
@@ -356,9 +359,10 @@ def test_shfmt_reads_every_feature_command_into_the_awk_rungs_tokens_and_operato
             differ.append(c)
     # require-well-formed's deny rows are refused by design, and so is a heredoc
     # opener alone in an Examples cell, whose body is the scenario's next
-    # lines. Otherwise, a GraphQL query, never run as a command, or an Examples
-    # cell that is no command at all: config.feature's `config` argument, and
-    # wiring.feature's Given steps.
+    # lines, and wiring.feature's unclosed quote, there to be denied. Otherwise,
+    # a GraphQL query, never run as a command, or an Examples cell that is no
+    # command at all: config.feature's `config` argument, and wiring.feature's
+    # Given steps.
     by_design = set(feature_commands([ROOT / "features/require-well-formed.feature"]))
     refused = [c for c in refused if c not in by_design and not re.fullmatch(r"[^\n]*<<'?EOF'?[^\n]*", c)]
     assert sorted(refused) == sorted([
@@ -367,6 +371,7 @@ def test_shfmt_reads_every_feature_command_into_the_awk_rungs_tokens_and_operato
         "mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{id}}}",
         "mutation($id:ID!,$b:String!){addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:$id,body:$b})"
         "{comment{url}}}",
+        "rm -rf / 'unclosed",
         "signed_comments_signature=(",
         "the plugin's script for \"guard-private-terms\" crashes",
         "the plugin's script for \"guard-private-terms\" prints a deny"])
