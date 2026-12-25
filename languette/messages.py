@@ -100,6 +100,11 @@ MESSAGES = {
     ),
     # Stands for the command in a reason when a secret in it cannot be masked in place.
     "command_withheld": "<command withheld: it holds a secret that cannot be masked in place>",
+    "approval_unshowable": (
+        "{guard}: this command needs the user's approval, and it holds a secret that cannot be masked in place, so "
+        "no question can show it and no approval can pay for it. Do not put the secret in a question: rewrite the "
+        "command to read it from an environment variable or a file."
+    ),
     "transcript_unreadable": (
         "{guard}: cannot read the session transcript to look for the user's approval, or "
         "record it as spent ({err}), so `{cmd}` is denied. {then}"
@@ -391,9 +396,9 @@ MESSAGES = {
     "ask_first_need": (
         "`{id}` ({path}) needs the user's approval for each run{times}. Cost: {cost}.{cheaper}"
         " If a cheaper form answers the question, use it instead. Otherwise call AskUserQuestion: "
-        "give the exact command (`{cmd}`), why it must run now, and the "
-        "cost above, with one option labelled exactly \"{label}\" and one to skip. "
-        "One approval is one run; ask again before running it again."
+        "give the exact command, whole and in backticks (`{cmd}`; a fenced block if it holds a "
+        "backtick), why it must run now, and the cost above, with one option labelled exactly \"{label}\" and one to skip. "
+        "One approval is one run of the command the question shows; ask again before running it again."
     ),
     "ask_first_unattended": (
         "`{id}` ({path}) needs the user's approval for each run, and in {mode} no one is there to "
@@ -611,9 +616,10 @@ MESSAGES = {
     "infra_times": "; it runs the rule {n} times and has {have} unspent approvals",
     "infra_need": (
         "`{cmd}` {what} (`{rule}`){times}. Cost: {cost}. Instead, look first: {instead}."
-        " If the user then wants this run, call AskUserQuestion: give the exact command, why it must run "
-        "now and the cost above, with one option labelled exactly \"{label}\" and one to skip. "
-        "One approval is one run; ask again before running it again."
+        " If the user then wants this run, call AskUserQuestion: give the exact command, whole and in "
+        "backticks (a fenced block if it holds a backtick), why it must run now and the cost above, with one option labelled exactly \"{label}\" "
+        "and one to skip. One approval is one run of the command the question shows; ask again before "
+        "running it again."
     ),
     # infra_need where no one can approve (languette.verdict.NO_PROMPT); unattended_way follows once.
     "infra_unattended": (

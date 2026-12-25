@@ -123,10 +123,11 @@ def _client_index(wrappers):
 
 
 def _calls(doc, command, cwd, home, wrappers):
-    """One record per call of gh, or of a command in `wrappers`, that may reach the GraphQL endpoint and is not
-    a plain read: the login a wrapper acts as (None for gh), its literal text, its
-    query's text, the files it reads (the query's apart), and why it cannot be read, or None. The files are
-    read by _resolves, through the runner."""
+    """One record per call of gh, or of a command in `wrappers`, that may reach
+    the GraphQL endpoint and is not a plain read: the login its wrapper acts as
+    (None for gh), its literal text, its query's text, the files it reads (the
+    query's apart), and why it cannot be read, or None. The files are read by
+    _resolves, through the runner."""
     buf = command.replace("HEREDOC", "HEREDOC_") + "\n"      # a typed HEREDOC must not pass for scan's mark
     hd = "\n".join(_decoded(b) for b in doc.heredoc_bodies(buf))
     scans = [(doc.scan(t), nested) for t, nested in doc.texts(prose=sw.PROSE.union(wrappers), text=buf)]

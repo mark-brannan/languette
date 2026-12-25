@@ -41,8 +41,8 @@ Feature: approval spend
         """
       And the transcript holds:
         """
-        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_A", "name": "AskUserQuestion", "input": {"questions": [{"question": "Run `kubectl delete pod web`?", "header": "Delete", "multiSelect": false, "options": [{"label": "Delete pods", "description": ""}, {"label": "Skip", "description": ""}]}, {"question": "Really?", "header": "Infra", "multiSelect": false, "options": [{"label": "Run kubectl delete", "description": ""}, {"label": "Skip", "description": ""}]}]}}]}}
-        {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_A", "content": "Your questions have been answered. You can now continue with these answers in mind."}]}, "toolUseResult": {"answers": {"Run `kubectl delete pod web`?": "Delete pods", "Really?": "Run kubectl delete"}}}
+        {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_A", "name": "AskUserQuestion", "input": {"questions": [{"question": "Run `kubectl delete pod web`?", "header": "Delete", "multiSelect": false, "options": [{"label": "Delete pods", "description": ""}, {"label": "Skip", "description": ""}]}, {"question": "Really run `kubectl delete pod web`?", "header": "Infra", "multiSelect": false, "options": [{"label": "Run kubectl delete", "description": ""}, {"label": "Skip", "description": ""}]}]}}]}}
+        {"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "toolu_A", "content": "Your questions have been answered. You can now continue with these answers in mind."}]}, "toolUseResult": {"answers": {"Run `kubectl delete pod web`?": "Delete pods", "Really run `kubectl delete pod web`?": "Run kubectl delete"}}}
         """
       When the agent runs `kubectl delete pod web`
       Then the guard is silent

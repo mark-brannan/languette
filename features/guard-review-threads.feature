@@ -543,6 +543,10 @@ Feature: guard-review-threads
     Examples:
       | command                                                                              | verdict                                    | note                                    |
       | cd /x/my-gh && gh api graphql -F query=@{PROJ}/resolve.graphql -f id=PRRT_t1        | is silent                                  | my-gh only names a directory            |
+
+    @also_guard-github-issues @also_guard-bypass-labels
+    Examples:
+      | command | verdict | note |
       | my-gh api graphql -F query=@resolve.graphql -f id=PRRT_t1 && gh api graphql -F query=@resolve.graphql -f id=PRRT_t1 | denies, naming "another command in the call could rewrite" | gh does not run alone |
 
   Scenario Outline: a file a field or --input names is read, when gh runs alone

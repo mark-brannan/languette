@@ -13,6 +13,7 @@ af_label_shared: commands[{n}].approve_label '{label}' is shared with another co
 
 ```
 approval_lost: languette: another call spent the user's approval while this one was judged ({guards}), so this call is denied. Ask the user again.
+approval_unshowable: {guard}: this command needs the user's approval, and it holds a secret that cannot be masked in place, so no question can show it and no approval can pay for it. Do not put the secret in a question: rewrite the command to read it from an environment variable or a file.
 ```
 
 ## ask
@@ -22,7 +23,7 @@ ask_first_cannot_look: ask-first: {err}. A gate that cannot look fails closed: r
 ask_first_invalid: ask-first: {path} is invalid: {err}. Every Bash command is denied until it is fixed, because the guard cannot tell which commands the list meant to cover. Fix it with the Edit tool, or tell the user.
 ask_first_times: ; this command runs it {n} times and has {have} unspent
 ask_first_cheaper:  Cheaper forms: {cheaper}.
-ask_first_need: `{id}` ({path}) needs the user's approval for each run{times}. Cost: {cost}.{cheaper} If a cheaper form answers the question, use it instead. Otherwise call AskUserQuestion: give the exact command (`{cmd}`), why it must run now, and the cost above, with one option labelled exactly "{label}" and one to skip. One approval is one run; ask again before running it again.
+ask_first_need: `{id}` ({path}) needs the user's approval for each run{times}. Cost: {cost}.{cheaper} If a cheaper form answers the question, use it instead. Otherwise call AskUserQuestion: give the exact command, whole and in backticks (`{cmd}`; a fenced block if it holds a backtick), why it must run now, and the cost above, with one option labelled exactly "{label}" and one to skip. One approval is one run of the command the question shows; ask again before running it again.
 ask_first_unattended: `{id}` ({path}) needs the user's approval for each run, and in {mode} no one is there to approve it: AskUserQuestion is denied unseen. Cost: {cost}.{cheaper} If a cheaper form answers the question, use it instead; otherwise leave `{cmd}` for the user to run.
 ask_way: No one at the prompt? Don't work around it: if the call still needs making, the user makes it themselves. Say what it is for and hand them the exact call.
 ```
@@ -177,7 +178,7 @@ host_fork_bomb: `:(){{ :|:& }};:` is blocked: that is the fork-bomb shape, a fun
 
 ```
 infra_times: ; it runs the rule {n} times and has {have} unspent approvals
-infra_need: `{cmd}` {what} (`{rule}`){times}. Cost: {cost}. Instead, look first: {instead}. If the user then wants this run, call AskUserQuestion: give the exact command, why it must run now and the cost above, with one option labelled exactly "{label}" and one to skip. One approval is one run; ask again before running it again.
+infra_need: `{cmd}` {what} (`{rule}`){times}. Cost: {cost}. Instead, look first: {instead}. If the user then wants this run, call AskUserQuestion: give the exact command, whole and in backticks (a fenced block if it holds a backtick), why it must run now and the cost above, with one option labelled exactly "{label}" and one to skip. One approval is one run of the command the question shows; ask again before running it again.
 infra_unattended: `{cmd}` {what} (`{rule}`). Cost: {cost}. Instead, look first: {instead}. In {mode} no one is there to approve it: AskUserQuestion is denied unseen.
 ```
 
