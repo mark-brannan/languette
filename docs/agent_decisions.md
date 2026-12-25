@@ -866,3 +866,6 @@ heading is the UTC stamp, so `agent_decisions.md#<stamp>` links one entry.
 
 ### 20261225t015021z
 - doctor: the command's version is read from the tree it runs from, else from the installed package Undo: drop tree_version from command_version ([#489](https://github.com/mark-brannan/languette/pull/489))
+
+### 20261225t015034z
+- doctor: a plugin at a commit is compared by the release its own tree names Undo: drop the commit case in version_row ([#489](https://github.com/mark-brannan/languette/pull/489))
