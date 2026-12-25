@@ -1,0 +1,4 @@
+#!/bin/sh
+# A stand-in for a command that wraps gh. No guard may run it: it logs that it ran, and fails.
+printf '%s\n' "$*" >> "${LANGUETTE_STUB_LOG:?}/my-gh"
+exit 1

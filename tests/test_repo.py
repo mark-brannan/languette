@@ -30,6 +30,7 @@ GUARDS = {"guard-git-work-loss", "guard-recursive-delete", "guard-git-stacked-ba
 OPT_IN = {"guard_worktrees", "guard_review_threads", "guard_signed_comments", "guard_sudo"}
 # Options that are not a guard's on/off toggle: name -> type.
 OTHER_OPTIONS = {"redacted_terms_file": "file", "blocked_terms_file": "file", "private_repos": "string", "bypass_labels": "string", "review_thread_logins": "string",
+                 "review_thread_gh_wrappers": "string",
                  "protected_services": "string",
                  "signed_comments_opening": "string", "signed_comments_signature": "string", "signed_comments_mcp": "string", "asks": "string",
                  "record_decisions": "boolean", "record_raw_commands": "boolean"}

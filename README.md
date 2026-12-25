@@ -277,11 +277,10 @@ Matches, lookup, your own list and a broken file work as for ask-first; `{"cmd":
 
 ## Configuration
 
-Every guard is on by default except `guard-worktrees`,
-`guard-review-threads`, `guard-signed-comments` and `guard-sudo`,
-which are opt-in. Turn one off (or those on) with
-`/plugin configure languette@languette`,
-or at install, by its name with underscores:
+Every guard is on by default except `guard-worktrees`, `guard-review-threads`,
+`guard-signed-comments` and `guard-sudo`, which are opt-in. Turn one off (or
+those on) with `/plugin configure languette@languette`, or at install, by its
+name with underscores:
 
 ```
 claude plugin install languette@languette --config guard_recursive_delete=false
@@ -354,9 +353,10 @@ shows a comment beside what leaves.
 comma-separated, for example `churn-ok,mixed-loops-ok`; empty, the default,
 guards no label.
 
-`review_thread_logins` lists the logins, besides the one the call acts as (gh's,
-or the App's for `gh-agent`), whose reply lets `guard-review-threads` pass a
-resolve, comma-separated, for example `you,your-app`; empty counts that one.
+`review_thread_logins` lists the logins, besides the gh login, whose reply lets
+`guard-review-threads` pass a resolve: `you,your-app`; empty, the default, counts
+the gh login alone. A resolve through a command that wraps gh is judged only if
+`review_thread_gh_wrappers` maps it to the login it acts as: `my-gh=my-app[bot]`.
 
 `guard-signed-comments` is experimental. On, it denies any comment not posted
 from a bot's account (a GitHub App's, its login ending in `[bot]`), and any
@@ -415,7 +415,7 @@ for beyond the command, it declares:
 | `guard-infra` | the transcript, the approvals spent |
 | `guard-git-stacked-base` | GitHub, through `gh` |
 | `guard-duplicate-prs` | the issue's timeline on GitHub, through `gh`, a `--body-file` it posts, and the checkout's `git remote` |
-| `guard-review-threads` | the files a graphql call reads; each thread it resolves, and the login the call acts as, from GitHub through the client that resolves it |
+| `guard-review-threads` | the files a graphql call reads; each thread it resolves, and the gh login, from GitHub through `gh` |
 | `guard-bypass-ruleset` | git, for where a push lands, and GitHub's rules for the default branch, through `gh`, asked on every such push |
 | `guard-github-issues` | the transcripts, for the human's turn and the writes since |
 | `guard-private-terms` | the terms file, the files a post reads, and the checkout's `git remote` |
