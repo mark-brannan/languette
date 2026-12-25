@@ -87,6 +87,8 @@ Feature: guard-recursive-delete
       | rm -rf examples dist            | denies, naming "is none of those"                 | foreign path, then allowed            |
       | rm -rf dist /tmp/ok "$X"        | denies, naming "variable or command substitution" | two allowed, then unresolved          |
       | rm -rf dist dist/* node_modules | denies, naming "glob or brace expansion"          | allowed, a glob, allowed              |
+      | rm -rf dist ${FOO}              | denies, naming "variable or command substitution" | a braced variable, not a brace        |
+      | rm -rf dist ${FOO:-$(x)}        | denies, naming "rm -r ${FOO:-$(...)"              | the word is shown whole               |
       | find dist /home -delete         | denies, naming "is none of those"                 | find start paths follow the same rule |
       | rm -rf dist node_modules        | is silent                                         | every target allowed                  |
 
@@ -591,6 +593,15 @@ Feature: guard-recursive-delete
       `echo \;#'`
       EOF
       rm -rf examples
+      """
+    Then the guard denies, naming "rm -r examples"
+
+  Scenario: a << inside arithmetic is a shift, so the lines below it are still commands
+    When the agent runs:
+      """
+      echo $((1 <<EOF))
+      rm -rf examples
+      EOF
       """
     Then the guard denies, naming "rm -r examples"
 

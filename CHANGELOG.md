@@ -1,5 +1,43 @@
 # Changelog
 
+## [0.0.35](https://github.com/mark-brannan/languette/compare/v0.0.34...v0.0.35) (2026-12-25)
+
+
+### Features
+
+* **doctor:** say when the command and the plugin differ in version ([#489](https://github.com/mark-brannan/languette/issues/489)) ([dbcf3e1](https://github.com/mark-brannan/languette/commit/dbcf3e134cbef946049d673a158d4bc012a383aa)), refs [#475](https://github.com/mark-brannan/languette/issues/475)
+* **world:** one deadline for all of a run's program-backed facts ([#470](https://github.com/mark-brannan/languette/issues/470)) ([1858cc3](https://github.com/mark-brannan/languette/commit/1858cc3efd8be2d71edf1dd090e355f569c8cd36))
+
+
+### Bug Fixes
+
+* **guard-private-terms:** screen the inline-comment MCP tool ([#464](https://github.com/mark-brannan/languette/issues/464)) ([95cc02f](https://github.com/mark-brannan/languette/commit/95cc02f8dcb9f48f67ce63541834d2b620111e16)), refs [#460](https://github.com/mark-brannan/languette/issues/460)
+* **guard-worktrees:** the foreign deny names which self-made worktrees are own ([#467](https://github.com/mark-brannan/languette/issues/467)) ([674d175](https://github.com/mark-brannan/languette/commit/674d1753cfaffcb35cfb2be8656f8d5a2a729a5e))
+* **run:** deny a command the parser refuses under --guard ([#462](https://github.com/mark-brannan/languette/issues/462)) ([dc48c80](https://github.com/mark-brannan/languette/commit/dc48c80df55f4e2dc89b15b523300870b3334af6)), refs [#375](https://github.com/mark-brannan/languette/issues/375)
+
+## [0.0.34](https://github.com/mark-brannan/languette/compare/v0.0.33...v0.0.34) (2026-12-21)
+
+
+### Bug Fixes
+
+* **guard-disks:** a cd no longer refuses an ordinary file write ([#461](https://github.com/mark-brannan/languette/issues/461)) ([cca4892](https://github.com/mark-brannan/languette/commit/cca4892239119334d7c73c85db2499e743b8bf64))
+* **guard-git-stacked-base:** look up a deletion where a cd moved it ([#463](https://github.com/mark-brannan/languette/issues/463)) ([07d336e](https://github.com/mark-brannan/languette/commit/07d336ef1e8bc366c1541e2c8bb72b5c6316df6b))
+* **guard-pipe-to-shell:** a download whose URL is a substitution is denied ([#474](https://github.com/mark-brannan/languette/issues/474)) ([d4e4e37](https://github.com/mark-brannan/languette/commit/d4e4e37cd8672025f783e3b2f232af4ae518b002))
+* **guard-review-threads:** a signature's session hex is not a commit ([#466](https://github.com/mark-brannan/languette/issues/466)) ([f44d322](https://github.com/mark-brannan/languette/commit/f44d32223e0549c1f8a53f36a0509700046e6aad))
+* **scan:** a &lt;&lt; inside arithmetic opens no heredoc ([#454](https://github.com/mark-brannan/languette/issues/454)) ([21afe73](https://github.com/mark-brannan/languette/commit/21afe73bdf96e3665a713fda6938b76dbaaad5d3))
+
+
+### Documentation
+
+* **contributing:** approved guards go ahead with no ready wait ([#457](https://github.com/mark-brannan/languette/issues/457)) ([f06276b](https://github.com/mark-brannan/languette/commit/f06276b06ee310d166b2ec4e5bb8473794867165))
+* **decisions:** Python 3.9 and its tests stay ([#485](https://github.com/mark-brannan/languette/issues/485)) ([0c0aa5a](https://github.com/mark-brannan/languette/commit/0c0aa5a2e8b665146ce1e5910261c845d672b43c))
+* **research:** the number each guard's default turns on ([#426](https://github.com/mark-brannan/languette/issues/426)) ([#465](https://github.com/mark-brannan/languette/issues/465)) ([212d49f](https://github.com/mark-brannan/languette/commit/212d49f33857855616dda386e36732a955e174cf))
+
+
+### Dependencies
+
+* bump pytest-xdist from 3.8.0 to 3.9.0 in the dev-dependencies group ([#483](https://github.com/mark-brannan/languette/issues/483)) ([5d953b5](https://github.com/mark-brannan/languette/commit/5d953b597d12898fccd0424d2e84dd907617b12f))
+
 ## [0.0.33](https://github.com/mark-brannan/languette/compare/v0.0.32...v0.0.33) (2026-12-11)
 
 

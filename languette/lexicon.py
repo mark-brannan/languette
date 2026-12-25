@@ -1,6 +1,7 @@
 """The commands the scan knows by name: git and the tools that run it, the
 forge clients, prose consumers, executors, wrappers and launchers. And the
-readers that take a program's words apart: operands, getopt, listed.
+readers that take a program's words apart: operands, getopt, listed, and the signature
+setting shared by the guards that read it (signature_patterns).
 """
 
 import re
@@ -35,6 +36,20 @@ GIT_VALUE = frozenset("-C -c --git-dir --work-tree --namespace --config-env --at
 # `git push`'s options that take the next word as their value. A push takes any unambiguous prefix
 # of a long option; --exec is --receive-pack.
 GIT_PUSH_VALUE = frozenset("-o --push-option --repo --receive-pack --exec".split())
+# git's subcommands' options that take the next word as their value, by subcommand: git's program
+# description (docs/design/guard-rules.md, "Primitives"). Long ones are listed whole; git takes any
+# unambiguous prefix, and matching one is each walk's job, not this table's. A walk adds a subcommand
+# here when it reads one, not before.
+GIT_SUB_VALUE = {
+    "commit": frozenset("-m -F -C -c -t --message --file --reuse-message --reedit-message --author --date "
+                        "--template --cleanup --fixup --squash --trailer".split()),
+    "push": GIT_PUSH_VALUE,
+    "merge": frozenset("-s -X -m -F --cleanup --strategy --strategy-option --message --file --into-name".split()),
+    "pull": frozenset("-s -X -o --cleanup --strategy --strategy-option --upload-pack --depth --shallow-since "
+                      "--shallow-exclude --deepen --refmap --server-option --negotiation-tip".split()),
+    "rebase": frozenset("-C -x -s -X --onto --whitespace --exec --strategy --strategy-option".split()),
+    "am": frozenset("-C -p --quoted-cr --whitespace --directory --exclude --include --patch-format".split()),
+}
 PROSE = frozenset("grep egrep fgrep rg ag ack echo printf gh glab sed awk jq yq "
                   "cat tee test [ diff sort head tail wc tr cut less more".split()) | frozenset(GIT_WRAPPERS)
 # Process tools name a script to find it, not to run it.
@@ -108,3 +123,16 @@ def listed(value):
     """The entries of a comma-separated setting, trimmed and non-empty; none
     when it is unset."""
     return [x.strip() for x in (value or "").split(",") if x.strip()]
+
+
+# The setting a signed comment's last line must match; guard-signed-comments and
+# guard-review-threads both read it.
+SIGNATURE = "CLAUDE_PLUGIN_OPTION_SIGNED_COMMENTS_SIGNATURE"
+ANY_HEX = "[0-9a-f]{8}"
+
+
+def signature_patterns(pattern, hexid=None):
+    """(the signature for this session, for any session) from the signed_comments_signature
+    setting, {session} filled: the second matches a line that names another session.
+    Raises re.error for a pattern that does not compile."""
+    return re.compile(pattern.replace("{session}", hexid or ANY_HEX)), re.compile(pattern.replace("{session}", ANY_HEX))

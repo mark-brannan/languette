@@ -9,6 +9,7 @@ import re
 
 _DPART = r"""'[^'\n]*'|"[^"\n]*"|\\."""
 _OPENER = re.compile(r"(?<!<)<<-?[ \t]*(?:[A-Za-z_]|" + _DPART + r")(?:[A-Za-z0-9_]|" + _DPART + r")*")
+_OPENER_NEXT = re.compile(_OPENER.pattern.replace("(?<!<)", "", 1))   # after an opener, what came before it is not read
 _ASSIGN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
 # A word's run-time part that names one variable: $NAME or ${NAME}, the name in group 1 or 2.
 VAR_REF = re.compile(r"\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))")
@@ -222,6 +223,83 @@ def _closing(b, closers, d, q):
     return None
 
 
+class _Arith:
+    """Whether a position of b sits inside arithmetic, `$(( ))` or a command-position `(( ))`,
+    where a `<<` is a shift, not a heredoc opener. Read forward from a logical line's start
+    (reset), through quotes and comments as the lexer reads them; arithmetic ends at its `))`
+    and never runs past a newline, and one whose `))` does not come on the line is no
+    arithmetic, so the lines below it are read as they always were. Positions asked in
+    increasing order are read once."""
+
+    def __init__(self, b):
+        self.b = b
+        self.reset(0)
+
+    def reset(self, at):
+        self.i, self.q, self.depth = at, "", 0
+
+    def inside(self, p):
+        b, i, q, depth = self.b, self.i, self.q, self.depth
+        while i < p:
+            c = b[i]
+            if depth:
+                if c == "\n":
+                    depth = 0                      # arithmetic does not run onto the next line
+                elif c == "(":
+                    depth += 1
+                elif c == ")":
+                    depth -= 1
+                    if depth == 1 and b[i + 1:i + 2] != ")":
+                        depth = 0                  # `((cmd) )`: bash reads subshells, not arithmetic
+                i += 1
+            elif c == "\\" and q != "'":
+                i += 2
+            elif q == "'":
+                q = "" if c == "'" else q
+                i += 1
+            elif b.startswith("$((", i):
+                depth, i = 2, i + 3
+            elif q == '"':
+                q = "" if c == '"' else q
+                i += 1
+            elif c in "'\"":
+                q = c
+                i += 1
+            elif c == "#" and (i == 0 or b[i - 1] in " \t\n;|&("):
+                e = b.find("\n", i)
+                i = len(b) if e < 0 else e
+            elif b.startswith("((", i) and (i == 0 or b[i - 1] in " \t\n;|&"):
+                depth, i = 2, i + 2
+            else:
+                i += 1
+        self.i, self.q, self.depth = i, q, depth
+        if not depth:
+            return False
+        e = b.find("\n", p)
+        for k in range(p, len(b) if e < 0 else e):
+            c = b[k]
+            depth += (c == "(") - (c == ")")
+            if depth == 1 and b[k + 1:k + 2] != ")":
+                return False                       # `((cmd) )`: subshells
+            if not depth:
+                return True                        # its `))` comes on this line
+        return False
+
+
+def _find_opener(b, arith, pos, end, after=False):
+    """The first heredoc opener of b[pos:end] that sits outside arithmetic; after says an
+    opener ended at pos, so a `<` before it is not looked back at (only there: a `<<<x`
+    further on is a here-string)."""
+    while True:
+        m = _OPENER_NEXT.match(b, pos, end) if after else None
+        m = m or _OPENER.search(b, pos + after, end)
+        if not m:
+            return None
+        if not arith.inside(m.start()):
+            return m
+        pos, after = m.end(), False
+
+
 def _heredocs(b):
     """(stripped, [(body, quoted)]) -- the awk's sw_heredocs walk. Every opener
     on a line takes its body in turn from the lines below; the rest of the
@@ -238,15 +316,16 @@ def _heredocs(b):
     search resumes after each heredoc, never inside what it kept, so a `<<X`
     in a kept substitution cannot pair with a later X line. The walk reads b
     once: each closing line is looked up, not searched for."""
-    done, docs, at, closers = [], [], 0, None
+    done, docs, at, closers, arith = [], [], 0, None, _Arith(b)
     while True:
-        m = _OPENER.search(b, at)
+        arith.reset(at)
+        m = _find_opener(b, arith, at, len(b))
         if not m:
             done.append(b[at:])
             return "".join(done), docs
         head = b[at:m.start()]
         nl = _line_end(b, m.start())  # the opener's logical line, not its first physical one
-        seg, q = (b[m.start():], len(b)) if nl < 0 else (b[m.start():nl], nl + 1)
+        end, q = (len(b), len(b)) if nl < 0 else (nl, nl + 1)
         delims = []
 
         def opener(o):
@@ -254,12 +333,12 @@ def _heredocs(b):
             d = re.sub(r"""["'\\]""", "", raw)
             delims.append((d, d != raw))
             return " HEREDOC "
-        out, m = "", _OPENER.search(seg)
+        out, cur = "", m.start()
         while m:                            # the awk's per-line loop: each search
-            out += seg[:m.start()] + opener(m)  # starts afresh after the last opener
-            seg = seg[m.end():]
-            m = _OPENER.search(seg)
-        seg = out + seg
+            out += b[cur:m.start()] + opener(m)  # starts afresh after the last opener
+            cur = m.end()
+            m = _find_opener(b, arith, cur, end, True)
+        seg = out + b[cur:end]
         subs, closed = "", nl >= 0
         for d, quoted in delims:
             body = ""

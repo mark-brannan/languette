@@ -69,10 +69,10 @@ def resolve(word, quoted, cwd, home, moved):
     t = word
     if quoted:
         raise Unresolved(say("rd_quoted_space"))
+    if re.search(r"[$`]", t):                  # `${FOO}` is a variable, not a brace expansion
+        raise Unresolved(say("rd_substitution"))
     if re.search(r"[*?\[{}]", t):
         raise Unresolved(say("rd_glob"))
-    if re.search(r"[$`]", t):
-        raise Unresolved(say("rd_substitution"))
     if re.search(r"[\t\n\r]", t):
         raise Unresolved(say("rd_tab_newline"))
     if t == ".." or re.search(r"(?:^|/)\.\.(?:/|\Z)", t):
@@ -400,9 +400,9 @@ def read_json(path):
     try:
         return json.loads(text)
     except ValueError as e:
-        raise Refuse(f"not JSON ({e})")
+        raise Refuse(say("json_invalid", err=e))
     except RecursionError:
-        raise Refuse("not JSON (nested too deep to parse)")
+        raise Refuse(say("json_too_deep"))
 
 
 def read_rules(path, *args, **kwargs):

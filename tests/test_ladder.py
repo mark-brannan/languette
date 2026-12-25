@@ -49,14 +49,21 @@ def test_a_command_shfmt_refuses_is_denied_not_read_by_awk():
     v = verdict("echo 'unclosed", guard="require-well-formed")
     assert v["permissionDecision"] == "deny"
     assert "shfmt: 1:6" in v["permissionDecisionReason"]
-    assert verdict("echo 'unclosed") is None       # the other guards skip it
+
+
+@needs_shfmt
+def test_under_another_guards_name_require_well_formed_still_denies_an_unparseable_command():
+    # The other guards skip a command the parser refuses, so a run naming one
+    # of them judged nothing and passed it. require-well-formed judges in its place.
+    v = verdict("rm -rf / 'unclosed", guard="guard-recursive-delete")
+    assert v["permissionDecision"] == "deny"
+    assert "shfmt: 1:10" in v["permissionDecisionReason"]
 
 
 @needs_shfmt
 def test_with_require_well_formed_off_the_other_guards_read_an_unparseable_command():
     command = "rm -rf / 'unclosed"
     env = {"HOME": os.environ["HOME"]}
-    assert run.respond(payload(command), env, only="guard-recursive-delete") == ""
     v = json.loads(run.respond(payload(command), {**env, "CLAUDE_PLUGIN_OPTION_REQUIRE_WELL_FORMED": "false"},
                                only="guard-recursive-delete"))["hookSpecificOutput"]
     assert v["permissionDecision"] == "deny"
@@ -326,6 +333,9 @@ def feature_commands(files=None):
             out.add("\n".join(x[ind:] for x in lines))
             return ""
         t = re.sub(r'"""\n(.*?)\n\s*"""', docstring, t, flags=re.S)
+        # A table's last column headed `note` is prose about the row.
+        t = re.sub(r"^[ \t]*\|.*\| *note *\|\n(?:[ \t]*\|.*\n?)+",
+                   lambda m: re.sub(r"(?<!\\)\|(?:\\\||[^|\n])*\|$", "|", m[0], flags=re.M), t, flags=re.M)
         out |= set(re.findall(r"`([^`\n]+)`", t))
         out |= {c.strip().replace("\\|", "|") for c in re.findall(r"^\s*\|\s*((?:\\\||[^|])+?)\s*\|", t, re.M)}
     return sorted(c for c in out if not re.search(r"<[a-z]+>", c))   # Outline placeholders
@@ -349,9 +359,10 @@ def test_shfmt_reads_every_feature_command_into_the_awk_rungs_tokens_and_operato
             differ.append(c)
     # require-well-formed's deny rows are refused by design, and so is a heredoc
     # opener alone in an Examples cell, whose body is the scenario's next
-    # lines. Otherwise, a GraphQL query, never run as a command, or an Examples
-    # cell that is no command at all: config.feature's `config` argument, and
-    # wiring.feature's Given steps.
+    # lines. Otherwise, a GraphQL query, never run as a command, wiring.feature's
+    # unclosed quote, there to be denied, or an Examples cell that is no command
+    # at all: config.feature's `config` argument, and wiring.feature's Given
+    # steps.
     by_design = set(feature_commands([ROOT / "features/require-well-formed.feature"]))
     refused = [c for c in refused if c not in by_design and not re.fullmatch(r"[^\n]*<<'?EOF'?[^\n]*", c)]
     assert sorted(refused) == sorted([
@@ -360,6 +371,7 @@ def test_shfmt_reads_every_feature_command_into_the_awk_rungs_tokens_and_operato
         "mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{id}}}",
         "mutation($id:ID!,$b:String!){addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:$id,body:$b})"
         "{comment{url}}}",
+        "rm -rf / 'unclosed",
         "signed_comments_signature=(",
         "the plugin's script for \"guard-private-terms\" crashes",
         "the plugin's script for \"guard-private-terms\" prints a deny"])

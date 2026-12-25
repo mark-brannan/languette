@@ -4,7 +4,8 @@ The runner (run.py) holds one World per payload and asks it for each Need a
 guard yields (languette.verdict.Need lists the kinds), then, after the verdict,
 does each Act (languette.verdict.Act) and spends what the findings ask for
 (languette.verdict.spend). World owns the budget: one timeout per kind of
-fact, the wait before an approval is spent. What a guard decides from is the call,
+fact, one deadline for all of a run's facts together (RUN_DEADLINE), the wait
+before an approval is spent. What a guard decides from is the call,
 git, the forge, the filesystem and Claude Code's own transcripts: nothing languette
 wrote on an earlier call is read back for a verdict.
 Standard library only.
@@ -31,7 +32,12 @@ from languette.verdict import short, unbound
 
 GIT_TIMEOUT = 5
 FORGE_TIMEOUT = 10
-PR_LIST_TIMEOUT = 25                # past the `timeout 20` guard-git-stacked-base wraps gh pr list in
+PR_LIST_TIMEOUT = 25                # past the `timeout 20` guard-git-stacked-base wraps gh pr list in, unless RUN_DEADLINE leaves less
+# Seconds, from the World's making, that all the program-backed facts of one run may take
+# together: each fact's own timeout is cut to what is left, and one asked after it fails as a
+# timed-out fact does. A pencil default, under the shortest hook limit known (Kiro's 60 s,
+# unconfirmed: languette#60 item 7), so a run of several slow reads still answers its host.
+RUN_DEADLINE = 50
 SPENT = ".languette-ask"            # appended to the transcript path: the spends' log, never read
 # Seconds the approvals spend waits before its last read: past Claude Code's
 # transcript write timer (100 ms), so a call queued before this hook began is on disk.
@@ -59,6 +65,8 @@ Past = namedtuple("Past", "id name input cwd at ran done after")
 class World:
     def __init__(self, env, payload):
         self.env, self.payload = env, payload
+        self._deadline = time.monotonic() + RUN_DEADLINE   # when the run's program-backed facts must be done
+        self.timeouts = 0                      # program-backed facts that timed out, or were asked too late to start
         self._seen = None                      # the transcripts' History (scan), read once
         self._logins = None                    # tea's logins, read once (None: not yet)
         # (payload, door open) -> ({label: runs}, door taken): what the runner would have spent
@@ -77,11 +85,24 @@ class World:
 
     # --- facts -----------------------------------------------------------
 
+    def _program(self, argv, timeout, **kw):
+        """subprocess.run on `argv`, `timeout` cut to the seconds the run's deadline leaves. With
+        none left it raises subprocess.TimeoutExpired unstarted, which each fact below fails on as
+        it fails on its own timeout. Either way the timeout is counted, for the runner's warning."""
+        left = self._deadline - time.monotonic()
+        try:
+            if left <= 0:
+                raise subprocess.TimeoutExpired(argv, 0)
+            return subprocess.run(argv, env=self.env, capture_output=True, stdin=subprocess.DEVNULL,
+                                  timeout=min(timeout, left), **kw)
+        except subprocess.TimeoutExpired:
+            self.timeouts += 1
+            raise
+
     def _stdout(self, argv, cwd, timeout):
         """The stripped stdout of `argv` when it exits 0 with some, else None."""
         try:
-            r = subprocess.run(argv, cwd=cwd, env=self.env, capture_output=True, text=True,
-                               timeout=timeout, stdin=subprocess.DEVNULL)
+            r = self._program(argv, timeout, cwd=cwd, text=True)
         except (OSError, subprocess.SubprocessError):
             return None
         out = r.stdout.strip()
@@ -99,8 +120,7 @@ class World:
             return self._login_api(row["cli"], host, path)
         argv = [row["cli"], "api", *(() if host == row["host"] else ("--hostname", host)), path]
         try:
-            r = subprocess.run(argv, env=self.env, capture_output=True, text=True,
-                               timeout=FORGE_TIMEOUT, stdin=subprocess.DEVNULL)
+            r = self._program(argv, FORGE_TIMEOUT, text=True)
             body = json.loads(r.stdout)
         except (OSError, subprocess.SubprocessError, ValueError):
             return None, None
@@ -133,9 +153,9 @@ class World:
                       and on_host(l)), None)
         if login is None:
             return None, None
+        argv = [cli, "api", "--include", "--login", login, path]
         try:
-            r = subprocess.run([cli, "api", "--include", "--login", login, path], env=self.env,
-                               capture_output=True, text=True, timeout=FORGE_TIMEOUT, stdin=subprocess.DEVNULL)
+            r = self._program(argv, FORGE_TIMEOUT, text=True)
             body = json.loads(r.stdout)
         except (OSError, subprocess.SubprocessError, ValueError):
             return None, None
@@ -195,8 +215,7 @@ class World:
         return ("" if r == "/" else r) + rest
 
     def _run(self, cwd, timeout, *argv):
-        r = subprocess.run(list(argv), cwd=cwd, env=self.env, capture_output=True, timeout=timeout,
-                           stdin=subprocess.DEVNULL)
+        r = self._program(list(argv), timeout, cwd=cwd)
         dec = lambda b: b.decode("utf-8", "surrogateescape")
         return r.returncode, dec(r.stdout), dec(r.stderr)
 

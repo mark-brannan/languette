@@ -119,21 +119,72 @@ def _text_downloads(doc, raw):
     return any(a <= b and _has_dl(s, a, b, False) for a, b in s.segments())
 
 
+_CLOSES = {"(": ")", "`": "`"}
+_OPS = re.compile(r"\|\||&&|\|&?|.", re.DOTALL)
+
+
+class _Stages:
+    """What a download feeds, as the walk of a text crosses its separators: `stdin` is True when
+    the stage at hand reads one, `carried` when its output holds one. One separator may pile up
+    several operators (`;)|`), so each is taken in turn."""
+
+    def __init__(self):
+        self.stdin = self.carried = False
+        self.held = []                         # per open ( or `: its kind, and the state it interrupts
+        self.cases = 0                         # `case` words not yet ended by an esac
+        self.start = True                      # the next word begins a stage, not midway in one
+
+    def cross(self, sep, start=False):
+        ended = False
+        for op in _OPS.findall(sep):
+            kind, stdin, carried, cases = self.held[-1] if self.held else ("", False, False, 0)
+            closes = op == _CLOSES.get(kind)
+            if op in ("|", "|&"):
+                self.stdin, start = self.carried, True
+            elif op == ")" and self.cases > cases:    # the end of a case pattern
+                self.stdin = self.carried = False
+                start = True
+            elif closes or op in (")", "}"):
+                # what is inside is part of the stage around it: `curl $(pwd) | sh`, `(curl u;) | sh`
+                self.carried, ended, start = self.carried or ended, False, False
+                if closes:
+                    self.held.pop()
+                    self.stdin, self.carried, self.cases = stdin, self.carried or carried, cases
+            elif op in _FED:
+                self.held.append((op, self.stdin, self.carried, self.cases))
+                if not start:                  # a substitution, not the subshell of `curl u | (sh)`
+                    self.stdin = self.carried = False
+                ended, start = False, True
+            elif op != "{" and not (op == "\n" and start):    # `|` and a newline is still a pipe
+                ended = ended or self.carried
+                self.stdin = self.carried = False
+                start = True
+        self.start = start
+
+    def case_word(self, words):
+        """The words of a segment from its command on. Midway in a stage `case` is an argument
+        (`echo $(x) case`), unless the `in` after its word shows a pattern or a body came before."""
+        if words[0] == "case" and (self.start or words[2:3] == ["in"]):
+            self.cases += 1
+        elif words[0] == "esac":
+            self.cases = max(self.cases - 1, self.held[-1][3] if self.held else 0)
+
+
 def _pipe_why(doc, s, nested):
     """The reason this scanned text is a pipe-to-shell, or None."""
     segs = {a: b for a, b in s.segments() if a <= b}
-    carried = False
+    at = _Stages()
     for a, b in sorted(segs.items()):
-        sep = s.op[a - 1] if a > 0 else ""
-        if "|" not in sep.replace("||", "").replace("&&", ""):
-            carried = False
+        at.cross(s.op[a - 1] if a > 0 else s.lead, start=a == 0)
         c = sw.seg_cmd(s, a, b)
+        if c is not None:
+            at.case_word(s.w[c:b + 1])
         g = sw.cmd_index(s, a, b, _INTERP, nested)
         fed = (b + 1 < len(s.w) and s.op[b + 1].startswith(_FED)
                and (b + 2 in segs and _has_dl(s, b + 2, segs[b + 2], nested)))
         if g is not None:
             name = sw.basename(s.w[g])
-            if carried and _reads_stdin(s, g, b):
+            if at.stdin and _reads_stdin(s, g, b):
                 return say("pipe_into", name=name)
             given, ops = _program(s, g, b)
             if fed and (given or not ops):
@@ -146,7 +197,7 @@ def _pipe_why(doc, s, nested):
         if c is not None and s.w[c] in ("source", ".") and fed and len(s.w[c + 1:b + 1]) == 0:
             return say("pipe_source", name=s.w[c])
         if _has_dl(s, a, b, nested):
-            carried = True
+            at.carried = True
     return None
 
 
@@ -195,7 +246,9 @@ class _TargetJudge:
         try:
             t = self.resolve(raw, s.k[idx] == "q", self.cwd, self.home, self.moved)
         except paths.Unresolved as e:
-            self.blocked(raw, what, str(e))
+            # the scan cuts a word at a substitution it holds: `${FOO:-$(x)}` reads `${FOO:-$`
+            cut = raw.endswith("$") and idx + 1 < len(s.w) and s.op[idx + 1].startswith("(")
+            self.blocked(raw + "(...)" if cut else raw, what, str(e))
         self.inspect(t, raw, what)
         self.targets.append((t, what, raw))
 
@@ -483,6 +536,10 @@ _DISK_VALUE_OPTS = {
     "wipe": ("-t", "-o", "-n", "-s", "--types", "--offset", "--iterations", "--size", "--random-source"),
 }
 _DISK_CD_FLAGS = ("-P", "-L", "-e", "-@", "--")
+# The builtins that run text in the command's own shell, or reach one that does (`builtin eval`,
+# `command source`); `.` only in command position, where it is not a path.
+_IN_SHELL = frozenset("eval source trap builtin command mapfile readarray bind complete compgen fc".split())
+_DOT = re.compile(r"\A\.\Z")
 
 _DISKS_GUARD = "guard-disks"
 _DISKS_WAY_OUT = say("disks_way_out")
@@ -538,6 +595,46 @@ def redirect_targets(text):
     return out
 
 
+_SET_ONLY = re.compile(r"[-+][A-Za-z]+|pipefail|errexit|nounset|xtrace")
+
+
+def _known_paths(scans):
+    """{name: absolute path} of each variable the command's own text sets, in its leading run of
+    bare assignments (and `set -eu`-style lines), to a literal absolute path or one built from
+    such a variable: it holds that value at every later step of that text. A run ends at the
+    first other command, or at a pipe, `&` or parenthesis, whose assignments would not reach
+    what follows. A name that shows anywhere else in the command but as a plain `$name` or
+    `${name}` read (set again, read into, `name[0]=`, `declare -n x=name`) is dropped."""
+    s = next(s for _, s, nested in scans if not nested)
+    out = {}
+    for a, b in s.segments():
+        if a > b:
+            continue
+        ops = (s.op[a - 1] if a > 0 else "") + " " + (s.op[b + 1] if b + 1 < len(s.w) else "")
+        if re.search(r"[()]|(?<!\|)\|(?!\|)|(?<![&>])&(?!&)", ops):
+            break
+        if s.w[a] == "set" and s.k[a] == "w" and all(s.k[i] == "w" and _SET_ONLY.fullmatch(s.w[i])
+                                                       for i in range(a + 1, b + 1)):
+            continue
+        if not all(s.k[i] == "w" and sw._ASSIGN.match(s.w[i]) for i in range(a, b + 1)):
+            break
+        for i in range(a, b + 1):
+            name, v = s.w[i].split("=", 1)
+            literal_dollar = "$" in v and not s.live[i]
+            v = sw.VAR_REF.sub(lambda m: out.get(m.group(1) or m.group(2), m.group(0)), v)
+            if v.startswith("/") and not literal_dollar and not re.search(r"[$`]", v):
+                out[name] = v
+            else:
+                out.pop(name, None)
+    for name in list(out):
+        n = re.escape(name)
+        token = re.compile(r"(?<![A-Za-z0-9_])" + n + r"(?![A-Za-z0-9_])")
+        read = re.compile(r"\$(?:" + n + r"(?![A-Za-z0-9_{])|\{" + n + r"\})")
+        if sum(len(token.findall(t)) - len(read.findall(t)) for t, _, _ in scans) != 1:
+            del out[name]
+    return out
+
+
 class _DiskJudge(_TargetJudge):
     resolve = staticmethod(paths.resolve)
     dev_moved = False
@@ -548,6 +645,12 @@ class _DiskJudge(_TargetJudge):
     def blocked(self, raw, what, why):
         self.refuse(f"{what} {raw}", why)
 
+    known = {}
+
+    def expand(self, word):
+        """`word` with each variable the command set to a known path (_known_paths) put in."""
+        return sw.VAR_REF.sub(lambda m: self.known.get(m.group(1) or m.group(2), m.group(0)), word)
+
     def lands_in_dev(self, s, a, b):
         """A cd (or `env -C`, `sudo -D`) in a..b that may leave the working directory under /dev, or
         whose target the hook cannot resolve."""
@@ -556,7 +659,7 @@ class _DiskJudge(_TargetJudge):
             ops = [i for i in range(g + 1, b + 1) if not (s.k[i] == "w" and s.w[i] in _DISK_CD_FLAGS)]
             if not ops:
                 return s.w[g] != "cd"
-            x, i = s.w[ops[0]], ops[0]
+            x, i = self.expand(s.w[ops[0]]), ops[0]
             if s.k[i] == "q" or x == "-" or re.search(r"[$`*?\[{}]", x) or re.match(r"~[^/]", x):
                 return True
             if x == "~" or x.startswith("~/"):
@@ -568,6 +671,7 @@ class _DiskJudge(_TargetJudge):
 
     def is_device(self, raw, what):
         """A written path is a disk device as the filesystem would see it: `..`, `.` and `//` applied."""
+        raw = self.expand(raw)
         if not raw.startswith("/") and self.dev_moved:
             self.refuse(f"{what} {raw}", say("disks_cd_moved"))
         return bool(_DISK_DEVICE.match(paths.lexical(raw if raw.startswith("/") else self.cwd + "/" + raw)))
@@ -596,7 +700,7 @@ class _DiskJudge(_TargetJudge):
                     self.refuse("dd", "a quoted string with whitespace in it is not one path this hook can resolve")
                 if s.k[i] != "w" or not x.startswith("of="):
                     continue
-                v = x[3:]
+                v = self.expand(x[3:])
                 if not v.startswith("/") and self.dev_moved:
                     self.refuse(f"dd {x}", say("disks_cd_moved"))
                 if re.search(r"[*?\[{}$`]", v):
@@ -628,9 +732,27 @@ class _DiskJudge(_TargetJudge):
                     self.refuse(f"tee {s.w[i]}", "it writes onto a disk device")
 
     def run(self, doc):
+        """A cd in a nested text (`sh -c '...'`, a quoted argument a program may run) moves only
+        that text's shell, so it leaves the command's own relative targets alone; a cd in the
+        command's own text reaches every nested text it starts. Only a builtin runs text in the
+        command's own shell (_IN_SHELL: `eval`, `source`, `.`, `trap`, and `builtin` or `command`
+        in front of one), so beside one every cd counts for the whole command.
+        A variable the command sets to a path before anything else runs is read in its own text
+        (_known_paths); a nested text's shell may not see it, so there it stays unresolved, and
+        beside one of those builtins, which may set it again unseen, no variable is followed."""
         scans = self.scans(doc)
-        self.dev_moved = any(a <= b and self.lands_in_dev(s, a, b) for _, s, _ in scans for a, b in s.segments())
+        in_shell = any(not nested and (any(k == "w" and w in _IN_SHELL for k, w in zip(s.k, s.w)) or
+                                       any(a <= b and sw.cmd_index(s, a, b, _DOT, True) is not None
+                                           for a, b in s.segments()))
+                       for _, s, nested in scans)
+        known, moved = ({} if in_shell else _known_paths(scans)), []
+        for _, s, nested in scans:
+            self.known = {} if nested else known
+            moved.append(any(a <= b and self.lands_in_dev(s, a, b) for a, b in s.segments()))
+        own = any(m for m, (_, _, nested) in zip(moved, scans) if not nested)
         for t, s, nested in scans:
+            self.known = {} if nested else known
+            self.dev_moved = any(moved) if nested or in_shell else own
             for target in redirect_targets(t):
                 if self.is_device(target, ">"):
                     self.refuse(f"> {target}", "it writes onto a disk device")
