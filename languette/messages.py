@@ -631,7 +631,7 @@ MESSAGES = {
         "those. `git status --short {raw}` and `git clean -n {raw}` show what is there; `git rm` tracked "
         "files by path, and hand anything untracked to the user -- a directory they own can hold "
         "downloads and logs no session knows about. It is theirs to remove, or to allow in "
-        "LANGUETTE_RM_ALLOW, by absolute path or, below the top level of $HOME, by name."
+        "LANGUETTE_RM_ALLOW, by absolute path or, below the top level of $HOME or /, by name."
     ),
     "rd_symlink_out": (
         "`{what}` is blocked: {abs_} resolves through a symlink to {phys}, which is not a generated "
