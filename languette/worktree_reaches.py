@@ -86,7 +86,7 @@ from languette import scan as sw
 from languette.document import Document
 from languette.messages import say
 from languette.refs import git_asker, remote_heads
-from languette.verdict import Need, Refuse, ask, context, deny
+from languette.verdict import Need, Refuse, ask, context, deny, option_key
 
 # Each control's own switch, off only when exactly "false".
 CHECKOUT_HOME = "CLAUDE_PLUGIN_OPTION_GUARD_WORKTREES_CHECKOUT_HOME"
@@ -919,7 +919,7 @@ def own_places(doc, guard, found):
     first refusal denies; else the dotfile managers' calls are asked about; else the notes,
     if any, are given."""
     notes, asked = [], []
-    for key, control in (("home", _checkout_home), ("reaches", _foreign)):
+    for key, control, switch in (("home", _checkout_home, CHECKOUT_HOME), ("reaches", _foreign, FOREIGN)):
         if found.get(key) is None:
             continue
         try:
@@ -928,7 +928,7 @@ def own_places(doc, guard, found):
             asked += q.args[0]
             continue
         except Refuse as r:
-            return deny(say("passed", text=r))
+            return deny(say("switched", why=r, switch=option_key(switch)))
         if note:
             notes.append(note)
     if asked:

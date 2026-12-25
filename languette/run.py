@@ -58,7 +58,7 @@ try:
     from languette.messages import say
     from languette import comment_posts, engine, issue_writes, opened_prs, posts, record, secrets
     from languette.document import Document
-    from languette.verdict import ASKS, LOST, SPEND, Act, deny, verdict
+    from languette.verdict import ASKS, LOST, SPEND, Act, deny, named, option_key, verdict
     from languette.world import ACTS, World
 
     def _load(name):
@@ -121,7 +121,7 @@ def _on(g, env):
 
 def gates():
     """Option name -> its gate, `=` (on unless false) or `!=` (on only if true), for every guard."""
-    return {option(g)[len("CLAUDE_PLUGIN_OPTION_"):].lower(): "!=" if hasattr(g, "OPT_IN") else "="
+    return {option_key(option(g)): "!=" if hasattr(g, "OPT_IN") else "="
             for _, _, gs in GUARDS for g in gs}
 
 
@@ -159,7 +159,7 @@ def drive(r, world, acts):
 def _finding(g, doc, world, acts):
     """(g's finding on `doc`, whether it crashed)."""
     try:
-        return drive(g.check(doc), world, acts), False
+        return named(g.NAME, drive(g.check(doc), world, acts)), False
     except Exception as e:  # noqa: BLE001
         return deny(say("guard_crashed", guard=g.NAME, kind=type(e).__name__, err=e)), True
 
@@ -349,21 +349,21 @@ def _spend(world, event, findings, fields):
     for name, r, _ in findings:
         for kind, *args in (r.get(SPEND) or ()) if isinstance(r, dict) else ():
             if kind != "approvals":
-                todo.append((name, kind, args, r.get(LOST)))
+                todo.append((name, name, kind, args, r.get(LOST)))
                 continue
             for label, n in args[0].items():
                 wants[label] = max(wants.get(label, 0), n)
             names[name] = None
     if wants:
-        guards = ", ".join(names)
-        todo.insert(0, (guards, "approvals", [wants], say("approval_lost", guards=guards)))
-    for name, kind, args, lost in todo:
+        first, guards = next(iter(names)), ", ".join(names)
+        todo.insert(0, (first, guards, "approvals", [wants], say("approval_lost", guard=first, guards=guards)))
+    for name, guards, kind, args, lost in todo:
         try:
             if world.spend(kind, *args):
                 continue
-            why = lost or say("spend_failed", guards=name, err="no deny reason given")
+            why = lost or say("spend_failed", guard=name, guards=guards, err="no deny reason given")
         except Exception as e:  # noqa: BLE001 -- a spend that cannot be made fails closed
-            why = say("spend_failed", guards=name, err=e)
+            why = say("spend_failed", guard=name, guards=guards, err=e)
         return deny(why)
     return fields
 

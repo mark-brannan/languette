@@ -701,6 +701,10 @@ Feature: guard-recursive-delete
       | rm -rf build               | `rm -r build` is blocked              |
       | find . -exec rm -rf {} +   | `rm -r` is blocked                    |
 
+  Scenario: the denial names the setting that allows more
+    When the agent runs `rm -rf build`
+    Then the guard denies, naming "to allow in LANGUETTE_RM_ALLOW"
+
   Scenario Outline: LANGUETTE_RM_ALLOW adds to the built-in lists and never replaces them
     Given LANGUETTE_RM_ALLOW is <allow>
     When the agent runs `<command>`

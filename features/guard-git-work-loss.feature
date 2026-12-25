@@ -648,6 +648,18 @@ Feature: guard-git-work-loss
       | setting                                              | command                     |
       | CLAUDE_PLUGIN_OPTION_GUARD_GIT_WORK_LOSS_ADOPT           | stow --adopt zsh            |
 
+  Scenario Outline: the denial names the rule's own setting
+    When the agent runs `<command>`
+    Then the guard denies, naming "(Setting: <setting>.)"
+
+    Examples:
+      | command               | setting                              |
+      | git commit -am x      | guard_git_work_loss_blanket_staging  |
+      | git stash pop         | guard_git_work_loss_stash            |
+      | git push --force origin foo | guard_git_work_loss_force_push |
+      | git clean -fd         | guard_git_work_loss_discard          |
+      | git branch -D feat    | guard_git_work_loss_branch_delete    |
+
   Scenario Outline: turning one rule off leaves the others denying
     Given CLAUDE_PLUGIN_OPTION_GUARD_GIT_WORK_LOSS_BLANKET_STAGING is "false"
     When the agent runs `<command>`

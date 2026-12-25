@@ -156,7 +156,7 @@ def _asking(label):
 
 
 def _guards(monkeypatch, *checks):
-    guards = tuple(SimpleNamespace(NAME=f"g{i}", check=c) for i, c in enumerate(checks))
+    guards = tuple(SimpleNamespace(NAME=f"guard-g{i}", check=c) for i, c in enumerate(checks))
     monkeypatch.setattr(run, "GUARDS", (("PreToolUse", re.compile(r"Bash\Z"), guards),))
 
 
@@ -196,8 +196,10 @@ def test_two_labels_answered_in_one_question_are_one_click(tmp_path, monkeypatch
 
 def test_a_deny_from_another_guard_spends_nothing(tmp_path, monkeypatch):
     tp = _transcript(tmp_path, _use("toolu_B1"))
-    out = _respond(tp, monkeypatch, _asking("Run e2e"), lambda doc: deny("guard-disks: not this"))
+    out = _respond(tp, monkeypatch, _asking("Run e2e"), lambda doc: deny("`dd` is blocked"))
     assert json.loads(out)["hookSpecificOutput"]["permissionDecision"] == "deny"
+    # Some Claude Code versions record the reason alone, with no `PreToolUse:` before it: the
+    # guard's name, which the runner puts first, is what shows the call never ran.
     _append(tp, _result("toolu_B1", json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"]))
     assert _spent(tp, "Run e2e") == {}
 
@@ -226,7 +228,7 @@ def _broken(kind, *args):
 def test_a_spend_that_cannot_be_recorded_is_a_deny():
     out = _spending(SimpleNamespace(spend=_broken))
     assert out["permissionDecision"] == "deny"
-    assert out["permissionDecisionReason"].startswith("languette: cannot record")
+    assert out["permissionDecisionReason"].startswith("g0: cannot record")
     assert "Read-only file system" in out["permissionDecisionReason"]
 
 
