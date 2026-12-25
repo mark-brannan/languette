@@ -875,3 +875,6 @@ heading is the UTC stamp, so `agent_decisions.md#<stamp>` links one entry.
 
 ### 20261225t015525z
 - require-well-formed and deny-always denies recorded bare stay unrecognised as never having run, as on main Undo: add both names to _REFUSED in languette/world.py ([#490](https://github.com/mark-brannan/languette/pull/490))
+
+### 20261225t023023z
+- guard-git-stacked-base's open-PR lookup keeps a 20 second bound, now the runner's own, not the runner's former 25 Undo: set PR_LIST_TIMEOUT in languette/world.py, and the figure in sb_unreadable ([#491](https://github.com/mark-brannan/languette/pull/491))
