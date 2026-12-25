@@ -37,8 +37,7 @@ The guards run as `PreToolUse` hooks in Claude Code today, on shell commands,
 `gh` and GitHub MCP calls, and messages to other sessions; other agent hosts
 are planned ([#5](https://github.com/mark-brannan/languette/issues/5)).
 
-It is in beta: versions are patch-only; configuration keys stay but may gain
-aliases ([#153](https://github.com/mark-brannan/languette/issues/153)).
+It is in beta: versions are patch-only; configuration keys stay but may gain aliases ([#153](https://github.com/mark-brannan/languette/issues/153)).
 
 ### Claude Code
 
@@ -76,8 +75,7 @@ languette install && languette doctor
 
 ### Windows without WSL
 
-Languette protects Claude Code inside WSL: run `wsl --install`, then the
-Claude Code block above. An agent running natively in PowerShell is not protected.
+Languette protects Claude Code inside WSL: run `wsl --install`, then the Claude Code block above. An agent running natively in PowerShell is not protected.
 
 ### Devcontainer, Codespace and CI
 
@@ -88,10 +86,7 @@ Copy [`devcontainer/src/languette`](devcontainer/src/languette) to
 "features": { "./languette": {} }
 ```
 
-A registry and a CI Action are planned
-([#102](https://github.com/mark-brannan/languette/issues/102)). Claude Code
-[cloud sessions](https://code.claude.com/docs/en/cloud-environments) build no
-dev container.
+A registry and a CI Action are planned ([#102](https://github.com/mark-brannan/languette/issues/102)). Claude Code [cloud sessions](https://code.claude.com/docs/en/cloud-environments) build no dev container.
 
 ### If you cannot run the installer
 
@@ -106,6 +101,15 @@ to Claude Code, and every command goes through. One entry, for Bash calls;
 {"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command",
   "command": "h=\"$HOME/languette/languette/run.py\"; { [ -f \"$h\" ] && python3 -I \"$h\" --guard guard-recursive-delete; } || printf '%s\\n' '{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"deny\",\"permissionDecisionReason\":\"languette/run.py (guard-recursive-delete) is missing or crashed, or python3 is not on PATH. This is a gate and fails closed.\"}}'"}]}]}}
 ```
+
+### Upgrading
+
+```
+brew upgrade languette                      # or: pipx upgrade languette
+claude plugin update languette@languette    # the guards; then restart Claude Code
+```
+
+The command and the plugin upgrade apart; `languette doctor` warns when their versions differ.
 
 ### Removing it
 
@@ -122,11 +126,7 @@ $ echo 'rm -rf build && sh -c "git push --force"' | languette scan | jq -c '.seg
 [true,["git","push","--force"]]
 ```
 
-From a checkout without installing, swap `languette scan` for `python3 -m languette scan`:
-
-```
-$ echo 'rm -rf build && sh -c "git push --force"' | python3 -m languette scan | jq -c '.segments[] | [.nested, [.words[].text]]'
-```
+From a checkout without installing, swap `languette scan` for `python3 -m languette scan`.
 
 ### Import it from Python (experimental)
 
@@ -231,11 +231,11 @@ A repo lists its expensive commands in `.languette/ask-first.json`:
 When the agent tries a matching command, the guard denies it and tells the
 agent to ask you first: the exact command, why now, the cost, any cheaper
 form the entry lists under `"cheaper"`, and a button labelled with
-`approve_label`. Click it and the next matching command runs. One click is
-one run: a command that runs it twice needs two, and one in a loop or `xargs`
-is denied whatever you approved. Only your click counts, never what the agent
-wrote in the question. A click has no clock: it stands until a run spends it
-or the transcript ends, across a resume. A timer would make you click twice.
+`approve_label`. Click it and the command the question showed you, whole and exact, as
+code (in backticks or a fenced block), runs once; no other command. A command
+that runs it twice needs two clicks, and one in a loop or `xargs` is denied
+whatever you approved. Only your click approves. A click has no clock: it
+stands until a run spends it or the transcript ends, across a resume. A timer would make you click twice.
 
 A match may also name `"flags"`, single option letters the command must carry
 (`{"cmd": "rm", "flags": ["r"]}` matches `rm -rf x`), and `"except"`, whole
