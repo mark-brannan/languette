@@ -1,5 +1,5 @@
 """The `languette` command: `languette install`, `languette uninstall`,
-`languette config`, `languette doctor` or `languette scan`; from a clone, `python3 -m languette ...`; from a plugin install, `python3 -I
+`languette config`, `languette doctor` or `languette scan`, or `languette --version`; from a clone, `python3 -m languette ...`; from a plugin install, `python3 -I
 "$PLUGIN_ROOT/languette/__main__.py" ...`. `scan` is experimental: its
 output may change in any release while "languette_scan" is a v0 version."""
 
@@ -70,8 +70,22 @@ class _Help(argparse.Action):
         parser.exit()
 
 
+class _Version(argparse.Action):
+    """`languette --version`: read only when asked, so no other command pays for it."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        from languette import host
+        v = host.command_version()
+        if v is None:
+            parser.exit(1, "languette: version unknown\n")
+        print(f"languette {v}")
+        parser.exit()
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="languette", description="Guards against risky actions by coding agents.")
+    p.add_argument("--version", action=_Version, nargs=0,
+                   help="print this command's version and exit; languette doctor sets it beside the plugin's")
     sub = p.add_subparsers(dest="command", required=True, metavar="COMMAND")
     ins = sub.add_parser("install", help="wire languette into Claude Code through its plugin marketplace; "
                                          "exits 1 on any ✗",
