@@ -869,3 +869,6 @@ heading is the UTC stamp, so `agent_decisions.md#<stamp>` links one entry.
 
 ### 20261225t015034z
 - doctor: a plugin at a commit is compared by the release its own tree names Undo: drop the commit case in version_row ([#489](https://github.com/mark-brannan/languette/pull/489))
+
+### 20261225t015503z
+- a guard's own on/off switch is not spelled out in its denies: the guard's name is the switch's name Undo: add it in verdict.named ([#490](https://github.com/mark-brannan/languette/pull/490))
