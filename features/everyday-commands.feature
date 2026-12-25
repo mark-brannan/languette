@@ -8,7 +8,7 @@ Feature: everyday-commands
   Background:
     Given a project directory
     And the working directory is "{PROJ}"
-    And the stubs "gh" and "timeout" are first on PATH
+    And the stubs "gh" and "glab" are first on PATH
 
   Scenario Outline: an everyday command passes every guard
     When the agent runs `<command>`

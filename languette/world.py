@@ -32,7 +32,7 @@ from languette.verdict import short
 
 GIT_TIMEOUT = 5
 FORGE_TIMEOUT = 10
-PR_LIST_TIMEOUT = 25                # past the `timeout 20` guard-git-stacked-base wraps gh pr list in, unless RUN_DEADLINE leaves less
+PR_LIST_TIMEOUT = 20                # sb_unreadable (messages.py) names it
 # Seconds, from the World's making, that all the program-backed facts of one run may take
 # together: each fact's own timeout is cut to what is left, and one asked after it fails as a
 # timed-out fact does. A pencil default, under the shortest hook limit known (Kiro's 60 s,

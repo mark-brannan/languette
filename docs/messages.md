@@ -351,8 +351,6 @@ sb_unresolved: {guard}: this deletes a remote branch named by a variable or a gl
 sb_other_repo: {guard}: this deletes a remote branch in a repository other than the current directory's (`git -C`, `--git-dir`, `GIT_DIR=`), so its open PRs can't be checked from here. Confirm none names the branch as base or head:
       gh -R <owner>/<repo> pr list --state open --json number,baseRefName,headRefName
 sb_no_gh: {guard}: this deletes a remote branch, but `{cli}` is not installed, so open PRs or merge requests based on it can't be checked. Deleting a branch an open PR points at closes that PR silently.
-sb_no_timeout: {guard}: this deletes a remote branch, but neither `timeout` nor `gtimeout` is installed (macOS: `brew install coreutils`), so the open-PR list can't be read without risking a hang. Deleting a branch an open PR points at closes that PR silently. Confirm by hand first:
-    {list}
 sb_unparsed: {guard}: deleting remote branch `{b}`, but the open-PR list could not be parsed, so PRs stacked on it can't be checked.
 sb_advice: A stacked PR is retargeted only when its base disappears because the base PR merged. Merge bottom-up with `gh pr merge --delete-branch` (which this hook never fires on), or retarget the dependents to their next base first:
       gh pr list --base {b} --json number,title

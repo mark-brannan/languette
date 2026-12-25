@@ -1,6 +1,6 @@
 @python
 Feature: guard-git-stacked-base
-  Deleting a remote branch an open PR uses is denied. gh and timeout are
+  Deleting a remote branch an open PR uses is denied. gh and glab are
   stubs throughout, so no scenario reaches the network: the stub lists three
   open PRs, #1 stacked on claude/base-branch (the head of #2), and #3 headed
   by claude/lonely, the base of nothing.
@@ -20,7 +20,7 @@ Feature: guard-git-stacked-base
   The verdicts are not symmetric. An open PR found is a deny: destructive and
   known, not guessed. GitHub unreachable (no gh, no auth, an API error), a
   repository other than the session's (`git -C`, `--git-dir`, `GIT_DIR=`, or
-  a `cd` that leaves the directory unknown), or a gh call that hangs or cannot be bounded by timeout is an ask: a deny
+  a `cd` that leaves the directory unknown), or a gh call that hangs is an ask: a deny
   there would refuse every remote deletion on a machine that can make them,
   and an unbounded gh would stall the hook until the harness kills it, and a
   killed hook is not a decision. A command that does not parse is a deny:
@@ -33,7 +33,7 @@ Feature: guard-git-stacked-base
   guard cannot expand, so it routes to ask, not to a silent allow.
 
   Background:
-    Given the stubs "gh" and "timeout" are first on PATH
+    Given the stubs "gh" and "glab" are first on PATH
     And the working directory is "{TMP}"
 
   Scenario Outline: deleting a branch an open PR is stacked on is denied
@@ -84,15 +84,15 @@ Feature: guard-git-stacked-base
     And the working directory is "{TMP}/gl"
     When the agent runs `<command>`
     Then the guard <verdict>
-    And the stub "timeout" was called with "<lookup>"
+    And the stub "<client>" was called with "<lookup>"
 
     Examples:
-      | command                                                                  | verdict | lookup |
-      | git push origin --delete claude/base-branch                              | denies, naming "is the target branch of open merge request(s)" | 20 glab mr list --target-branch claude/base-branch -F json |
-      | git push origin :claude/lonely                                           | denies, naming "!3 unrelated" | 20 glab mr list --source-branch claude/lonely -F json |
-      | glab api -X DELETE projects/:id/repository/branches/claude%2Fbase-branch | denies, naming "!1 stacked change" | 20 glab mr list --target-branch claude/base-branch |
-      | glab api -X DELETE projects/g%2Fq/repository/branches/claude%2Fbase-branch | denies, naming "GitLab does not retarget" | 20 glab mr list -R g/q --target-branch claude/base-branch |
-      | git push origin --delete claude/spare                                    | is silent | 20 glab mr list --source-branch claude/spare -F json |
+      | command                                                                  | verdict | client | lookup |
+      | git push origin --delete claude/base-branch                              | denies, naming "is the target branch of open merge request(s)" | glab | mr list --target-branch claude/base-branch -F json |
+      | git push origin :claude/lonely                                           | denies, naming "!3 unrelated" | glab | mr list --source-branch claude/lonely -F json |
+      | glab api -X DELETE projects/:id/repository/branches/claude%2Fbase-branch | denies, naming "!1 stacked change" | glab | mr list --target-branch claude/base-branch |
+      | glab api -X DELETE projects/g%2Fq/repository/branches/claude%2Fbase-branch | denies, naming "GitLab does not retarget" | glab | mr list -R g/q --target-branch claude/base-branch |
+      | git push origin --delete claude/spare                                    | is silent | glab | mr list --source-branch claude/spare -F json |
 
   # The session starts in {TMP}, a GitHub-less directory, and the GitLab clone is
   # elsewhere: a deletion after a cd into the clone asks GitLab, as it would from a
@@ -101,21 +101,22 @@ Feature: guard-git-stacked-base
     Given a clone of "https://gitlab.com/g/p.git" at "{TMP}/gl" on branch "claude/topic"
     When the agent runs `<command>`
     Then the guard <verdict>
-    And the stub "timeout" was called with "<lookup>"
+    And the stub "<client>" was called with "<lookup>"
 
     Examples:
-      | command                                                                                 | verdict | lookup |
-      | cd {TMP}/gl && git push origin --delete claude/base-branch                              | denies, naming "is the target branch of open merge request(s)" | 20 glab mr list --target-branch claude/base-branch -F json |
-      | cd gl && git push origin :claude/lonely                                                 | denies, naming "!3 unrelated" | 20 glab mr list --source-branch claude/lonely -F json |
-      | pushd {TMP}/gl && glab api -X DELETE projects/:id/repository/branches/claude%2Fbase-branch | denies, naming "!1 stacked change" | 20 glab mr list --target-branch claude/base-branch |
-      | (cd {TMP}/gl && make) && git push origin --delete claude/base-branch                    | denies, naming "is the base branch of open PR(s)" | 20 gh pr list --state open --base claude/base-branch |
-      | cd {TMP}/gl && gh api -X DELETE repos/{owner}/{repo}/git/refs/heads/claude/base-branch  | denies, naming "is the base branch of open PR(s)" | 20 gh pr list --state open --base claude/base-branch |
+      | command                                                                                 | verdict | client | lookup |
+      | cd {TMP}/gl && git push origin --delete claude/base-branch                              | denies, naming "is the target branch of open merge request(s)" | glab | mr list --target-branch claude/base-branch -F json |
+      | cd gl && git push origin :claude/lonely                                                 | denies, naming "!3 unrelated" | glab | mr list --source-branch claude/lonely -F json |
+      | pushd {TMP}/gl && glab api -X DELETE projects/:id/repository/branches/claude%2Fbase-branch | denies, naming "!1 stacked change" | glab | mr list --target-branch claude/base-branch |
+      | (cd {TMP}/gl && make) && git push origin --delete claude/base-branch                    | denies, naming "is the base branch of open PR(s)" | gh | pr list --state open --base claude/base-branch |
+      | cd {TMP}/gl && gh api -X DELETE repos/{owner}/{repo}/git/refs/heads/claude/base-branch  | denies, naming "is the base branch of open PR(s)" | gh | pr list --state open --base claude/base-branch |
 
   Scenario Outline: a deletion whose directory a cd leaves unknown is asked about
     Given a clone of "https://gitlab.com/g/p.git" at "{TMP}/gl" on branch "claude/topic"
     When the agent runs `<command>`
     Then the guard asks
-    And the stub "timeout" was not called
+    And the stub "gh" was not called
+    And the stub "glab" was not called
 
     Examples:
       | command                                                                  | note                         |
@@ -154,13 +155,8 @@ Feature: guard-git-stacked-base
       | "1"     | git push origin --delete claude/base-branch             | asks    | gh cannot answer                                      |
       | unset   | git push origin --delete claude/base-branch pr merge -d | denies  | pr, merge and -d after a real delete do not excuse it |
 
-  Scenario: a live PR is looked up under timeout 20, and denies
-    When the agent runs `git push origin --delete claude/base-branch`
-    Then the guard denies
-    And the stub "timeout" was called with "20 gh pr list"
-
-  Scenario: a gh pr list that outlives its timeout asks
-    Given TIMEOUT_HANG is "1"
+  Scenario: a gh pr list that outlives its bound asks
+    Given call 1 to the stub "gh" outlives the PR list's bound
     When the agent runs `git push origin --delete claude/base-branch`
     Then the guard asks
 
@@ -222,27 +218,27 @@ Feature: guard-git-stacked-base
   Scenario: the --head lookup is bounded too
     # The --base lookup is the first gh call and finds nothing for this
     # branch; the --head lookup is the second, and it is the one that hangs.
-    Given TIMEOUT_HANG is "2"
+    Given call 2 to the stub "gh" outlives the PR list's bound
     When the agent runs `git push origin --delete claude/lonely`
     Then the guard asks
-    And the stub "timeout" was called 2 times
+    And the stub "gh" was called 2 times
 
   Scenario: the gh api spelling runs gh under the same bound
-    Given TIMEOUT_HANG is "1"
+    Given call 1 to the stub "gh" outlives the PR list's bound
     When the agent runs `gh api -X DELETE repos/o/r/git/refs/heads/claude/base-branch`
     Then the guard asks
 
-  Scenario Outline: with no timeout or gtimeout on PATH it asks, and never runs gh unbounded
-    Given PATH holds only "sh" and the stub "gh"
+  # A stock Mac has neither GNU timeout nor Homebrew's gtimeout.
+  Scenario Outline: the lookup needs no timeout program on PATH
+    Given PATH holds only "sh cat git" and the stub "gh"
     When the agent runs `<command>`
-    Then the guard asks
-    And the stub "gh" was not called
+    Then the guard <verdict>
+    And the stub "gh" was called with "pr list"
 
-    @also_guard-worktrees
     Examples:
-      | command                                        | note                            |
-      | git push origin --delete claude/already-merged | a branch no open PR names       |
-      | git push origin --delete claude/base-branch    | a branch an open PR is based on |
+      | command                                        | verdict   | note                            |
+      | git push origin --delete claude/already-merged | is silent | a branch no open PR names       |
+      | git push origin --delete claude/base-branch    | denies    | a branch an open PR is based on |
 
   Scenario Outline: git pointed at another repository is asked about
     When the agent runs `<command>`
