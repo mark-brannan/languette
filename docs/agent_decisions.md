@@ -857,3 +857,6 @@ heading is the UTC stamp, so `agent_decisions.md#<stamp>` links one entry.
 
 ### 20261223t075528z
 - a run spends first the yes whose ask showed the fewest code spans Undo: revert the clause of be2429c ([#455](https://github.com/mark-brannan/languette/pull/455))
+
+### 20261225t013238z
+- the refused unclosed-quote command goes in the ladder test's expected list, not in a new exclusion rule ([#488](https://github.com/mark-brannan/languette/pull/488))
