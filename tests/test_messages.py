@@ -12,6 +12,7 @@ from hamcrest import assert_that, contains_string, empty, equal_to, starts_with
 from harness import GUARD_NAMES
 from languette import run
 from languette.messages import MESSAGES, say
+from languette.posts import TO_PRIVATE
 from languette.verdict import deny, named, spend
 from paths import ROOT
 
@@ -70,7 +71,7 @@ def _template_guard(template):
 
 @pytest.mark.parametrize("code", sorted(c for c, t in MESSAGES.items() if not t.startswith("languette:")))
 def test_a_guards_deny_opens_with_its_name_whatever_message_it_says(code):
-    """The runner's own denies, before any guard judges or after every one has, open `languette:`."""
+    """A deny made before any guard judges has no guard to name, and opens `languette:`."""
     guard = _template_guard(MESSAGES[code])
     why = say(code, **{b: guard if b == "guard" else "x" for b in _blanks(MESSAGES[code])})
     got, crashed = run._finding(SimpleNamespace(NAME=guard, check=lambda doc: deny(why)), None, None, [])
@@ -90,14 +91,14 @@ SETTINGS = {
     "protected_stop": "protected_services", "bypass_label": "bypass_labels", "bypass_label_unseen": "bypass_labels",
     "rt_no_reply": "review_thread_logins", "signature_mcp_account": "signed_comments_mcp",
     "signature_wrong": "signed_comments_signature", "asks_denied": "asks setting",
-    **{c: "{to_private}" for c in ("pt_unseen", "pt_opaque", "pt_stdin", "pt_body_file", "pt_terms_file",
+    **{c: "private_repos" for c in ("pt_unseen", "pt_opaque", "pt_stdin", "pt_body_file", "pt_terms_file",
                                    "pt_terms_default", "pt_by_hand", "pt_file_redact", "pt_hits")},
 }
 
 
 @pytest.mark.parametrize("code", sorted(SETTINGS))
 def test_a_deny_a_setting_can_lift_names_it(code):
-    assert_that(MESSAGES[code], contains_string(SETTINGS[code]))
+    assert_that(MESSAGES[code].replace("{to_private}", TO_PRIVATE), contains_string(SETTINGS[code]))
 
 
 def test_the_listing_page_is_the_catalog():

@@ -228,7 +228,7 @@ def _broken(kind, *args):
 def test_a_spend_that_cannot_be_recorded_is_a_deny():
     out = _spending(SimpleNamespace(spend=_broken))
     assert out["permissionDecision"] == "deny"
-    assert out["permissionDecisionReason"].startswith("languette: cannot record")
+    assert out["permissionDecisionReason"].startswith("g0: cannot record")
     assert "Read-only file system" in out["permissionDecisionReason"]
 
 

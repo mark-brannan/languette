@@ -86,7 +86,7 @@ from languette import scan as sw
 from languette.document import Document
 from languette.messages import say
 from languette.refs import git_asker, remote_heads
-from languette.verdict import Need, Refuse, ask, context, deny
+from languette.verdict import Need, Refuse, ask, context, deny, option_key
 
 # Each control's own switch, off only when exactly "false".
 CHECKOUT_HOME = "CLAUDE_PLUGIN_OPTION_GUARD_WORKTREES_CHECKOUT_HOME"
@@ -928,7 +928,7 @@ def own_places(doc, guard, found):
             asked += q.args[0]
             continue
         except Refuse as r:
-            return deny(say("switched", why=r, switch=switch[len("CLAUDE_PLUGIN_OPTION_"):].lower()))
+            return deny(say("switched", why=r, switch=option_key(switch)))
         if note:
             notes.append(note)
     if asked:

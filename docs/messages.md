@@ -12,7 +12,7 @@ af_label_shared: commands[{n}].approve_label '{label}' is shared with another co
 ## approval
 
 ```
-approval_lost: languette: another call spent the user's approval while this one was judged ({guards}), so this call is denied. Ask the user again.
+approval_lost: {guard}: another call spent the user's approval while this one was judged (wanted by {guards}), so this call is denied. Ask the user again.
 ```
 
 ## ask
@@ -285,7 +285,7 @@ rd_root: that is the root of the filesystem
 rd_home: that is $HOME itself
 rd_find_no_start: with no start path find deletes under the working directory
 rd_no_target: no target is visible to this hook -- find -exec, xargs, brace expansion and quoted lists all look like this. Run rm on the resolved paths directly
-rd_not_allowed: `{what}` is blocked: only the scratchpad, /tmp, agent worktrees, generated directories ({names}) and what LANGUETTE_RM_ALLOW lists may be removed recursively, and {abs_} is none of those. `git status --short {raw}` and `git clean -n {raw}` show what is there; `git rm` tracked files by path, and hand anything untracked to the user -- a directory they own can hold downloads and logs no session knows about. It is theirs to remove, or to allow in LANGUETTE_RM_ALLOW, by absolute path or, below the top level of $HOME, by name.
+rd_not_allowed: `{what}` is blocked: only the scratchpad, /tmp, agent worktrees, generated directories ({names}) and what LANGUETTE_RM_ALLOW lists may be removed recursively, and {abs_} is none of those. `git status --short {raw}` and `git clean -n {raw}` show what is there; `git rm` tracked files by path, and hand anything untracked to the user -- a directory they own can hold downloads and logs no session knows about. It is theirs to remove, or to allow in LANGUETTE_RM_ALLOW, by absolute path or, below the top level of $HOME or /, by name.
 rd_symlink_out: `{what}` is blocked: {abs_} resolves through a symlink to {phys}, which is not a generated directory, the scratchpad, /tmp, an agent worktree or anything LANGUETTE_RM_ALLOW lists. rm follows a trailing slash into the link's target.
 ```
 
@@ -426,7 +426,7 @@ signature_also:  It is not signed as an agent's either: {problems}. {shape}
 ## spend
 
 ```
-spend_failed: languette: cannot record the user's approval as spent ({guards}: {err}), so this call is denied. Ask the user to run it themselves.
+spend_failed: {guard}: cannot record the user's approval as spent (wanted by {guards}: {err}), so this call is denied. Ask the user to run it themselves.
 ```
 
 ## sudo

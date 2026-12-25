@@ -31,6 +31,15 @@ ASKS_RULES = ("prompt", "deny")
 WAY_USER = "That is the user's to run, not an agent's: say what you need and hand them the exact command."
 
 
+# A plugin option's environment variable: this, then the manifest's key in capitals.
+OPTION = "CLAUDE_PLUGIN_OPTION_"
+
+
+def option_key(var):
+    """The plugin option the environment variable `var` holds, as the manifest names it."""
+    return var[len(OPTION):].lower()
+
+
 class Refuse(Exception):
     pass
 

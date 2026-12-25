@@ -55,13 +55,13 @@ MESSAGES = {
         "variable, no cd before it, one call in place of a loop. Where the call is the user's to "
         "approve, don't work around it: say what it is for and hand them the exact call."
     ),
-    # A spend the runner could not make after the verdict (run._spend).
+    # A spend the runner could not make after the verdict (run._spend): `guard` is the first that wanted it.
     "approval_lost": (
-        "languette: another call spent the user's approval while this one was judged ({guards}), "
+        "{guard}: another call spent the user's approval while this one was judged (wanted by {guards}), "
         "so this call is denied. Ask the user again."
     ),
     "spend_failed": (
-        "languette: cannot record the user's approval as spent ({guards}: {err}), so this call is "
+        "{guard}: cannot record the user's approval as spent (wanted by {guards}: {err}), so this call is "
         "denied. Ask the user to run it themselves."
     ),
     # Appended once to a deny of a command with more than one segment (languette.verdict.verdict).
@@ -631,7 +631,7 @@ MESSAGES = {
         "those. `git status --short {raw}` and `git clean -n {raw}` show what is there; `git rm` tracked "
         "files by path, and hand anything untracked to the user -- a directory they own can hold "
         "downloads and logs no session knows about. It is theirs to remove, or to allow in "
-        "LANGUETTE_RM_ALLOW, by absolute path or, below the top level of $HOME, by name."
+        "LANGUETTE_RM_ALLOW, by absolute path or, below the top level of $HOME or /, by name."
     ),
     "rd_symlink_out": (
         "`{what}` is blocked: {abs_} resolves through a symlink to {phys}, which is not a generated "
