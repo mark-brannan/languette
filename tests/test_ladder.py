@@ -339,7 +339,7 @@ def feature_commands(files=None):
         def step(m):
             out.add(m[1])
             return ""
-        t = re.sub(r"^[ \t]*\w+ the agent runs `(?!.*` \d+ times, then `)(.*)`(?=(?:, which fails| there)?$)",
+        t = re.sub(r"^[ \t]*\w+ the agent runs `(?!.*` (?:\d+|<n>) times, then `)(.*)`(?=(?:, which fails| there)?$)",
                    step, t, flags=re.M)
         # A table's last column headed `note` is prose about the row.
         t = re.sub(r"^[ \t]*\|.*\| *note *\|\n(?:[ \t]*\|.*\n?)+",
