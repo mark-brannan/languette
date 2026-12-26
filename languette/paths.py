@@ -69,7 +69,7 @@ def resolve(word, quoted, cwd, home, moved, live=True):
     glob and brace characters are literal, and so are a `$` and a backtick where it is not `live`.
     `{}` is what find -exec and xargs put there, quoted or not. A `..` is kept: only the
     filesystem says what it steps out of when a link stands before it."""
-    t = re.sub(r"(\A|/)\*/?\Z", r"\1.", word)
+    t = word if quoted else re.sub(r"(\A|/)\*/?\Z", r"\1.", word)
     if "{}" in t or (live and re.search(r"[$`]", t)) or (not quoted and re.search(r"[*?\[{}\t\n\r]", t)):
         raise Unresolved(word)
     if quoted:
