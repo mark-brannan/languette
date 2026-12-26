@@ -47,7 +47,7 @@ Feature: wiring
       | guard-github-issues             | gh issue create -t t -b b     | denies    |
       | guard-duplicate-prs | gh pr create -t t -b "Closes #1" | asks |
       | guard-bypass-labels       | gh pr edit 4 --add-label churn-ok | denies    |
-      | guard-bypass-ruleset      | git push origin HEAD:$b       | asks      |
+      | guard-bypass-ruleset      | gh pr merge 5 --admin         | denies    |
 
     Examples:
       | guard                  | command                       | verdict   |
@@ -197,7 +197,7 @@ Feature: wiring
       | guard-bypass-labels       | CLAUDE_PLUGIN_OPTION_GUARD_BYPASS_LABELS       | gh pr edit 4 --add-label churn-ok |
       | require-well-formed | CLAUDE_PLUGIN_OPTION_REQUIRE_WELL_FORMED | echo "unterminated |
       | guard-secrets | CLAUDE_PLUGIN_OPTION_GUARD_SECRETS | echo acme_k7q2m9x4c1v8b3n6z5w0t2r4 |
-      | guard-bypass-ruleset | CLAUDE_PLUGIN_OPTION_GUARD_BYPASS_RULESET | git push origin HEAD:$b |
+      | guard-bypass-ruleset | CLAUDE_PLUGIN_OPTION_GUARD_BYPASS_RULESET | gh pr merge 5 --admin |
 
   # Only the exact word false skips: unset, empty or anything else runs the
   # guard, so a misconfiguration cannot open the gate.
@@ -301,7 +301,7 @@ Feature: wiring
       | guard-bypass-labels       | CLAUDE_PLUGIN_OPTION_GUARD_BYPASS_LABELS       | 1     | gh pr edit 4 --add-label churn-ok | denies  |
       | require-well-formed | CLAUDE_PLUGIN_OPTION_REQUIRE_WELL_FORMED | true | echo "unterminated | denies |
       | guard-secrets | CLAUDE_PLUGIN_OPTION_GUARD_SECRETS | true | echo acme_k7q2m9x4c1v8b3n6z5w0t2r4 | denies |
-      | guard-bypass-ruleset | CLAUDE_PLUGIN_OPTION_GUARD_BYPASS_RULESET | true | git push origin HEAD:$b | asks |
+      | guard-bypass-ruleset | CLAUDE_PLUGIN_OPTION_GUARD_BYPASS_RULESET | true | gh pr merge 5 --admin | denies |
 
     Examples:
       | guard                  | option                                      | value | command                       | verdict |
@@ -516,14 +516,16 @@ Feature: wiring
   # guard-cross-session-send judges SendMessage, not Bash, so it has its own rows.
   Scenario Outline: the hooks.json command for guard-cross-session-send judges a send and fails closed
     Given the hook is the hooks.json command for "guard-cross-session-send"
-    And the permission mode is "default"
+    And the session has a transcript
+    And the permission mode is "bypassPermissions"
     And <setup>
-    When the agent sends "api-worker" the message `hello`
+    When the agent calls tool "WebFetch" with input `{}`
+    And the agent sends "api-worker" the message `hello`
     Then the guard <verdict>
 
     Examples:
       | verdict   | setup                                                      |
-      | asks      | CLAUDE_PLUGIN_OPTION_GUARD_CROSS_SESSION_SEND is "true"    |
+      | denies    | CLAUDE_PLUGIN_OPTION_GUARD_CROSS_SESSION_SEND is "true"    |
       | is silent | CLAUDE_PLUGIN_OPTION_GUARD_CROSS_SESSION_SEND is "false"   |
       | denies    | CLAUDE_PLUGIN_ROOT is "/nonexistent"                       |
       | denies    | the plugin's script for "guard-cross-session-send" crashes |

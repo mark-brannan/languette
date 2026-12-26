@@ -55,13 +55,13 @@ MESSAGES = {
         "variable, no cd before it, one call in place of a loop. Where the call is the user's to "
         "approve, don't work around it: say what it is for and hand them the exact call."
     ),
-    # A spend the runner could not make after the verdict (run._spend).
+    # A spend the runner could not make after the verdict (run._spend): `guard` is the first that wanted it.
     "approval_lost": (
-        "languette: another call spent the user's approval while this one was judged ({guards}), "
+        "{guard}: another call spent the user's approval while this one was judged (wanted by {guards}), "
         "so this call is denied. Ask the user again."
     ),
     "spend_failed": (
-        "languette: cannot record the user's approval as spent ({guards}: {err}), so this call is "
+        "{guard}: cannot record the user's approval as spent (wanted by {guards}: {err}), so this call is "
         "denied. Ask the user to run it themselves."
     ),
     # Appended once to a deny of a command with more than one segment (languette.verdict.verdict).
@@ -100,6 +100,11 @@ MESSAGES = {
     ),
     # Stands for the command in a reason when a secret in it cannot be masked in place.
     "command_withheld": "<command withheld: it holds a secret that cannot be masked in place>",
+    "approval_unshowable": (
+        "{guard}: this command needs the user's approval, and it holds a secret that cannot be masked in place, so "
+        "no question can show it and no approval can pay for it. Do not put the secret in a question: rewrite the "
+        "command to read it from an environment variable or a file."
+    ),
     "transcript_unreadable": (
         "{guard}: cannot read the session transcript to look for the user's approval, or "
         "record it as spent ({err}), so `{cmd}` is denied. {then}"
@@ -123,10 +128,6 @@ MESSAGES = {
         "guard-secrets: the command holds what looks like a credential: {found}. "
         "A secret pasted into a command is in the transcript and in anything it writes or posts. {way_out}"
     ),
-    "secrets_context": (
-        "guard-secrets: a value here is named as a credential: {found}. "
-        "If it is a real secret, say no and keep it out of the command. {way_out}"
-    ),
     # A download piped into a shell.
     "pipe_to_shell_way_out": (
         "Download it to a file, read it, then run the file: `curl -fsSLo install.sh <url>`, read "
@@ -141,10 +142,6 @@ MESSAGES = {
         "scratchpad, /tmp or an agent worktree. Anything else in a repo or under $HOME is the user's -- "
         "`git status --short` / `git clean -n` show what is there; `git rm` tracked files by path and "
         "hand the rest to the user."
-    ),
-    "cross_session_ask": (
-        "{guard}: a message to {target}, which may be another of the user's sessions, "
-        "leaves this one: {first_line}"
     ),
     "rd_quoted_space": "a quoted string with whitespace in it is not one path this hook can resolve",
     "rd_glob": "a glob or brace expansion could name anything",
@@ -253,14 +250,15 @@ MESSAGES = {
     ),
     # A label that waives a CI gate.
     "bypass_label": (
-        "{guard}: the label `{label}` is a human's to apply, not a session's: it waives a CI gate, "
+        "{guard}: the label `{label}`, which the bypass_labels setting lists, is a human's to apply, not a "
+        "session's: it waives a CI gate, "
         "and a gate whose bypass the gated party can apply is not a gate. Split the change "
         "instead, or say in the PR body why it needs the waiver and leave the label for the "
         "user to add by hand."
     ),
     "bypass_label_unseen": (
         "{guard}: {unseen}, so the guard cannot tell whether it applies a bypass label "
-        "({labels}). Write the label literally in the command, or leave it for the "
+        "(the bypass_labels setting: {labels}). Write the label literally in the command, or leave it for the "
         "user to add."
     ),
     # Why a post's body cannot be read before it is sent (languette.bodies), said inside a guard's own message.
@@ -307,7 +305,8 @@ MESSAGES = {
     ),
     "signature_wrong": (
         "{guard}: this may post a GitHub comment under the user's login, so it must be signed as an agent's, "
-        "or a reader takes it for the user's own words. Here {problems}. {shape}"
+        "or a reader takes it for the user's own words. Here {problems}. {shape} The "
+        "signed_comments_opening and signed_comments_signature settings say what a signed comment looks like."
     ),
     # A GitHub comment that does not come from a bot's account.
     "signature_person": (
@@ -316,7 +315,8 @@ MESSAGES = {
     ),
     "signature_mcp_account": (
         "{guard}: {tool} posts with its MCP server's own token, and this hook cannot read whose account "
-        "that is, so it cannot tell that a bot posts it. Post it with gh, through the agent's GitHub App.{also}"
+        "that is, so it cannot tell that a bot posts it, and the signed_comments_mcp setting is `deny`. "
+        "Post it with gh, through the agent's GitHub App.{also}"
     ),
     "signature_mcp_ask": (
         "{guard}: {tool} posts with its MCP server's own token, and this hook cannot read whose account "
@@ -333,6 +333,8 @@ MESSAGES = {
     "signature_also": " It is not signed as an agent's either: {problems}. {shape}",
     # A command the user runs, not an agent: the host, the crontab, a protected service.
     "judged": "{guard}: {why}",
+    # A deny one rule's own switch turns off, where the guard's name does not give the setting.
+    "switched": "{why} (Setting: {switch}.)",
     # guard-git-work-loss's two relaxations, which hold only where an agent works: a linked worktree
     # or the session's scratchpad, never $HOME or a repo's main checkout.
     "wl_add_all_paths": (
@@ -391,9 +393,9 @@ MESSAGES = {
     "ask_first_need": (
         "`{id}` ({path}) needs the user's approval for each run{times}. Cost: {cost}.{cheaper}"
         " If a cheaper form answers the question, use it instead. Otherwise call AskUserQuestion: "
-        "give the exact command (`{cmd}`), why it must run now, and the "
-        "cost above, with one option labelled exactly \"{label}\" and one to skip. "
-        "One approval is one run; ask again before running it again."
+        "give the exact command, whole and in backticks (`{cmd}`; a fenced block if it holds a "
+        "backtick), why it must run now, and the cost above, with one option labelled exactly \"{label}\" and one to skip. "
+        "One approval is one run of the command the question shows; ask again before running it again."
     ),
     "ask_first_unattended": (
         "`{id}` ({path}) needs the user's approval for each run, and in {mode} no one is there to "
@@ -435,7 +437,7 @@ MESSAGES = {
         "/clear starts this one afresh."
     ),
     "cross_session_deny": (
-        "{guard}: a message to {target} is blocked: {why}, and in "
+        "{guard}: a message to {target} is blocked: this session read untrusted content ({read}), and in "
         "{mode} no prompt can show the user what leaves the "
         "session. {way_out}"
     ),
@@ -443,24 +445,6 @@ MESSAGES = {
         "guard-bypass-ruleset: `gh pr merge --admin` merges past the PR's required reviews and checks on "
         "the user's bypass. Merge without --admin, or with --auto to merge once the checks pass. "
         "Bypassing is the user's to do, from their own terminal."
-    ),
-    "ruleset_head_unknown": (
-        "guard-bypass-ruleset: this {prog} push sends the current branch, and the hook can't "
-        "tell which branch that is (another directory, or a detached HEAD), so it can't check "
-        "whether the push goes around a rule that requires a pull request. Name the branch, "
-        "written out: `{prog} push {remote} <branch>`."
-    ),
-    "ruleset_heads_unknown": (
-        "guard-bypass-ruleset: this vcsh push sends the current branch of every repository, and the "
-        "hook can't tell which branches those are, so it can't check whether a push goes around a "
-        "rule that requires a pull request. Push one repository at a time, its branch written out: "
-        "`vcsh <repo> push <remote> <branch>`."
-    ),
-    "ruleset_repo_unknown": (
-        "guard-bypass-ruleset: this pushes to `{branch}` through remote `{remote}`, in a repository the "
-        "hook can't find (a cd or -C it can't follow, or GIT_DIR), so it can't ask GitHub whether "
-        "`{branch}` requires a pull request. An agent that pushes with your credentials can use "
-        "your bypass. Run it from the repository, or with -C and its path written out."
     ),
     "ruleset_needs_pr": (
         "guard-bypass-ruleset: `{branch}` on {slug} requires a pull request, and this push would go "
@@ -471,22 +455,6 @@ MESSAGES = {
         "guard-bypass-ruleset: `{branch}` on {slug} is a protected branch no role may push to, so it "
         "takes a merge request, and this push would go around it on the user's bypass. Push a branch "
         "and open a merge request. A direct push is the user's to make, from their own terminal."
-    ),
-    "ruleset_gitlab_silent": (
-        "guard-bypass-ruleset: this pushes to `{branch}` on {slug}, and GitLab couldn't say "
-        "whether `{branch}` takes a merge request (glab missing, signed out, offline or "
-        "an error):\n  glab api projects/{slug_q}/protected_branches/{branch_q}\n"
-        "An agent that pushes with your credentials can use your bypass."
-    ),
-    "ruleset_github_silent": (
-        "guard-bypass-ruleset: this pushes to `{branch}` on {slug}, and GitHub couldn't say "
-        "whether `{branch}` requires a pull request (gh missing, signed out, offline or "
-        "an error):\n  gh api repos/{slug}/rules/branches/{branch_q}\n"
-        "An agent that pushes with your credentials can use your bypass."
-    ),
-    "ruleset_refused": (
-        "guard-bypass-ruleset: {refused}, so the hook can't check whether it goes around a rule that "
-        "requires a pull request. An agent that pushes with your credentials can use your bypass."
     ),
     "dup_body_opaque": (
         "{why}, so its text cannot be checked for an issue it closes. Write it literally, in a heredoc in the "
@@ -606,9 +574,10 @@ MESSAGES = {
     "infra_times": "; it runs the rule {n} times and has {have} unspent approvals",
     "infra_need": (
         "`{cmd}` {what} (`{rule}`){times}. Cost: {cost}. Instead, look first: {instead}."
-        " If the user then wants this run, call AskUserQuestion: give the exact command, why it must run "
-        "now and the cost above, with one option labelled exactly \"{label}\" and one to skip. "
-        "One approval is one run; ask again before running it again."
+        " If the user then wants this run, call AskUserQuestion: give the exact command, whole and in "
+        "backticks (a fenced block if it holds a backtick), why it must run now and the cost above, with one option labelled exactly \"{label}\" "
+        "and one to skip. One approval is one run of the command the question shows; ask again before "
+        "running it again."
     ),
     # infra_need where no one can approve (languette.verdict.NO_PROMPT); unattended_way follows once.
     "infra_unattended": (
@@ -616,16 +585,17 @@ MESSAGES = {
         "there to approve it: AskUserQuestion is denied unseen."
     ),
     "rd_not_allowed": (
-        "`{what}` is blocked: only the scratchpad, /tmp, agent worktrees and the generated "
-        "directories in GENERATED_NAMES in languette/primitives.py (node_modules, dist, coverage, .pio ...) may be removed "
-        "recursively, and {abs_} is none of those. `git status --short {raw}` and `git clean -n {raw}` "
-        "show what is there; `git rm` tracked files by path, and hand anything untracked to the user "
-        "-- a directory they own can hold downloads and logs no session knows about."
+        "`{what}` is blocked: only the scratchpad, /tmp, agent worktrees, generated directories "
+        "({names}) and what LANGUETTE_RM_ALLOW lists may be removed recursively, and {abs_} is none of "
+        "those. `git status --short {raw}` and `git clean -n {raw}` show what is there; `git rm` tracked "
+        "files by path, and hand anything untracked to the user -- a directory they own can hold "
+        "downloads and logs no session knows about. It is theirs to remove, or to allow in "
+        "LANGUETTE_RM_ALLOW, by absolute path or, below the top level of $HOME or /, by name."
     ),
     "rd_symlink_out": (
         "`{what}` is blocked: {abs_} resolves through a symlink to {phys}, which is not a generated "
-        "directory, the scratchpad, /tmp or an agent worktree. rm follows a trailing slash into the "
-        "link's target."
+        "directory, the scratchpad, /tmp, an agent worktree or anything LANGUETTE_RM_ALLOW lists. rm "
+        "follows a trailing slash into the link's target."
     ),
     "rm_malformed": (
         "{guard}: LANGUETTE_RM_ALLOW is malformed ({err}). Recursive rm and find -delete are "
@@ -664,12 +634,13 @@ MESSAGES = {
         "feeds it, or a file that exists before this call (written by an earlier call or the Write tool) "
         "named by a literal path: --body-file <path>, or -F <name>=@<path> in gh api. $TMPDIR, "
         "${{TMPDIR:-/tmp}} and $(mktemp) cannot be read, and a file this same command writes with a "
-        "pipe, redirect or sed is not there yet; a heredoc to a literal path in this command counts."
+        "pipe, redirect or sed is not there yet; a heredoc to a literal path in this command counts. "
+        "To post without the check, {to_private}."
     ),
     "pt_stdin": (
         "{guard}: the body comes from stdin (-F - / --input -) and there is no heredoc in the command, so it "
         "cannot be checked. Put the text in a heredoc in the same command, or in a file and pass "
-        "--body-file <path>."
+        "--body-file <path>. To post without the check, {to_private}."
     ),
     "pt_body_file": (
         "{guard}: --body-file {bad} cannot be read, so the text about to be posted cannot be checked. Write it "
@@ -677,7 +648,8 @@ MESSAGES = {
         "<<EOF) -- the gate reads the heredoc body directly, so the file need not exist yet. Otherwise "
         "create the file in an earlier command and retry. The path is resolved with the $VARs this "
         "same command assigns before it, after any cd in it, with . and .. collapsed; a variable set in "
-        "an earlier command is invisible here, so spell the path out."
+        "an earlier command is invisible here, so spell the path out. To post without the check, "
+        "{to_private}."
     ),
     "pt_terms_file": (
         "{guard}: the {option} option names {path}, which {why}, so text bound for a public repo cannot be "
@@ -699,7 +671,7 @@ MESSAGES = {
         "{guard}: the text about to be posted to a public repo holds private detail to redact ({changes}), "
         "and the command is too tangled to rewrite safely: the same text stands outside what is posted, or "
         "this Claude Code cannot rewrite a call. Make the substitutions by hand, writing each replacement "
-        "where its term was, and resend."
+        "where its term was, and resend. To post without the check, {to_private}."
     ),
     "pt_file_redact": (
         "{guard}: a file in the post ({files}) holds private detail to redact ({changes}), including "
@@ -714,7 +686,8 @@ MESSAGES = {
         "not paraphrase it into something recognisable."
     ),
     "rt_no_reply": (
-        "{guard}: review thread {tid} has no reply from {viewer} after the bot's last comment, so "
+        "{guard}: review thread {tid} has no reply from {viewer} after the bot's last comment, or from "
+        "a login the review_thread_logins setting lists, so "
         "resolving it would close a finding nobody answered. {do}"
     ),
     "rt_no_link": (
@@ -753,15 +726,6 @@ MESSAGES = {
     "bl_input_stdin": "the --input payload comes from stdin and no heredoc in the command feeds it",
     "bl_heredoc_live": "the heredoc feeding --input is built at run time (an unquoted delimiter and a $ or backtick)",
     "bl_input_file": "the --input file `{src}` {err}",
-    "br_alias": (
-        "a `-c` override of an alias or a URL rewrite can turn any subcommand into a push, or any remote "
-        "into another"
-    ),
-    "br_sub_live": "the subcommand `{x}` is built at run time",
-    "br_remote_live": "the remote `{remote}` is built at run time",
-    "br_refspec_live": "the refspec `{refspec}` is built at run time, so where it lands can't be read",
-    "br_merge_live": "a `gh pr merge` word is built at run time and could be `--admin`",
-    "br_gh_live": "the `gh` subcommand is built at run time and could be `pr merge --admin`",
     "sec_top": "the top level must be {{\"patterns\": [...]}}",
     "sec_not_object": "{where} is not an object",
     "sec_key_empty": "{where}.{key} must be a non-empty string",

@@ -24,6 +24,12 @@ from paths import ROOT
 DEFAULTS = terms.defaults(Path(terms.DEFAULTS).read_text())
 
 PLUGIN_ID = "languette@languette"
+VERSION = re.search(r'^version = "([^"]+)"', (ROOT / "pyproject.toml").read_text(), re.M)[1]
+
+
+def versioned(text):
+    """`text` with {VERSION} as the version of this repo, the languette under test."""
+    return text.replace("{VERSION}", VERSION)
 
 
 class Doctor(FakeHome):
@@ -144,13 +150,13 @@ def _claude_fails(doctor):
 
 
 def _install(doctor, version, scope, root=ROOT, project=None, enabled=True):
-    i = {"id": PLUGIN_ID, "version": version, "scope": scope, "enabled": enabled, "installPath": str(root)}
+    i = {"id": PLUGIN_ID, "version": versioned(version), "scope": scope, "enabled": enabled, "installPath": str(root)}
     if project:
         i["projectPath"] = doctor.expand(project)
     doctor.installs.append(i)
 
 
-@given(parsers.re(r'languette "(?P<version>\w+)" is installed at user scope'))
+@given(parsers.re(r'languette "(?P<version>[\w.{}]+)" is installed at user scope'))
 def _installed(doctor, version):
     _install(doctor, version, "user")
 
@@ -160,7 +166,7 @@ def _installed_disabled(doctor, version):
     _install(doctor, version, "user", enabled=False)
 
 
-@given(parsers.re(r'languette "(?P<version>\w+)" is installed at project scope for "(?P<project>[^"]+)"'))
+@given(parsers.re(r'languette "(?P<version>[\w.]+)" is installed at project scope for "(?P<project>[^"]+)"'))
 def _installed_project(doctor, version, project):
     _install(doctor, version, "project", project=project)
 
@@ -175,6 +181,15 @@ def _installed_open(doctor, version, guard):
              {"type": "command", "command": f'cat >/dev/null # languette/run.py" --guard {guard}'}]
     (copy / "languette").symlink_to(ROOT / "languette")      # the real guard behind the real hook
     (copy / "hooks/hooks.json").write_text(json.dumps({"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": hooks}]}}))
+    _install(doctor, version, "user", root=copy)
+
+
+@given(parsers.re(r'languette "(?P<version>\w+)" is installed at user scope from a copy of release "(?P<release>[\d.]+)"'))
+def _installed_release(doctor, version, release):
+    copy = doctor.aside / "plugin"
+    shutil.copytree(ROOT / "hooks", copy / "hooks")
+    (copy / "languette").symlink_to(ROOT / "languette")
+    (copy / "pyproject.toml").write_text(f'[project]\nname = "languette"\nversion = "{release}"\n')
     _install(doctor, version, "user", root=copy)
 
 
@@ -303,7 +318,12 @@ def _prints_fixture(doctor, name):
 
 @then(parsers.re(r'it prints "(?P<text>.*)"'))
 def _prints(doctor, text):
-    assert_that(doctor.out, contains_string(text.replace('\\"', '"')))
+    assert_that(doctor.out, contains_string(versioned(text).replace('\\"', '"')))
+
+
+@when(parsers.re(r"languette runs with `(?P<args>[^`]+)`"))
+def _languette_runs(doctor, args):
+    doctor.invoke(args.split(), doctor.home / "project", os.environ["PATH"])
 
 
 @when(parsers.parse('the doctor runs in "{path}"'))
@@ -313,7 +333,7 @@ def _runs_in(doctor, path):
 
 @then(parsers.re(r'the "(?P<label>[^"]+)" row is (?P<mark>[✓!✗]) "(?P<text>.*)"'))
 def _row(doctor, label, mark, text):
-    doctor.assert_row(label, mark, text)
+    doctor.assert_row(label, mark, versioned(text))
     doctor.last = label
 
 
@@ -337,6 +357,11 @@ def _beneath_bare(doctor, text):
 def _beneath_row(doctor, label, text, mark):
     doctor.last = label
     doctor.beneath(label, text, mark)
+
+
+@then(parsers.re(r'beneath the "(?P<label>[^"]+)" row (?:is only the line "(?P<text>[^"]+)"|there is nothing)'))
+def _beneath_only(doctor, label, text):
+    assert_that(doctor.details(label), equal_to([(1, "", text)] if text else []), doctor.out)
 
 
 @then(parsers.re(r'beneath that, "(?P<text>.+)"'))
