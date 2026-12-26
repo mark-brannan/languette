@@ -367,7 +367,6 @@ Feature: guard-review-threads
       | gh api "$BASE/graphql/" -f id=PRRT_t1                                                            |
       | gh api "$BASE/graphql?x=1" -f id=PRRT_t1                                                         |
 
-    @also_guard-bypass-ruleset
     Examples:
       | command                                                                                          |
       | gh "$S" graphql -f query='mutation{resolveReviewThread(input:{threadId:"PRRT_t1"}){thread{id}}}'  |
