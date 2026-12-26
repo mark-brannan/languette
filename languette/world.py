@@ -212,7 +212,10 @@ class World:
             rest = "/" + base + rest
             p = head or "/"
         r = os.path.realpath(p)
-        return ("" if r == "/" else r) + rest
+        got = ("" if r == "/" else r) + rest
+        if ".." in rest.split("/"):            # it steps back out of a missing part, maybe onto a link
+            return self._physical(paths.lexical(got))
+        return got
 
     def _run(self, cwd, timeout, *argv):
         r = self._program(list(argv), timeout, cwd=cwd)
