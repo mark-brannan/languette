@@ -450,11 +450,6 @@ MESSAGES = {
         "PRs or merge requests based on it can't be listed. Deleting a branch an open PR points at closes that "
         "PR silently."
     ),
-    "sb_no_timeout": (
-        "{guard}: allowed, but unchecked: this deletes a remote branch, and neither `timeout` nor `gtimeout` is "
-        "installed (macOS: `brew install coreutils`), so the open-PR list can't be read without risking a hang. "
-        "Deleting a branch an open PR points at closes that PR silently; check:\n{list}"
-    ),
     "sb_unparsed": (
         "{guard}: allowed, but unchecked: this deletes remote branch `{b}`, and the open-PR list could not be "
         "parsed. Deleting a branch an open PR points at closes that PR silently."
