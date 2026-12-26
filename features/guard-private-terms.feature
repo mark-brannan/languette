@@ -803,7 +803,6 @@ Feature: guard-private-terms
         | gh pr review 9 -R o/r --approve --body "ok from acct-4471"           | acct-4471            |
         | gh issue close 3 -R o/r -c "moved to Wanderlust log"                 | Wanderlust           |
 
-      @also_guard-bypass-ruleset
       Examples:
         | command                                                              | term                 |
         | gh pr merge 5 -R o/r --squash -b "tested on wanderlust"              | Wanderlust           |

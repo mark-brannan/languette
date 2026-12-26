@@ -256,7 +256,6 @@ Feature: guard-git-stacked-base
       | gh api repos/o/r/git/refs/heads/claude/base-branch    | a GET                                |
       | echo 'git push origin --delete claude/base-branch'    | a deletion quoted into prose         |
 
-    @also_guard-bypass-ruleset
     Examples:
       | command                                               | note                                 |
       | git push origin main                                  | not a deletion                       |

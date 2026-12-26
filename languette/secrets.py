@@ -13,6 +13,7 @@ Three layers, in the order prior art (gitleaks, detect-secrets) uses them:
   an `=`, `?`, `&` or `{` (`?api_key=v`), or follows an option that
   names a credential (`--password`, `--token`, `-u user:pass`), or is a URL
   with a password;
+  A guard passes a context hit: it may be a name or a made-up value. A writer masks it;
 - entropy: only confirms a shape or context hit, never fires alone, so
   `GITHUB_TOKEN=ghp_xxxxxxxx...` (a placeholder) is no finding.
 

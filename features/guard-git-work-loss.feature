@@ -131,7 +131,6 @@ Feature: guard-git-work-loss
       | git push -u origin claude/foo                                     | is silent |                          |
       | git push --force-with-lease --force-if-includes origin claude/foo | is silent |                          |
 
-    @also_guard-bypass-ruleset
     Examples:
       | command                                                           | verdict   | note                     |
       | git push --force-with-lease origin main                           | asks      | force to main            |
@@ -481,7 +480,6 @@ Feature: guard-git-work-loss
       """
     Then the guard is silent
 
-  @also_guard-bypass-ruleset
   Scenario: a backtick code span in an unquoted heredoc body is run by the shell
     When the agent runs:
       """
@@ -570,7 +568,6 @@ Feature: guard-git-work-loss
       | command                                            | verdict   | note                            |
       | sudo apt-get install -y git                        | is silent | git as an argument              |
 
-    @also_guard-bypass-ruleset
     Examples:
       | command                                            | verdict   | note                            |
       | git push --force-w origin main                     | asks      | the same, to main               |

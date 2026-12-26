@@ -63,17 +63,6 @@ body_not_heredoc: is changed in this same command, and not from a heredoc that i
 body_unreadable: cannot be read
 ```
 
-## br
-
-```
-br_alias: a `-c` override of an alias or a URL rewrite can turn any subcommand into a push, or any remote into another
-br_sub_live: the subcommand `{x}` is built at run time
-br_remote_live: the remote `{remote}` is built at run time
-br_refspec_live: the refspec `{refspec}` is built at run time, so where it lands can't be read
-br_merge_live: a `gh pr merge` word is built at run time and could be `--admin`
-br_gh_live: the `gh` subcommand is built at run time and could be `pr merge --admin`
-```
-
 ## bypass
 
 ```
@@ -102,9 +91,8 @@ cron_remove: `crontab -r` is blocked: it deletes the whole crontab with no undo.
 ## cross
 
 ```
-cross_session_ask: {guard}: a message to {target}, which may be another of the user's sessions, leaves this one: {first_line}
 cross_session_way_out: Ask the user to send it themselves, or from a session that has not read untrusted content; /clear starts this one afresh.
-cross_session_deny: {guard}: a message to {target} is blocked: {why}, and in {mode} no prompt can show the user what leaves the session. {way_out}
+cross_session_deny: {guard}: a message to {target} is blocked: this session read untrusted content ({read}), and in {mode} no prompt can show the user what leaves the session. {way_out}
 ```
 
 ## disks
@@ -267,7 +255,7 @@ pt_body_file: {guard}: allowed, but unchecked: --body-file {bad} cannot be read 
 pt_terms_file: {guard}: the {option} option names {path}, which {why}, so text bound for a public repo cannot be judged, and every post to one is denied until it can be. Fix the path in the plugin's {option} option (/plugin configure languette@languette) or the file; a file with no terms in it is valid. To post without the check, {to_private}.
 pt_terms_default: {guard}: the {option} option is unset, so {path} is read, and it {why}: text bound for a public repo cannot be judged, and every post to one is denied until it can be. Fix or remove that file, or set the {option} option (/plugin configure languette@languette); a file with no terms in it is valid. To post without the check, {to_private}.
 pt_redacted: {guard}: the text about to be posted to a public repo held private detail. It is redacted ({changes}) and the call goes through with the replacements.
-pt_by_hand: {guard}: the text about to be posted to a public repo holds private detail to redact ({changes}), and the command is too tangled to rewrite safely: the same text stands outside what is posted, or this Claude Code cannot rewrite a call. Make the substitutions by hand, writing each replacement where its term was, and resend. To post without the check, {to_private}.
+pt_by_hand: {guard}: the text about to be posted to a public repo holds private detail to redact ({changes}), and the command is too tangled to rewrite safely: the same text stands outside what is posted, part of what is posted cannot be read, or this Claude Code cannot rewrite a call. Make the substitutions by hand, writing each replacement where its term was, and resend. To post without the check, {to_private}.
 pt_file_redact: {guard}: a file in the post ({files}) holds private detail to redact ({changes}), including a home directory, a hostname or an address, or a term of your redacted terms file. A redaction rewrites the call, never a file's contents. Make the substitutions in the file, then repeat the post, or post the text inline. To post without the check, {to_private}.
 pt_hits: {guard}: the text about to be posted to a public repo contains blocked term(s): {hits}. Private detail does not go on public GitHub, ever -- it stays in GitHub's history. Either {to_private} and link it from here, or rewrite the body without the term. Do not paraphrase it into something recognisable.
 ```
@@ -319,18 +307,8 @@ rules_cannot_look: the payload's cwd {cwd!r} is not a directory, so the repo's l
 
 ```
 ruleset_admin: guard-bypass-ruleset: `gh pr merge --admin` merges past the PR's required reviews and checks on the user's bypass. Merge without --admin, or with --auto to merge once the checks pass. Bypassing is the user's to do, from their own terminal.
-ruleset_head_unknown: guard-bypass-ruleset: this {prog} push sends the current branch, and the hook can't tell which branch that is (another directory, or a detached HEAD), so it can't check whether the push goes around a rule that requires a pull request. Name the branch, written out: `{prog} push {remote} <branch>`.
-ruleset_heads_unknown: guard-bypass-ruleset: this vcsh push sends the current branch of every repository, and the hook can't tell which branches those are, so it can't check whether a push goes around a rule that requires a pull request. Push one repository at a time, its branch written out: `vcsh <repo> push <remote> <branch>`.
-ruleset_repo_unknown: guard-bypass-ruleset: this pushes to `{branch}` through remote `{remote}`, in a repository the hook can't find (a cd or -C it can't follow, or GIT_DIR), so it can't ask GitHub whether `{branch}` requires a pull request. An agent that pushes with your credentials can use your bypass. Run it from the repository, or with -C and its path written out.
 ruleset_needs_pr: guard-bypass-ruleset: `{branch}` on {slug} requires a pull request, and this push would go around it on the user's bypass. Push a branch and open a PR. A direct push is the user's to make, from their own terminal.
 ruleset_needs_mr: guard-bypass-ruleset: `{branch}` on {slug} is a protected branch no role may push to, so it takes a merge request, and this push would go around it on the user's bypass. Push a branch and open a merge request. A direct push is the user's to make, from their own terminal.
-ruleset_gitlab_silent: guard-bypass-ruleset: this pushes to `{branch}` on {slug}, and GitLab couldn't say whether `{branch}` takes a merge request (glab missing, signed out, offline or an error):
-      glab api projects/{slug_q}/protected_branches/{branch_q}
-    An agent that pushes with your credentials can use your bypass.
-ruleset_github_silent: guard-bypass-ruleset: this pushes to `{branch}` on {slug}, and GitHub couldn't say whether `{branch}` requires a pull request (gh missing, signed out, offline or an error):
-      gh api repos/{slug}/rules/branches/{branch_q}
-    An agent that pushes with your credentials can use your bypass.
-ruleset_refused: guard-bypass-ruleset: {refused}, so the hook can't check whether it goes around a rule that requires a pull request. An agent that pushes with your credentials can use your bypass.
 ```
 
 ## sb
@@ -390,7 +368,6 @@ sec_entropy: {where}.entropy must be a number >= 0
 secrets_way_out: Keep the value out of the command: read it from the environment (`"$TOKEN"`), a file (`--password-file`, `gh auth login --with-token < file`) or the tool's own credential store, so the secret is not in the transcript or in what the command writes.
 secrets_config: guard-secrets: {config} is {err}, so the project's secret patterns cannot be read. Fix the file; until then every Bash command is denied.
 secrets_shape: guard-secrets: the command holds what looks like a credential: {found}. A secret pasted into a command is in the transcript and in anything it writes or posts. {way_out}
-secrets_context: guard-secrets: a value here is named as a credential: {found}. If it is a real secret, say no and keep it out of the command. {way_out}
 ```
 
 ## signature

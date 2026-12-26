@@ -79,7 +79,6 @@ Feature: guard-bypass-labels
         | gh pr edit 12 --add-label churn\-ok                          |
         | gh pr edit 12 --add-label churn-ok 2>/dev/null               |
 
-      @also_guard-bypass-ruleset
       Examples:
         | command                                                      |
         | bash -c 'git push && gh pr edit 12 --add-label churn-ok'     |
