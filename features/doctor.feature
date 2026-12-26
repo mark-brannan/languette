@@ -537,6 +537,55 @@ Feature: doctor
     And it prints "to fix: give one of them its own approve_label, in ~/project/.languette/ask-first.json or ~/.config/languette/ask-first.json"
     And the doctor exits 0
 
+  # The two allow lists set in the environment, judged by the guard that reads each.
+  Scenario: an allow list that parses is a ✓ line with its entries
+    Given languette "cd31356ad5db" is installed at user scope
+    And the doctor's environment sets LANGUETTE_RM_ALLOW to "build:/srv/agent-area"
+    And the doctor's environment sets LANGUETTE_PERM_ALLOW to "/srv/shared"
+    When the doctor runs
+    Then the "configs" row is ✓ "every option loads as its guard reads it; no .languette/ files"
+    And beneath it "LANGUETTE_RM_ALLOW: build, /srv/agent-area" is ✓ and "LANGUETTE_PERM_ALLOW: /srv/shared" is ✓
+    And beneath that, "read from this shell's environment; a value set only in Claude Code's settings is not seen here"
+    And the doctor exits 0
+
+  Scenario Outline: an allow list its guard refuses fails the row, with the guard's reason
+    Given languette "cd31356ad5db" is installed at user scope
+    And the doctor's environment sets <name> to "<value>"
+    When the doctor runs
+    Then the "configs" row is ✗ "1 allow list its guard refuses"
+    And beneath it "<name>: <why>" is ✗
+    And beneath that, "read from this shell's environment; a value set only in Claude Code's settings is not seen here"
+    And the doctor exits 1
+
+    Examples:
+      | name                 | value    | why                                                    |
+      | LANGUETTE_RM_ALLOW   | rel/path | 'rel/path' is neither a bare name nor an absolute path |
+      | LANGUETTE_RM_ALLOW   | build:   | an empty entry                                         |
+      | LANGUETTE_PERM_ALLOW | build    | 'build' is not an absolute path                        |
+
+  Scenario: a refused allow list and a refused option are both counted
+    Given languette "cd31356ad5db" is installed at user scope
+    And the languette options are `{"signed_comments_signature": "("}`
+    And the doctor's environment sets LANGUETTE_RM_ALLOW to "rel/path"
+    When the doctor runs
+    Then the "configs" row is ✗ "1 option its guard refuses; 1 allow list its guard refuses"
+    And the doctor exits 1
+
+  Scenario: a malformed allow list whose guard is off is a warning
+    Given languette "cd31356ad5db" is installed at user scope
+    And the languette options are `{"guard_permissions": false}`
+    And the doctor's environment sets LANGUETTE_PERM_ALLOW to "build"
+    When the doctor runs
+    Then the "configs" row is ! "every option loads as its guard reads it; no .languette/ files"
+    And beneath it "LANGUETTE_PERM_ALLOW: 'build' is not an absolute path; guard_permissions is off, so nothing reads it" is !
+    And the doctor exits 0
+
+  Scenario: with neither allow list set, the configs row names neither
+    Given languette "cd31356ad5db" is installed at user scope
+    When the doctor runs
+    Then the "configs" row is ✓ "every option loads as its guard reads it; no .languette/ files"
+    And beneath the "configs" row there is nothing
+
   Scenario: guard-signed-comments on with no signature is a warning with an example, and writes nothing
     Given languette "cd31356ad5db" is installed at user scope
     And the languette options are `{"guard_signed_comments": true}`

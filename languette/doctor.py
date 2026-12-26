@@ -19,7 +19,8 @@ one on a yes; --redact prints what a post would become. Every other config, each
 each file under .languette/, is judged by its guard's own loader (languette/loaders.py); an
 option it refuses is offered back at its default as a diff, written through `languette config`
 on a yes; the user's own ask-first and deny-always lists are judged the same way, and a broken one
-gets the way to mend it. Standard library only.
+gets the way to mend it. So are the two allow lists read from the environment, the doctor's own.
+Standard library only.
 """
 
 import json
@@ -596,6 +597,7 @@ def beside_rows(cwd):
 # --- every other config, through its guard's own loader ---------------------
 
 DENIES_ALL = "every Bash command is denied"
+OWN_ENV = "read from this shell's environment; a value set only in Claude Code's settings is not seen here"
 SIGNATURE_EXAMPLE = "🤖 .+ · {session}"   # a last line like `🤖 claude-opus-5-5 · high · 5a74df74`
 
 
@@ -611,10 +613,12 @@ def refused_options(options):
 
 
 def configs_row(options, cwd):
-    """(mark, "configs", text, lines): each installed option, each file under .languette/ and each
-    of the user's own lists judged by its guard's own loader. A file that does not load is a ✗
-    while its guard is on, since every Bash command is denied until it does; off, a !. A file no
-    guard reads is a !, and so is an approve_label the user's ask-first list and the repo's share."""
+    """(mark, "configs", text, lines): each installed option, each file under .languette/, each
+    of the user's own lists and each allow list in the environment judged by its guard's own
+    loader. A file that does not load is a ✗ while its guard is on, since every
+    Bash command is denied until it does; off, a !. An allow list its guard refuses is marked the
+    same way. A file no guard reads is a !, and so is an approve_label the user's ask-first list
+    and the repo's share."""
     from languette import loaders
     from languette.engine import one_line   # a repo's file supplies the loader's message
     lines, deny_all, refused = [], [], refused_options(options)
@@ -624,12 +628,21 @@ def configs_row(options, cwd):
         lines.append(line(WARN, "guard-signed-comments is on with no signed_comments_signature: only the account is checked",
                           line("", f"to check the signature too: languette config signed_comments_signature='{SIGNATURE_EXAMPLE}'")))
     env = host.guard_env(options)
+    bad_allow = 0
+    for name, entries, opt, why in loaders.allow_lists(env):
+        if why is None:
+            lines.append(line(OK, f"{name}: {', '.join(entries)}", line("", OWN_ENV)))
+        elif is_on("=", options.get(opt)):
+            bad_allow += 1
+            lines.append(line(FAIL, f"{name}: {one_line(why)}", line("", OWN_ENV)))
+        else:
+            lines.append(line(WARN, f"{name}: {one_line(why)}; {opt} is off, so nothing reads it", line("", OWN_ENV)))
     try:
         files = loaders.repo_files(cwd, env)
         user = loaders.user_files(env)
         shared = loaders.shared_labels(cwd, env)
     except Exception as e:  # noqa: BLE001 -- what the doctor cannot read is a ! row
-        return WARN, "configs", f".languette/ could not be read ({type(e).__name__}: {one_line(str(e))})", lines
+        return FAIL if bad_allow else WARN, "configs", f".languette/ could not be read ({type(e).__name__}: {one_line(str(e))})", lines
     for path, opt, why in user + files:
         where = host.tilde(path)
         mend = [line("", f"to fix: edit {where} until `languette doctor` shows it ✓, or move it aside "
@@ -650,8 +663,10 @@ def configs_row(options, cwd):
                                    f"or {host.tilde(where[0])}")))
     if deny_all:
         return FAIL, "configs", f"{DENIES_ALL} until {', '.join(deny_all)} loads", lines
-    if refused:
-        return FAIL, "configs", f"{len(refused)} option{'' if len(refused) == 1 else 's'} its guard refuses", lines
+    if refused or bad_allow:
+        counts = [f"{n} {what}{'' if n == 1 else 's'} its guard refuses"
+                  for n, what in ((len(refused), "option"), (bad_allow, "allow list")) if n]
+        return FAIL, "configs", "; ".join(counts), lines
     n = len(files)
     text = f"every option and {n} file{'' if n == 1 else 's'} under .languette/ load as their guards read them" \
         if n else "every option loads as its guard reads it; no .languette/ files"

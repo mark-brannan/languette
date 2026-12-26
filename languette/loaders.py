@@ -1,14 +1,15 @@
 """Every languette config read through its guard's own loader, for the commands that judge one
 outside a hook: `languette config` before it writes an option, the doctor over every option,
-every file under `.languette/` and the user's own lists beside them. The guard's code is what refuses, so neither command can store
-or pass a value the guard would refuse. Like the doctor, this sits outside the guard pipeline:
-no guard imports it. Standard library only.
+every file under `.languette/`, the user's own lists beside them and the allow lists set in the
+environment. The guard's code is what refuses, so neither command can store or pass a value the
+guard would refuse. Like the doctor, this sits outside the guard pipeline: no guard imports it. Standard library only.
 """
 
+import functools
 import os
 import re
 
-from languette import comment_posts, engine, host, listed_runs, paths, scan, secrets, terms, verdict
+from languette import comment_posts, engine, host, listed_runs, paths, primitives, scan, secrets, terms, verdict
 from languette.rules import deny_always
 
 # A repo's file under .languette/ -> (the option that switches its guard, its loader: path -> generator).
@@ -21,6 +22,12 @@ REPO_FILES = {
 REPO_DIR = ".languette"
 # The user's own files, in paths.user_config, read in every repo beside the repo's own, and by the same loader.
 USER_FILES = (listed_runs.USER, deny_always.RULE_SET["user"])
+# An allow list set in the environment -> (the option that switches its guard, its parser as that guard calls it).
+# One that is malformed denies every sweep its guard judges.
+ALLOW_LISTS = {
+    "LANGUETTE_RM_ALLOW": ("guard_recursive_delete", functools.partial(paths.parse_allow, bare_names=True)),
+    "LANGUETTE_PERM_ALLOW": ("guard_permissions", primitives._perm_allow),
+}
 
 
 def drive(gen, env):
@@ -74,6 +81,21 @@ def _why(load, path, env):
     except Exception as e:  # noqa: BLE001 -- Refuse, or the world's own read error
         return str(e)
     return None
+
+
+def allow_lists(env):
+    """[(name, its entries, the option of the guard that reads it, why that guard refuses it or
+    None)]: each of ALLOW_LISTS set in `env`, judged as its guard judges a command with no target."""
+    out = []
+    for name, (opt, parse) in ALLOW_LISTS.items():
+        value = env.get(name)
+        if not value:                          # empty is unset, as the guard reads it
+            continue
+        parsed = {"home": env["HOME"], "allow": value, "targets": [], "refused": None, "bases": []}
+        found = drive(verdict.planned(None, lambda _: parsed, lambda p: paths.plan_targets(p, parse),
+                                      lambda p, a: paths.judge_targets(p, a, name, parse, lambda _, err: err, None)), env)
+        out.append((name, value.split(":"), opt, found["additionalContext"] if found else None))
+    return out
 
 
 def shared_labels(cwd, env):
