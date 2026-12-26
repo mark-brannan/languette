@@ -268,6 +268,8 @@ Feature: guard-bypass-ruleset
       | vcsh push                         | vcsh push pushes every repository, which cannot be read |
       | vcsh pus origin feature           | the same, abbreviated, whatever follows |
       | vcsh dots push origin main        | a vcsh repository that has no git dir here |
+      | config push origin main           | a bare-repo alias, whose repository only the shell knows |
+      | config push                       | the same, bare |
 
     Examples:
       | command                           | note                                  |

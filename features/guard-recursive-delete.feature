@@ -101,6 +101,7 @@ Feature: guard-recursive-delete
       | if true; then rm -rf examples; fi             |                                                |
       | time rm -rf examples                          |                                                |
       | chronic rm -rf examples                       | an unknown wrapper                             |
+      | config rm -rf examples                        | a guessed git alias is no git parent           |
       | find examples -type f -delete                 |                                                |
       | rm -rf node_modules & rm -rf examples         | after &                                        |
       | { rm -rf examples; }                          | in a brace group                               |

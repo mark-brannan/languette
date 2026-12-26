@@ -10,9 +10,17 @@ from collections import namedtuple
 
 # The tools that run git. home: its work tree is always $HOME, wherever it runs.
 # repo: it takes the name of one of its repositories before the git arguments.
-Wrapper = namedtuple("Wrapper", "home repo")
-GIT_WRAPPERS = {"git": Wrapper(False, False), "yadm": Wrapper(True, False), "vcsh": Wrapper(True, True)}
-GIT = re.compile(r"(?:^|/)(?:" + "|".join(GIT_WRAPPERS) + r")\Z")
+# alias: a name a shell alias gives git, not a program: the bare-repository setup
+# (`alias config='git --git-dir=$HOME/.cfg --work-tree=$HOME'`), under the names its
+# common write-ups use. The user's shell files are not read, so the name is a guess:
+# it counts only where the current shell expands an alias (texts.cmd_index), behind
+# any real wrapper's word, is never run by a guard, and never makes what follows it
+# read as prose. GIT matches no alias, so a pattern of anyone else's meets none either.
+Wrapper = namedtuple("Wrapper", "home repo alias", defaults=(False,))
+GIT_WRAPPERS = {"git": Wrapper(False, False), "yadm": Wrapper(True, False), "vcsh": Wrapper(True, True),
+                "config": Wrapper(True, False, True), "dotfiles": Wrapper(True, False, True)}
+GIT_ALIASES = frozenset(w for w, row in GIT_WRAPPERS.items() if row.alias)
+GIT = re.compile(r"(?:^|/)(?:" + "|".join(w for w in GIT_WRAPPERS if w not in GIT_ALIASES) + r")\Z")
 GH = re.compile(r"(?:^|/)gh\Z")
 GLAB = re.compile(r"(?:^|/)glab\Z")
 # Either forge's client (docs/design/forges.md); client() says which a word is.
@@ -51,7 +59,7 @@ GIT_SUB_VALUE = {
     "am": frozenset("-C -p --quoted-cr --whitespace --directory --exclude --include --patch-format".split()),
 }
 PROSE = frozenset("grep egrep fgrep rg ag ack echo printf gh glab sed awk jq yq "
-                  "cat tee test [ diff sort head tail wc tr cut less more".split()) | frozenset(GIT_WRAPPERS)
+                  "cat tee test [ diff sort head tail wc tr cut less more".split()) | (frozenset(GIT_WRAPPERS) - GIT_ALIASES)
 # Process tools name a script to find it, not to run it.
 PROSE_PROCESS = PROSE | frozenset("pkill pgrep killall ps lsof fuser which type".split())
 LAUNCH = frozenset("npx bunx pnpm yarn bun".split())

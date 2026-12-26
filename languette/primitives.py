@@ -218,7 +218,8 @@ def pipe_to_shell(doc):
 # gathers the targets, paths.check_targets asks the world where each really is.
 _FIND = re.compile(r"(?:^|/)find\Z")
 _RM = re.compile(r"(?:^|/)rm\Z")
-_RM_PARENTS = re.compile(r"^(?:" + "|".join(sw.GIT_WRAPPERS) + r"|svn|hg|jj|gsutil)\Z")
+# A guessed git alias (`config rm -rf ~`) is no parent: the guess never lets an rm through.
+_RM_PARENTS = re.compile(r"^(?:" + "|".join(sw.GIT_WRAPPERS.keys() - sw.GIT_ALIASES) + r"|svn|hg|jj|gsutil)\Z")
 # Adding a name is a PR, not a judgment call in a session.
 #   node_modules   npm/yarn/pnpm install output, most JS repos
 #   dist           tsc/vite/webpack build output

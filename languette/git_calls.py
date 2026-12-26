@@ -1,5 +1,5 @@
 """A git call's words, read once (GitCall): the wrapper that runs it (git,
-yadm, vcsh), its repository, global options, `-c` values, the places it is
+yadm, vcsh, a bare-repo alias's name), its repository, global options, `-c` values, the places it is
 pointed at, subcommand and operands; and the plain git that stands in for a
 wrapper. Beside it, the readers every git walk shares: git's long-option
 abbreviation (long_option, over GIT_LONG) and git add's options (add_options).
@@ -14,7 +14,7 @@ from .verdict import Refuse
 
 
 def git_wrapper(word):
-    """(name, row) of the GIT_WRAPPERS entry a word that GIT matched names."""
+    """(name, row) of the GIT_WRAPPERS entry a word that cmd_index found for GIT names."""
     name = basename(word)
     return name, GIT_WRAPPERS[name]
 
@@ -310,8 +310,11 @@ def wrapper_git(wrapper, repo, env):
     None when no such call can be made safely. A guard never runs vcsh, whose verbs change the
     system: it runs git against the repository's own git dir, the one vcsh keeps under
     $XDG_CONFIG_HOME/vcsh/repo.d (VCSH_REPO_D and vcsh's config file are not read), with the work
-    tree at $HOME. A name that is a vcsh verb or a path, or an environment that does not say where, is None."""
+    tree at $HOME. A name that is a vcsh verb or a path, or an environment that does not say where, is None.
+    So is a git alias's name: only the user's shell knows its repository, and the word, run, may be any program."""
     name, row = git_wrapper(wrapper)
+    if row.alias:
+        return None
     if not row.repo:
         return name, ()
     home = env.get("HOME") or ""
