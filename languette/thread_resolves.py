@@ -107,7 +107,7 @@ def _calls(doc, command, cwd, home):
                     return
                 try:
                     ok = alone and (p.startswith("/") or bool(home if p.startswith("~") else cwd))
-                    rec[key].append(paths.resolve(p, False, cwd, home, moved) if ok else None)
+                    rec[key].append(paths.resolve(p, paths.PATTERN, cwd, home, moved) if ok else None)
                 except paths.Unresolved:
                     rec[key].append(None)
 

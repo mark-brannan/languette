@@ -183,6 +183,12 @@ Feature: guard-recursive-delete
       | rm -rf "/home/user/private dir"            | denies    | a quoted literal                                  |
       | rm -rf '/home/user/$x'                     | denies    | a $ in single quotes is a character               |
       | rm -rf "$D/private dir"                    | is silent | a live $ in the quotes                            |
+      | rm -rf "$HOME"/*                           | denies, naming "that is $HOME itself" | the glob is outside the quotes |
+      | rm -rf "$HOME/*"                           | denies, naming "only the scratchpad" | one file named *, in $HOME |
+      | rm -rf "/tmp/*"                            | is silent | one file named *, in /tmp                         |
+      | rm -rf ~/'a b'                             | denies, naming "{HOME}/a b" | the ~ is outside the quotes |
+      | rm -rf "~/x"                               | is silent | a directory named ~, in /tmp                      |
+      | rm -rf "$HOME"/x*                          | is silent | a glob inside a name                              |
       | find . -type d -exec rm -rf '{}' +         | is silent | {} is what find puts there, quoted or not         |
       | S=/home/user/x; rm -rf $S/y                | denies    | a variable the command set to a path              |
       | rm -rf $S/y                                | is silent | one it did not set                                |

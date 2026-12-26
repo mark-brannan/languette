@@ -63,19 +63,23 @@ def word_path(word, cwd, home, live=True, tilde=True, names=None):
     return lexical(cwd + "/" + p) if cwd else None
 
 
-def resolve(word, quoted, cwd, home, moved, live=True):
-    """One word of a command, as the absolute path it names, or Unresolved. A last segment of
-    `*` is everything in the directory before it, so it names that directory. A `quoted` word's
-    glob and brace characters are literal, and so are a `$` and a backtick where it is not `live`.
-    `{}` is what find -exec and xargs put there, quoted or not. A `..` is kept: only the
-    filesystem says what it steps out of when a link stands before it."""
-    t = re.sub(r"(\A|/)\*/?\Z", r"\1.", word)
-    if "{}" in t or (live and re.search(r"[$`]", t)) or (not quoted and re.search(r"[*?\[{}\t\n\r]", t)):
+PATTERN = "~*?[{"                               # what the shell expands in an unquoted word
+
+
+def resolve(word, bare, cwd, home, moved, live=True):
+    """One word of a command, as the absolute path it names, or Unresolved. `bare` holds the
+    PATTERN characters that stand unquoted in it (Scan.bare); any other is literal, and so are a
+    `$` and a backtick where the word is not `live`. A last segment of `*` is everything in the
+    directory before it, so it names that directory. `{}` is what find -exec and xargs put
+    there, quoted or not. A `..` is kept: only the filesystem says what it steps out of when a
+    link stands before it."""
+    t = re.sub(r"(\A|/)\*/?\Z", r"\1.", word) if "*" in bare else word
+    if "{}" in t or (live and re.search(r"[$`]", t)) or any(c in t for c in bare if c != "~"):
         raise Unresolved(word)
-    if home and (t == "~" or t.startswith("~/")):
+    if "~" in bare and t.startswith("~"):
+        if not home or t[1:2] not in ("", "/"):
+            raise Unresolved(word)             # another user's home, or $HOME unknown
         t = home + t[1:]
-    elif "~" in t:
-        raise Unresolved(word)
     if not t.startswith("/"):
         if moved:
             raise Unresolved(word)
@@ -83,9 +87,9 @@ def resolve(word, quoted, cwd, home, moved, live=True):
     return "/" + "/".join(s for s in t.split("/") if s not in ("", "."))
 
 
-def resolve_target(word, quoted, cwd, home, moved, live=True):
+def resolve_target(word, bare, cwd, home, moved, live=True):
     """resolve, for a guard that judges a target: `/` and $HOME itself are Barred."""
-    t = resolve(word, quoted, cwd, home, moved, live)
+    t = resolve(word, bare, cwd, home, moved, live)
     if lexical(t) == "/":
         raise Barred(say("rd_root"))
     if home and lexical(t) == lexical(home):

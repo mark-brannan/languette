@@ -250,7 +250,12 @@ class _TargetJudge:
 
     def target(self, s, idx, what):
         raw = s.q[idx] if s.k[idx] == "q" else s.w[idx]
-        self.name(self.filled(s, idx, raw), raw, what, s.quoted[idx], s.live[idx])
+        self.name(self.filled(s, idx, raw), raw, what, self.bare(s, idx), s.live[idx])
+
+    @staticmethod
+    def bare(s, idx):
+        """Scan.bare of the word at idx; an unquoted variable's value is read for a glob as well."""
+        return s.bare[idx] + ("*?[" if s.live[idx] and not s.quoted[idx] else "")
 
     def filled(self, s, idx, raw):
         """`raw`, from the word at idx, with $HOME and what the command itself set filled in."""
@@ -259,11 +264,11 @@ class _TargetJudge:
         names = {**({} if self.home_set or not self.home else {"HOME": self.home}), **self.known}
         return sw.VAR_REF.sub(lambda m: names.get(m.group(1) or m.group(2), m.group(0)), raw)
 
-    def name(self, word, raw, what, quoted=False, live=False):
+    def name(self, word, raw, what, bare="", live=False):
         """Judge the target `word`, shown as `raw`, from each directory it may be read in; one
         unknown directory leaves a relative target unresolved."""
         try:
-            found = {self.resolve(word, quoted, d or "/", self.home, d is None, live) for d in self.dirs}
+            found = {self.resolve(word, bare, d or "/", self.home, d is None, live) for d in self.dirs}
         except paths.Unresolved:
             return self.unsure(raw, what)
         except paths.Barred as e:
@@ -326,7 +331,7 @@ class _TargetJudge:
         at, raw = found
         word = self.filled(s, at, raw)
         try:
-            return frozenset(paths.resolve(word, s.quoted[at], h or "/", self.home, h is None, s.live[at]) for h in dirs)
+            return frozenset(paths.resolve(word, self.bare(s, at), h or "/", self.home, h is None, s.live[at]) for h in dirs)
         except paths.Unresolved:
             return frozenset([None])
 
