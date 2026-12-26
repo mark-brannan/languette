@@ -305,7 +305,7 @@ def _open_mrs(host, slug, n):
 
 
 def _judge(text, where, guard, forge="github", default=None):
-    """The deny for one body, or None, for an issue whose repo or open PRs nobody can say too. `where` is (host, owner/name) of a bare #N, or None;
+    """The deny for one body, or None; an issue whose repo or open PRs nobody can tell passes. `where` is (host, owner/name) of a bare #N, or None;
     `default` the host an explicit group/project#N is on when `where` gives none."""
     gitlab = forge == "gitlab"
     host, slug = where or (None, None)
