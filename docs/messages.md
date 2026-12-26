@@ -413,6 +413,13 @@ switched: {why} (Setting: {switch}.)
 symlink_out: `{what} {raw}` is blocked: {abs_} resolves through a symlink to {phys}, which is not the scratchpad, /tmp or an agent worktree. {way_out}
 ```
 
+## too
+
+```
+too_many: require-well-formed: this command is too big to check: {err}. Nothing ran. Every quoted string that may run as shell, and every $( ) inside double quotes, is one; the guards read only so many. Split it into several smaller commands, or put the script in a file and run that
+too_deep: require-well-formed: this command is too big to check: {err}. Nothing ran. Every $( ), ( ), {{ }}, backtick, if, case and do adds the depth it stands at, and so does every &&, || and | (a chain nests one level per operator). Split it into several smaller commands, or nest less
+```
+
 ## transcript
 
 ```

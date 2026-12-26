@@ -300,7 +300,7 @@ def parse_targets(doc, name, judge, allow_var):
     except Refuse as e:
         out["refused"] = str(e)
     out.update(home=home, allow=(allow_var and env.get(allow_var)) or None,
-               targets=walker.targets if home else [], bases=own_bases(env, cwd))
+               targets=walker.targets, bases=own_bases(env, cwd))
     return out
 
 

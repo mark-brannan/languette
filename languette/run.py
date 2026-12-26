@@ -7,7 +7,7 @@ registered for its hook event and tool, print one decision.
 names none: one run judges every guard wired for the event and tool whose option
 allows it). Fails closed: an unreadable payload is a deny,
 a Bash command bash itself refuses is a deny (require-well-formed, whichever guard
---guard names; the other guards skip it), one too big to read passes, and a guard that raises is a deny
+--guard names; the other guards skip it), so is one too big to read, and a guard that raises is a deny
 naming the guard. No guard matched, or none objected, is exit 0 with no output;
 a deny outranks an ask.
 Standard library only.
@@ -243,12 +243,13 @@ def _respond(payload, env, only):
         # place under --guard too. One only a stricter or slower parser refused, or
         # any with require-well-formed off, the others read on the awk rung.
         try:
-            refused, malformed = doc.refusal, _on(require_well_formed, env) and doc.malformed
+            refused = doc.refusal
+            malformed = _on(require_well_formed, env) and (isinstance(refused, TooBig) or doc.malformed)
         except Exception:  # noqa: BLE001 -- require-well-formed's own check reports the crash
             refused = malformed = None
         if malformed:
             guards = [require_well_formed]
-        elif isinstance(refused, TooBig):      # no guard can read it, so none judges it
+        elif isinstance(refused, TooBig):      # with require-well-formed off, no guard can read it
             guards = []
     world = World(env, payload)
     world.wants_of = _past_wants(world, env)

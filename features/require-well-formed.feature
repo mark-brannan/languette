@@ -3,7 +3,8 @@ Feature: require-well-formed
   A Bash command the parser refuses, and bash itself refuses too, is denied,
   whole, naming shfmt's line:col and what it found, and saying nothing ran.
   The other guards skip such a command rather than deny it again. One bash
-  accepts, one a parser ran out of time on and one over a limit pass. Without shfmt, a lower rung reads it:
+  accepts and one a parser ran out of time on pass; one too big to read is denied.
+  Without shfmt, a lower rung reads it:
   `bash -n`, else the awk lexer, which refuses only a quote that never closes;
   a pip parser, if installed, adds the column. The line:col deny rows run on
   the shfmt rung only.
@@ -125,26 +126,26 @@ Feature: require-well-formed
       """
     Then the guard is silent
 
-  Scenario Outline: a command over the size or nesting limit; what it cannot tell passes
+  Scenario Outline: a command over the size or nesting limit is denied before any parser reads it
     # A parser's time grows with nesting, so a timeout alone gives a verdict
     # that turns on the machine's load. A limit on the text gives the same
     # verdict everywhere. 10,000 is about 450 ms of shfmt on a quarter CPU;
     # the heaviest of 83,430 past agent commands weighs 1,022.
     When the agent nests `<template>` <n> deep
-    Then the guard is silent
+    Then the guard denies, naming "<found>"
 
     Examples:
-      | template       | n   | note                                 |
-      | echo $({})     | 141 | nested command substitutions         |
-      | true && {}     | 142 | one long chain of &&                 |
-      | if x; then {}; fi | 141 | nested ifs                        |
-      | echo {}{}      | 14  | 98 KB of plain words                 |
+      | template       | n   | found                                     | note                                 |
+      | echo $({})     | 141 | its nesting weighs 10,152, over the limit | nested command substitutions         |
+      | true && {}     | 142 | its nesting weighs 10,295, over the limit | one long chain of &&                 |
+      | if x; then {}; fi | 141 | its nesting weighs 10,152, over the limit | nested ifs                        |
+      | echo {}{}      | 14  | bytes, over the limit of 65,536           | 98 KB of plain words                 |
 
-  Scenario Outline: a command with more nested shell strings than the guards read; what it cannot tell passes
+  Scenario Outline: a command with more nested shell strings than the guards read is denied
     # The guards read the command and 63 strings in it that may run as shell;
     # one past that could be the rm -rf, so the cap denies rather than skip it.
     When the agent runs `<head>`, `<filler>` <n> times, then `<tail>`
-    Then the guard is silent
+    Then the guard denies, naming "more than 63 nested shell strings"
 
     Examples:
       | head         | filler    | n  | tail                  | note                                   |
@@ -152,11 +153,11 @@ Feature: require-well-formed
       | echo note    | "$(true)" | 63 | "$(rm -rf examples)"  | substitutions in a prose-led echo      |
       | bash -c      | "true x"  | 70 | "rm -rf examples"     | well past the cap                      |
 
-  Scenario: nested quoted substitutions past the cap pass
+  Scenario: nested quoted substitutions reach the cap by 8 deep
     # Each level is read again inside the one around it, so the count grows
     # faster than the depth: 6 deep is 29 to 47 strings, 7 deep 42 or past the cap.
     When the agent nests `echo "$({})"` 8 deep
-    Then the guard is silent
+    Then the guard denies, naming "more than 63 nested shell strings"
 
   Scenario: a command at the cap reads as usual
     When the agent runs `eval`, `"true x"` 63 times, then `true`

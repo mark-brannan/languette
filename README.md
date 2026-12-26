@@ -202,7 +202,7 @@ In a replay of 101,671 agent commands, about 1 in 3,000 didn't parse, and
 each [would have broken](features/require-well-formed.feature).
 Bash runs a broken command in part, the lines before the error or prose in
 backticks as a command; the deny stops all of it, so the agent looks again.
-A command over 64 KB, or nested too deeply to parse quickly, passes unread.
+A command over 64 KB, or nested too deeply to parse quickly, is denied unread.
 
 ## Not a sandbox
 

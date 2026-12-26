@@ -72,6 +72,18 @@ MESSAGES = {
     "guard_crashed": "{guard}: guard crashed ({kind}: {err}), cannot inspect the command",
     "user_config_nowhere": "neither $HOME nor $XDG_CONFIG_HOME is set, so the user's {name} cannot be looked for: a gate that cannot look fails closed",
     "home_not_absolute": "{guard}: $HOME is not an absolute path, cannot resolve targets",
+    "too_many": (
+        "require-well-formed: this command is too big to check: {err}. Nothing ran. "
+        "Every quoted string that may run as shell, and every $( ) inside double quotes, "
+        "is one; the guards read only so many. Split it into several smaller commands, "
+        "or put the script in a file and run that"
+    ),
+    "too_deep": (
+        "require-well-formed: this command is too big to check: {err}. Nothing ran. "
+        "Every $( ), ( ), {{ }}, backtick, if, case and do adds the depth it stands at, "
+        "and so does every &&, || and | (a chain nests one level per operator). "
+        "Split it into several smaller commands, or nest less"
+    ),
     "unparsed": (
         "require-well-formed: this command does not parse ({rung}: {err}). Nothing ran: "
         "bad input is a deny; fix the syntax and run it again"

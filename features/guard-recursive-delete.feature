@@ -85,6 +85,18 @@ Feature: guard-recursive-delete
       | find -L ~/precious -delete               | denies    | the path after find's own options       |
       | HOME=/tmp/h; rm -rf $HOME/x              | is silent | a HOME the command sets is not the home |
 
+  @also_guard-permissions @also_ask-first @also_deny-always
+  Scenario Outline: with no usable $HOME, a target that does not need it is still judged
+    Given HOME is ""
+    When the agent runs `<command>`
+    Then the guard <verdict>
+
+    Examples:
+      | command         | verdict   | note                       |
+      | rm -rf /        | denies    | the root of the filesystem |
+      | rm -rf /etc     | denies    | none of the agent's own    |
+      | rm -rf ~        | is silent | no telling where ~ is      |
+
   Scenario: a recursive rm on a later line is still seen
     When the agent runs:
       """
