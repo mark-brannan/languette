@@ -249,6 +249,11 @@ def _user_keys(doctor, keys):
     doctor.write_settings({**doctor.settings(), **json.loads(keys)})
 
 
+@given(parsers.parse('the doctor\'s environment sets {name} to "{value}"'))
+def _environment(doctor, name, value):
+    doctor.env[name] = doctor.expand(value)
+
+
 @given(parsers.parse('the project is a git worktree of "{main}"'))
 def _worktree(doctor, main):
     gitdir = Path(doctor.expand(main)) / ".git/worktrees/project"
