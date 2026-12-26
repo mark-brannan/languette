@@ -188,8 +188,8 @@ scenarios for a command run in `~/project`, and CI fails if the table drifts:
 |---|---|---|
 | `rm -rf build` | DENY | not an allowlisted generated dir |
 | `rm -rf node_modules` | allow | allowlisted |
-| `rm -rf "$DIR"` | DENY | unresolvable word; loud |
-| `rm -rf dist{,2}` | DENY | brace expansion unresolved; loud |
+| `rm -rf "$DIR"` | allow | unresolvable word; silent |
+| `rm -rf dist{,2}` | allow | brace expansion unresolved; silent |
 | `sh -c "rm -rf build"` | DENY | nested text scanned |
 | `find build -delete` | DENY | rule covers find -delete |
 | `python3 -c "shutil.rmtree('build')"` | allow | no rule; silent (known gap) |

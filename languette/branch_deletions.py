@@ -18,14 +18,14 @@ project whose remote is a GitLab one asks `glab mr list` for an open merge
 request whose target or source is the branch.
 
   an open PR found                -> deny
-  gh absent, failing or timed out -> ask
-  no timeout or gtimeout          -> ask; gh is never run unbounded
+  gh absent, failing or timed out -> pass, with a note
+  no timeout or gtimeout          -> pass, with a note; gh is never run unbounded
   a branch named by a variable or a glob, or git pointed at another
-  repository (-C, --git-dir, GIT_DIR=)  -> ask
+  repository (-C, --git-dir, GIT_DIR=)  -> pass, with a note
 
 A deletion after a `cd` is looked up where it runs (cd_tracking.cwds), so it gets the
 verdict it would get from a session started there; a directory the cd leaves unknown,
-or more than one it may run in, asks.
+or more than one it may run in, passes with a note.
 """
 
 import json
@@ -36,7 +36,7 @@ from languette import scan as sw
 from languette.cd_tracking import cd_present, cwds, _abspath
 from languette.refs import remote_url
 from languette.messages import say
-from languette.verdict import Need, ask, deny
+from languette.verdict import Need, context, deny
 
 _REPO = re.compile(r"(?:^|/)repos/[^/]+/[^/]+/")
 _SHORT_O = re.compile(r"-[^o=-]*o\Z")   # -o, or a cluster ending in it (-fo): the value is the next word
@@ -120,7 +120,7 @@ def _gh_api(s, a, b, nested, out, here):
         return
     sweep = _GL_MERGED.fullmatch(api.path) if cli == "glab" else None
     if api.method == "DELETE" and sweep:
-        _emit(out, _cwd_or(sw.gl_project(unquote(sweep.group(1))), here), "?", "gitlab")      # no branch is named: open_prs asks
+        _emit(out, _cwd_or(sw.gl_project(unquote(sweep.group(1))), here), "?", "gitlab")      # no branch is named
         return
     if cli == "glab" or api.method != "DELETE" or "refs/heads/" not in api.path:
         return
@@ -177,10 +177,6 @@ def deletions(doc):
     return out
 
 
-def _unreadable(guard, b, listed=LIST):
-    return ask(say("sb_unreadable", guard=guard, b=b, list=listed))
-
-
 def deleted(doc):
     """The `branch-deletions` test: {"deleted": deletions(doc)}, or None when there are none."""
     cmd = doc.text
@@ -194,15 +190,17 @@ def deleted(doc):
 def open_prs(doc, guard, found):
     """The `open-prs` handler: asks the forge, through its client's PR list under a timeout
     (`gh pr list`, `glab mr list`), whether an open PR names a deleted branch as its base or
-    its head; asks when it cannot tell. git's deletion is on the forge of the remote where it
-    runs, GitHub's unless that remote is a GitLab one; a deletion a cd moved is looked up there."""
-    deleted = found["deleted"]
+    its head; passes with a note when it cannot tell. git's deletion is on the forge of the
+    remote where it runs, GitHub's unless that remote is a GitLab one; a deletion a cd moved is
+    looked up there."""
+    deleted, notes = found["deleted"], []
     if any(b == "?" for _, b, _ in deleted):
         forges = {f for _, b, f in deleted if b == "?"}
         lists = [row["list"] for k, row in _LISTS.items() if None in forges or k in forges]   # the cwd's forge is unread
-        return ask(say("sb_unresolved", guard=guard, list="\n".join(lists)))
-    if any(r == "?" for r, _, _ in deleted):
-        return ask(say("sb_other_repo", guard=guard))
+        notes.append(say("sb_unresolved", guard=guard, list="\n".join(lists)))
+    if any(r == "?" and b != "?" for r, b, _ in deleted):
+        notes.append(say("sb_other_repo", guard=guard))
+    deleted = [d for d in deleted if "?" not in d[:2]]
     cwd = doc.payload["cwd"]
 
     def where(repo):
@@ -214,15 +212,17 @@ def open_prs(doc, guard, found):
     deleted = [(r, b, f or remotes.get(where(r)) or "github") for r, b, f in deleted]
     for forge in dict.fromkeys(f for _, _, f in deleted):
         if not (yield Need("which", _LISTS[forge]["cli"])):
-            return ask(say("sb_no_gh", guard=guard, cli=_LISTS[forge]["cli"]))
+            notes.append(say("sb_no_gh", guard=guard, cli=_LISTS[forge]["cli"]))
+            deleted = [d for d in deleted if d[2] != forge]
     bound = None
-    for t in ("timeout", "gtimeout"):          # GNU coreutils' name, then Homebrew's
+    for t in ("timeout", "gtimeout") if deleted else ():       # GNU coreutils' name, then Homebrew's
         if (yield Need("which", t)):
             bound = t
             break
-    if not bound:
+    if deleted and not bound:
         lists = [_LISTS[f]["list"] for f in dict.fromkeys(f for _, _, f in deleted)]
-        return ask(say("sb_no_timeout", guard=guard, list="\n".join(lists)))
+        notes.append(say("sb_no_timeout", guard=guard, list="\n".join(lists)))
+        deleted = []
     for repo, b, forge in dict.fromkeys(deleted):
         row = _LISTS[forge]
         key, sigil = row["number"]
@@ -231,11 +231,13 @@ def open_prs(doc, guard, found):
             argv += [side, b] if repo == "-" or repo.startswith("/") else ["-R", repo, side, b]
             out = yield Need("pr-list", where(repo), *argv, *row["json"])
             if not out:
-                return _unreadable(guard, b, row["list"])
+                notes.append(say("sb_unreadable", guard=guard, b=b, list=row["list"]))
+                break
             try:
                 prs = [f"{sigil}{p[key]} {p['title']}" for p in json.loads(out) if p.get(field) == b]
             except (ValueError, TypeError, KeyError, AttributeError):
-                return ask(say("sb_unparsed", guard=guard, b=b))
+                notes.append(say("sb_unparsed", guard=guard, b=b))
+                break
             listed, gl = "\n".join(prs), forge == "gitlab"
             if prs and base and gl:
                 return deny(say("sb_base_open_gl", guard=guard, b=b, prs=listed, advice=say("sb_advice_gl", b=b)))
@@ -245,4 +247,4 @@ def open_prs(doc, guard, found):
                 return deny(say("sb_head_open_gl", guard=guard, b=b, prs=listed))
             if prs:
                 return deny(say("sb_head_open", guard=guard, b=b, prs=listed))
-    return None
+    return context(say("notes", notes="\n\n".join(notes))) if notes else None
