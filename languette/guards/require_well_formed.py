@@ -1,17 +1,17 @@
-"""require-well-formed: a Bash command the parser refuses is denied, whole, before
+"""require-well-formed: a Bash command that bash itself refuses is denied, whole, before
 anything in it runs.
 
-The parser is languette/ladder.py, read top down: shfmt, `bash -n`,
-then the awk lexer, which refuses only a quote that never closes. The deny
-names the rung that refused and what it found, with the position when the
-rung gives one or a pip parser adds it, since an agent that is told only
-"syntax error" guesses at the fix. A command no rung read passes, with a note:
-one over the size or nesting limit (scan.TooBig), one holding more nested
-shell strings than the guards read (scan.TooMany), and one whose parser timed
-out or was killed (scan.RunFailed). Not sure means pass.
+The parser is languette/ladder.py, read top down: shfmt, `bash -n`, then the awk lexer.
+A refusal denies only when `bash -n` refuses the command too, or, with no bash to ask, when
+the awk lexer finds a quote that never closes: a parser that ran out of time and one
+stricter than bash pass, since neither shows the command is broken. A command over the
+size or nesting limit (scan.TooBig) is denied, with a note on how to split it
+(docs/decisions.md, "Not sure means pass"); one holding more nested shell strings than the
+guards read (scan.TooMany) passes with a note, since no guard read it. A syntax deny names the rung that refused and what it found, with the position
+when there is one, since an agent told only "syntax error" guesses at the fix.
 
-The other guards skip a command that was refused or not read (run.py), rather
-than judge it on a weaker reading.
+The other guards skip a command denied or noted here (run.py), and judge any other on the
+awk rung.
 """
 
 from languette import scan
@@ -22,12 +22,10 @@ NAME = "require-well-formed"
 
 
 def check(doc):
-    """The deny for the Bash command, or None when it reads. The ladder runs
-    once per call, in the document: a timeout or a kill need not repeat, and
-    run.py drops the other guards on this same reading."""
-    e = doc.refusal
-    if isinstance(e, (scan.TooBig, scan.RunFailed)):
-        return context(say("not_read", err=e))
-    if e is not None:
-        return deny(say("unparsed", rung=e.rung, err=e))
-    return None
+    """The verdict for the Bash command, or None. The ladder runs once per call, in the document."""
+    if isinstance(doc.refusal, scan.TooMany):
+        return context(say("not_read", err=doc.refusal))
+    if isinstance(doc.refusal, scan.TooBig):
+        return deny(say("too_deep", err=doc.refusal))
+    e = doc.malformed
+    return deny(say("unparsed", rung=e.rung, err=e)) if e is not None else None

@@ -269,6 +269,20 @@ Feature: guard-recursive-delete
       | cwd                                 | command                         | note                                                      |
       | {HOME}/.local/state/claude-tmpdir/x | cd ~/project; rm -rf examples   | a cd moves the target out of the scratchpad               |
 
+  Scenario Outline: a cd is taken to have worked, except by what its own || runs
+    Given the working directory is "{HOME}/project"
+    When the agent runs `<command>`
+    Then the guard <verdict>
+
+    Examples:
+      | command                                      | verdict   | note                                                |
+      | cd /tmp/x; rm -rf y                          | is silent | that the cd failed is not known                     |
+      | cd /tmp/x \|\| exit 1; rm -rf y              | is silent | the usual spelling                                  |
+      | cd ~; cd /tmp/x; rm -rf .                    | is silent | the last cd counts                                  |
+      | cd /tmp/x; cd ~/project; rm -rf y            | denies, naming "is none of those" | and lands back in the project                       |
+      | cd /tmp/x \|\| rm -rf y                      | denies, naming "is none of those" | runs only where the cd failed                       |
+      | (cd /tmp/x); rm -rf y                        | denies, naming "is none of those" | a subshell's cd ends with it                        |
+
   Scenario Outline: the host's scratch and worktree areas are the agent's own, where the host names them
     Given CLAUDE_CODE_TMPDIR is "{HOME}/scratch"
     And CLAUDE_PROJECT_DIR is "{HOME}/project"

@@ -5,9 +5,9 @@ registered for its hook event and tool, print one decision.
 
 --guard restricts the run to one guard whatever its option says (hooks/hooks.json
 names none: one run judges every guard wired for the event and tool whose option
-allows it). Fails closed: an unreadable payload is a deny,
-a Bash command the parser refuses is a deny (require-well-formed, whichever guard
---guard names; the other guards skip it), and a guard that raises is a deny
+allows it). An unreadable payload is a deny, a Bash command bash itself refuses is
+a deny (require-well-formed, whichever guard --guard names; the other guards skip
+it), one over the size or nesting limit is a deny too, and a guard that raises is a deny
 naming the guard. No guard matched, or none objected, is exit 0 with no output;
 a deny outranks an ask.
 Standard library only.
@@ -58,6 +58,7 @@ try:
     from languette.messages import say
     from languette import comment_posts, engine, issue_writes, opened_prs, posts, record, secrets
     from languette.document import Document
+    from languette.scan import TooBig
     from languette.verdict import ASKS, LOST, SPEND, Act, deny, named, option_key, verdict
     from languette.world import ACTS, World
 
@@ -237,21 +238,19 @@ def _respond(payload, env, only):
     # its option allows it (_on): the one hooks.json command names no guard.
     guards = [g for g in wired(event, tool) if only == g.NAME or (only is None and _on(g, env))]
     doc = Document(payload, env)
-    if (guards and event == "PreToolUse" and doc.command is not None
-            and _on(require_well_formed, env)):
-        # A command that does not parse is require-well-formed's to deny; the others
-        # would only read it again through a weaker parser. It judges in their
-        # place under --guard too: a run naming another guard would otherwise
-        # judge nothing and pass the command. With require-well-formed off,
-        # nothing would deny it, so the others read it on the awk rung. The
-        # document keeps this one reading: a parser that timed out here never
-        # gets a second run that might pass what it denied.
+    if guards and event == "PreToolUse" and doc.command is not None:
+        # A command bash refuses is require-well-formed's to deny, and one over a limit its
+        # to deny or note, in the others' place under --guard too. One only a stricter or slower
+        # parser refused, or any with require-well-formed off, the others read on the awk rung.
         try:
             refused = doc.refusal
+            its_own = _on(require_well_formed, env) and (isinstance(refused, TooBig) or doc.malformed)
         except Exception:  # noqa: BLE001 -- require-well-formed's own check reports the crash
-            refused = None
-        if refused:
+            refused = its_own = None
+        if its_own:
             guards = [require_well_formed]
+        elif isinstance(refused, TooBig):      # with require-well-formed off, no guard can read it
+            guards = []
     world = World(env, payload)
     world.wants_of = _past_wants(world, env)
     world.door_of = _past_door(world, env)

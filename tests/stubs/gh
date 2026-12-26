@@ -3,7 +3,7 @@
 # $LANGUETTE_STUB_LOG/gh and lists three open PRs whatever the filters (the
 # hook's own select is what is under test). #1 is stacked on
 # claude/base-branch, the head of #2; claude/lonely heads #3 and bases nothing.
-# GH_FAIL makes it fail; GH_TAB puts a tab in a title, which the decision
+# GH_HANG=<n> makes its n-th call hang. GH_FAIL makes it fail; GH_TAB puts a tab in a title, which the decision
 # JSON must survive. For `api .../rules/branches/<b>` it answers GH_RULES: a
 # pull_request rule when unset, "none" an empty list, "upgrade" the 403 a
 # free private repo gets. For `api .../protection`, GH_PROTECTION "reviews"
@@ -17,6 +17,7 @@
 # For `api graphql` asking only for the viewer it answers GH_LOGIN, an App's
 # login, agent[bot], when unset; GraphQL types its viewer User either way.
 printf '%s\n' "$*" >> "${LANGUETTE_STUB_LOG:?}/gh"
+[ -n "${GH_HANG:-}" ] && [ "$(($(wc -l < "$LANGUETTE_STUB_LOG/gh")))" -eq "$GH_HANG" ] && exec sleep 60
 [ -n "${GH_FAIL:-}" ] && exit 1
 upgrade='{"message":"Upgrade to GitHub Pro or make this repository public to enable this feature.","status":"403"}'
 xref() {   # number, state, the source's extra fields
