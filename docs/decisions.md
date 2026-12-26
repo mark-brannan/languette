@@ -12,6 +12,11 @@ line is the maintainer's (@mark-brannan) unless it says otherwise.
 - 2026-12-26: "denying everything like that when you are not sure is the
   anti-pattern...I'd rather you fail open some of the time and be sure it isn't
   going to negatively impact my workflow"
+- 2026-12-26: a command too big to read (over 64 KB, or very deeply nested) is
+  denied, not passed
+  ([#498](https://github.com/mark-brannan/languette/pull/498)). Measured
+  over 150,272 commands since 2026-11-02: none was over the size or depth limit,
+  and 3 held more nested shell strings than the guards read.
 - Why (the agent's reading, not a quote): in the week to 2026-12-26, on one
   machine, languette raised 59 prompts. None was declined, and sessions waited
   about 112 hours on them, nights included.
