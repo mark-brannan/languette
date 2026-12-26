@@ -221,6 +221,7 @@ def planned(doc, parse, plan, judge):
 
 
 def deny(reason):
+    """NOT SURE MEANS PASS: deny only what the guard knows is harmful. See AGENTS.md first."""
     return {"permissionDecision": "deny", "permissionDecisionReason": reason}
 
 
@@ -238,6 +239,7 @@ def named(guard, finding):
 
 
 def ask(reason):
+    """NOT SURE MEANS PASS: a new ask needs the owner's direct yes. See AGENTS.md first."""
     return {"permissionDecision": "ask", "permissionDecisionReason": reason}
 
 
