@@ -20,7 +20,7 @@ Feature: doctor
 
   Scenario: a plugin install whose hooks deny both probes
     Given languette "cd31356ad5db" is installed at user scope
-    And the languette options are `{"guard_worktrees": true, "guard_review_threads": true, "guard_signed_comments": true, "guard_sudo": true}`
+    And the languette options are `{"guard_worktrees": true, "guard_review_threads": true, "guard_signed_comments": true, "guard_sudo": true, "guard_cross_session_send": true}`
     When the doctor runs
     Then the "Claude Code" row is ✓ "plugin cd31356, user scope"
     And beneath it "guards enabled: 25" is ✓ and "guards disabled: 0" is ✓
@@ -88,12 +88,12 @@ Feature: doctor
 
     Examples:
       | options                                                  | on | off | mark | guard          |
-      | {}                                                       | 21 | 0   | ✓    |                |
-      | {"guard_disks": false}                                   | 20 | 1   | !    | guard_disks    |
-      | {"guard_disks": "false"}                                 | 20 | 1   | !    | guard_disks    |
-      | {"guard_disks": "no"}                                    | 21 | 0   | ✓    |                |
-      | {"guard_worktrees": "yes"}                               | 21 | 1   | !    | guard_worktrees |
-      | {"guard_worktrees": true, "guard_disks": false}          | 21 | 1   | !    | guard_disks    |
+      | {}                                                       | 20 | 0   | ✓    |                |
+      | {"guard_disks": false}                                   | 19 | 1   | !    | guard_disks    |
+      | {"guard_disks": "false"}                                 | 19 | 1   | !    | guard_disks    |
+      | {"guard_disks": "no"}                                    | 20 | 0   | ✓    |                |
+      | {"guard_worktrees": "yes"}                               | 20 | 1   | !    | guard_worktrees |
+      | {"guard_worktrees": true, "guard_disks": false}          | 20 | 1   | !    | guard_disks    |
 
   Scenario: an opt-in guard left unset is not counted as disabled
     Given languette "cd31356ad5db" is installed at user scope
@@ -242,7 +242,7 @@ Feature: doctor
 
   Scenario: without the claude CLI the doctor reads installed_plugins.json
     Given languette "cd31356ad5db" is installed at user scope
-    And the languette options are `{"guard_worktrees": true, "guard_review_threads": true, "guard_signed_comments": true, "guard_sudo": true}`
+    And the languette options are `{"guard_worktrees": true, "guard_review_threads": true, "guard_signed_comments": true, "guard_sudo": true, "guard_cross_session_send": true}`
     And claude plugin list fails
     When the doctor runs
     Then the "Claude Code" row is ✓ "plugin cd31356, user scope"
