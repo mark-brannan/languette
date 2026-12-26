@@ -260,8 +260,12 @@ def moves_directory(scans):
 
 
 def find_starts(s, g, b):
-    """The start paths of the `find` at word g: every word before its first option or test."""
+    """The start paths of the `find` at word g: every word between its leading -H, -L, -P, -D and
+    -O options and its first test."""
     i = g + 1
+    while i <= b and re.fullmatch(r"-[HLPD]|-O\d*", s.w[i]):
+        i += 2 if s.w[i] == "-D" else 1
+    g = i - 1
     while i <= b and not s.w[i].startswith(("-", "!")):
         i += 1
     return range(g + 1, i)
@@ -301,7 +305,7 @@ def parse_targets(doc, name, judge, allow_var):
 
 
 def places(target):
-    """The paths a gathered target may be: one, or a tuple of them when a cd may have failed."""
+    """The paths a gathered target may be: one, or a tuple of them when one of two cds may have failed."""
     return target if isinstance(target, tuple) else (target,)
 
 

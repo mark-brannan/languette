@@ -302,7 +302,8 @@ class _RmJudge(_TargetJudge):
             at = sw.cwds(s, start, self.home)
             for a, b in s.segments():
                 if a <= b:
-                    self.dirs = (None,) if paths.chdir_wrapper(s, a, b) else tuple(at[a])
+                    # after a cd, where it lands, not where a failed one would leave the shell
+                    self.dirs = (None,) if paths.chdir_wrapper(s, a, b) else tuple(at[a] - {start} or at[a])
                     self.segment(s, a, b, nested)
 
     def target(self, s, idx, what):
@@ -391,7 +392,7 @@ def _rm_verdict(targets, home, bases, physical, extra_roots=(), extra_names=()):
                 return depth != 1
         return False
 
-    # A target that may be one of several paths is wrong only when each of them is.
+    # A target that may be one of several paths (two cds) is wrong only when each of them is.
     hits = ([_outside([(p, what, raw)], physical, lambda p: paths.under(p, roots) or is_generated(p))
              for p in paths.places(ts)] for ts, what, raw in targets)
     hit = next((h[0] for h in hits if all(h)), None)

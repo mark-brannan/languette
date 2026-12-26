@@ -79,7 +79,9 @@ Feature: guard-recursive-delete
       | cd ~; rm -rf "My Docs"                   | denies    | a quoted name with a space is one path  |
       | rm -rf "$X" ~/precious                   | denies    | one known target is enough              |
       | cd /tmp/x && rm -rf y                    | is silent |                                         |
-      | cd /tmp/x; rm -rf y                      | is silent | the cd may have failed: not sure        |
+      | cd /tmp/x; rm -rf y                      | is silent | judged where the cd lands               |
+      | cd ~/repo; rm -rf src                    | denies    |                                         |
+      | find -L ~/precious -delete               | denies    | the path after find's own options       |
       | HOME=/tmp/h; rm -rf $HOME/x              | is silent | a HOME the command sets is not the home |
 
   Scenario: a recursive rm on a later line is still seen

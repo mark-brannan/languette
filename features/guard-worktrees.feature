@@ -789,6 +789,10 @@ Feature: guard-worktrees
       Examples:
         | home         |
         | /nonexistent |
+
+      @also_guard-permissions @also_ask-first @also_deny-always
+      Examples:
+        | home         |
         |              |
 
     # --- other ways of reaching in ------------------------------------------------
