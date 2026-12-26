@@ -141,7 +141,12 @@ def test_a_shfmt_that_stalls_is_waited_for_once_per_call(tmp_path, monkeypatch):
     assert (tmp_path / "stalls").read_text() == "x\n"
 
 
-def test_a_bash_n_past_its_timeout_denies(tmp_path, monkeypatch):
+def test_a_command_over_a_limit_passes_with_require_well_formed_off():
+    env = {"HOME": os.environ["HOME"], "CLAUDE_PLUGIN_OPTION_REQUIRE_WELL_FORMED": "false"}
+    assert not run.respond(payload("true; " * 12000), env)
+
+
+def test_a_bash_n_past_its_timeout_reads_nothing(tmp_path, monkeypatch):
     stand_in(monkeypatch, "RUNGS", ("bash -n", "awk"))
     stand_in(monkeypatch, "BASH_TIMEOUT", 0.2)
     f = tmp_path / "bash"

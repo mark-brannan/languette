@@ -67,13 +67,14 @@ class Scan:
         if tree is None:
             self._lex(text)
             self._emit()
-        del self._cur, self._have, self._quoted, self._esc, self._skip, self._livecur, self._here
+        del self._cur, self._have, self._quoted, self._esc, self._skip, self._livecur, self._here, self._bare
         self.shellseg = any(c is not None and self.w[c] in SHELL
                             for a, b in self.segments() for c in [seg_cmd(self, a, b)])
 
     def _reset(self):
         self.w, self.k, self.q, self.live = [], [], [], []
         self.quoted = []                   # per word: any part of it quoted or backslash-escaped
+        self.bare = []                     # per word: its unquoted pattern characters, a ~ only where it leads
         self.subs = []                     # bodies of $(...) and `...` inside double quotes
         self.op = []                       # per word: a separator's operator text, else ""
         self.lead = ""                     # the operators before the first word, which make no separator
@@ -82,6 +83,7 @@ class Scan:
         self._cur, self._have, self._quoted, self._skip, self._livecur = "", False, False, False, False
         self._here = False
         self._esc = False
+        self._bare = ""
 
     def _region(self, src, node, a, b):
         """Bytes a..b of src, whose Words are node's: each Word through its
@@ -194,6 +196,8 @@ class Scan:
             else:
                 self.w.append(self._cur); self.k.append("w"); self.q.append("")
             self.live.append(self._livecur); self.op.append(""); self.quoted.append(self._quoted or self._esc)
+            self.bare.append(self._bare)
+        self._bare = ""
         self._cur, self._have, self._quoted, self._livecur, self._esc = "", False, False, False, False
 
     def _sep(self, op=""):
@@ -207,7 +211,7 @@ class Scan:
             self.op[-1] += op
             return
         self.w.append(";"); self.k.append(";"); self.q.append(""); self.live.append(False); self.op.append(op)
-        self.quoted.append(False)
+        self.quoted.append(False); self.bare.append("")
 
     def _in_find_exec(self):
         """True when this segment is a find (the command word, past VAR=x, flags
@@ -320,6 +324,8 @@ class Scan:
                 continue
             if c == "$":
                 self._livecur = True
+            if c in "*?[{" or (c == "~" and not self._have):
+                self._bare += c
             self._cur += c; self._have = True
             i += 1
 

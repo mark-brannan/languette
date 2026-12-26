@@ -28,7 +28,7 @@ across a step's edge, and one place turns a failure into a deny.
 | `Refuse` | this guard denies, for the reason it carries | deep in a guard's walk | that guard's `check` | returns the deny |
 | `scan.Unparseable` | a parser rung read the text and refused it | parse | require-well-formed; the ladder, for a nested text | denies when `bash -n` refuses it too; else reads that text with awk |
 | `scan.RunFailed` | the parser's run failed, not the text | parse | require-well-formed | passes; the other guards read the text with awk |
-| `scan.TooBig`, `scan.TooMany` | the text is past a size, weight or nesting limit | parse | require-well-formed | denies, naming the limit |
+| `scan.TooBig`, `scan.TooMany` | the text is past a size, weight or nesting limit | parse | require-well-formed | passes with a note naming the limit |
 | a library's own (`ValueError` from `json`, `re.error`, `OSError`) | the call failed | the standard library | the line that made the call | turns it into a value |
 | anything else | a bug | anywhere | the runner, once per guard | a deny naming the guard |
 

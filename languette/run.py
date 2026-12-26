@@ -5,10 +5,9 @@ registered for its hook event and tool, print one decision.
 
 --guard restricts the run to one guard whatever its option says (hooks/hooks.json
 names none: one run judges every guard wired for the event and tool whose option
-allows it). Denies only what it knows is harm; the exceptions are an unreadable
-payload, a Bash command bash itself refuses (require-well-formed, whichever guard
---guard names; the other guards skip it), and one too big to read
-(docs/decisions.md, "Not sure means pass"). A guard that raises is a deny
+allows it). An unreadable payload is a deny, a Bash command bash itself refuses is
+a deny (require-well-formed, whichever guard --guard names; the other guards skip
+it), one too big to read passes with a note, and a guard that raises is a deny
 naming the guard. No guard matched, or none objected, is exit 0 with no output;
 a deny outranks an ask.
 Standard library only.
@@ -240,15 +239,15 @@ def _respond(payload, env, only):
     guards = [g for g in wired(event, tool) if only == g.NAME or (only is None and _on(g, env))]
     doc = Document(payload, env)
     if guards and event == "PreToolUse" and doc.command is not None:
-        # A command bash refuses is require-well-formed's to deny, in the others'
-        # place under --guard too. One only a stricter or slower parser refused, or
-        # any with require-well-formed off, the others read on the awk rung.
+        # A command bash refuses is require-well-formed's to deny, and one over a limit its
+        # to note, in the others' place under --guard too. One only a stricter or slower
+        # parser refused, or any with require-well-formed off, the others read on the awk rung.
         try:
             refused = doc.refusal
-            malformed = _on(require_well_formed, env) and (isinstance(refused, TooBig) or doc.malformed)
+            its_own = _on(require_well_formed, env) and (isinstance(refused, TooBig) or doc.malformed)
         except Exception:  # noqa: BLE001 -- require-well-formed's own check reports the crash
-            refused = malformed = None
-        if malformed:
+            refused = its_own = None
+        if its_own:
             guards = [require_well_formed]
         elif isinstance(refused, TooBig):      # with require-well-formed off, no guard can read it
             guards = []

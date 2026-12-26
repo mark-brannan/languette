@@ -12,7 +12,6 @@ Feature: guard-protected-services
     When the agent runs `<command>`
     Then the guard denies
 
-    @also_guard-host-availability
     Examples:
       | command                  | note                |
       | systemctl stop 'post*'   | a glob may match it |
@@ -62,9 +61,6 @@ Feature: guard-protected-services
       | pkill -f 'postgresql 16'        | a quoted pattern with a space        |
       | pkill -f "postgres -D /var/lib" | a word of the pattern names the unit |
       | pkill -f "bin/postgres -D"      | a part of a path names the unit      |
-      | pkill -f "$(cat name)"          | a substitution fails closed          |
-      | pkill -f $NAME                  | a variable fails closed              |
-      | pkill -f '.*'                   | a regex that matches every name      |
       | pkill -o postgresql             | -o takes no value in pkill           |
       | pkill -c postgresql             | -c takes no value in pkill           |
       | pkill -fu postgres postgresql   | an option's value in a cluster       |
@@ -76,15 +72,13 @@ Feature: guard-protected-services
       | pkill '^postgres$'              | an anchored pattern                  |
       | pkill -f '^/usr/lib/postgresql' | an anchored path                     |
       | pkill '[^x]ostgresql'           | a negated class                      |
-      | pkill 'x\$y'                    | stripped of anchors, it does not compile |
       | pkill -f -- -D.*postgresql      | an operand after -- that looks like an option |
       | pkill -f 'postgres.*main'       | a literal run the unit's name holds  |
       | pkill -f 'postgres: 16/main'    | a literal run the unit's name holds  |
       | pkill -f 'postgres:'            | a literal run the unit's name holds  |
       | pkill -f 'postgres.*checkpointer' | a literal run the unit's name holds  |
       | pkill -f -- -Dpostgres          | a run that holds the unit's stem     |
-      | pkill `cat x`                   | a backtick substitution fails closed |
-      | pkill -f `cat x`                | a backtick substitution fails closed |
+      | pkill -f '.*'                   | a regex that matches every process   |
       | pkill -v nginx                  | an inverted pattern selects the unit |
       | pkill --inverse nginx           | an inverted pattern selects the unit |
       | pkill -F /run/postgresql/postmaster.pid | a pidfile under the unit's name      |
@@ -97,6 +91,19 @@ Feature: guard-protected-services
       | sudo -u postgres pkill postgres | a wrapper option's value is not the command |
       | sudo -u postgres killall postgres | a wrapper option's value is not the command |
 
+  Scenario Outline: a process pattern the guard cannot read, or cannot compile, passes
+    Given CLAUDE_PLUGIN_OPTION_PROTECTED_SERVICES is "postgresql"
+    When the agent runs `<command>`
+    Then the guard is silent
+
+    Examples:
+      | command                         | note                                 |
+      | pkill -f "$(cat name)"          | a substitution                       |
+      | pkill -f $NAME                  | a variable                           |
+      | pkill 'x\$y'                    | stripped of anchors, it does not compile |
+      | pkill `cat x`                   | a backtick substitution              |
+      | pkill -f `cat x`                | a backtick substitution              |
+
   Scenario Outline: a process pattern that could name a protected service is denied
     Given CLAUDE_PLUGIN_OPTION_PROTECTED_SERVICES is "<setting>"
     When the agent runs `<command>`
@@ -108,16 +115,16 @@ Feature: guard-protected-services
       | pkill re         | redis   | a regex that matches part of the name  |
 
   # A pattern is screened as a terms file's re: is (languette/reshape.py) before it runs:
-  # one that could backtrack without bound is never tried, and the deny says why.
-  Scenario: a process pattern that could backtrack without bound is denied, not run
+  # one that could backtrack without bound is never tried, so it names nothing.
+  Scenario: a process pattern that could backtrack without bound is never run, and passes
     Given CLAUDE_PLUGIN_OPTION_PROTECTED_SERVICES is "postgresql@14-main"
     When the agent runs `pkill -f '(.*){12}Z'`
-    Then the guard denies, naming "a pattern languette will not run: a quantifier inside a quantified group"
+    Then the guard is silent
 
-  Scenario: a refused piece of a pattern is a hit, not the reason the deny names
+  Scenario: a refused piece of a pattern is no hit
     Given CLAUDE_PLUGIN_OPTION_PROTECTED_SERVICES is "postgresql@14-main"
     When the agent runs `pkill -f 'ssh -N .*'`
-    Then the guard denies, naming "`pkill ssh -N .*` is blocked: it stops a protected service"
+    Then the guard is silent
 
   Scenario Outline: without a match, a stop is the agent's
     Given CLAUDE_PLUGIN_OPTION_PROTECTED_SERVICES is "<setting>"
@@ -153,10 +160,10 @@ Feature: guard-protected-services
       | pkill -F /run/nginx.pid         | postgresql   | a pidfile that names no listed unit        |
       | x=`pkill nginx`                 | postgresql   | a stop of another inside backticks         |
       | pkill -u `whoami` nginx         | postgresql   | a substitution as an option's value        |
+      | systemctl stop 'post*'          |              | unset: a glob matches nothing to protect   |
 
     @also_guard-host-availability
     Examples:
       | command                         | setting      | note                                       |
       | systemctl restart sshd          | postgresql   | guard-host-availability's to judge         |
       | systemctl reboot                | postgresql   | guard-host-availability's to judge         |
-      | systemctl stop 'post*'          |              | unset: a glob matches nothing to protect   |

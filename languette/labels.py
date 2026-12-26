@@ -34,7 +34,7 @@ Four routes reach a label, and each is read:
 The gh is found through wrappers, `sh -c`, `eval`, a pipe into a shell, and
 a heredoc fed to a shell, which is code; a heredoc fed to anything else is
 text. A label the guard cannot read (built at run time, in a file it cannot
-open, from stdin with no heredoc, by ID) is a deny that says why. A file is
+open, from stdin with no heredoc, by ID) passes with a note that says why. A file is
 read at hook time, so it is trusted only when nothing else in the command
 runs before gh and could rewrite it. A label
 named in text (a body, a title, a commit message, a heredoc) is not a label
@@ -48,7 +48,7 @@ import re
 from languette import paths
 from languette import scan as sw
 from languette.messages import say
-from languette.verdict import Need, Refuse, deny
+from languette.verdict import Need, Refuse, context, deny
 
 NAME = "guard-bypass-labels"
 OPTION = "CLAUDE_PLUGIN_OPTION_BYPASS_LABELS"
@@ -391,5 +391,5 @@ def judge(parsed, answers):
     if hit:
         return deny(say("bypass_label", guard=NAME, label=hit))
     if f.unseen:
-        return deny(say("bypass_label_unseen", guard=NAME, unseen=f.unseen[0], labels=", ".join(bad)))
+        return context(say("bypass_label_unseen", guard=NAME, unseen=f.unseen[0], labels=", ".join(bad)))
     return None

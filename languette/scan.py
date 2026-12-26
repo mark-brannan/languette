@@ -24,6 +24,6 @@ from .forges import (Flag, flag_value, flag_words, FORGES, gh_api, gh_api_arg, g
                      GH_REPO_FLAGS, gh_verb, gl_project, GRAPHQL, GRAPHQL_READ, norm_repo, PAGE, Remote, remote)
 from .texts import alone, cmd_index, fed_to_shell, segments, shell_herestrings, texts_of, texts_of_command, writes
 from .bodies import Bodies
-from .cd_tracking import cd_present, cwds, SEP_OPS
+from .cd_tracking import cd_present, SEP_OPS
 from .stops import CTL_HOST, CTL_STOPS, PROGRAMS, SERVICE_STOPS, SYSV_CMDS
 from .command_rules import ASK_MATCH_KEYS, BadRules, ENGINE_MATCH_KEYS, load_rules, match_rule, SHIPPED_MATCH_KEYS

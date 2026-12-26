@@ -39,13 +39,13 @@ Feature: wiring
       | guard-host-availability | shutdown -h now | denies |
       | guard-protected-services | systemctl stop postgresql | denies |
       | guard-scheduled-jobs | crontab -r | denies |
-      | guard-git-stacked-base | git push origin --delete "$b" | asks      |
+      | guard-git-stacked-base | git push origin --delete "$b" | warns about "guard-git-stacked-base: allowed, but unchecked" |
       | ask-first              | npm run walk                  | denies    |
       | guard-bypass-hooks | git merge --no-verify topic | denies |
       | guard-secrets | echo acme_k7q2m9x4c1v8b3n6z5w0t2r4 | denies |
       | guard-infra         | terraform destroy             | denies    |
       | guard-github-issues             | gh issue create -t t -b b     | denies    |
-      | guard-duplicate-prs | gh pr create -t t -b "Closes #1" | is silent |
+      | guard-duplicate-prs | gh pr create -t t -b "Closes #1" | warns about "guard-duplicate-prs: allowed, but unchecked" |
       | guard-bypass-labels       | gh pr edit 4 --add-label churn-ok | denies    |
       | guard-bypass-ruleset      | gh pr merge 5 --admin         | denies    |
 
@@ -257,12 +257,12 @@ Feature: wiring
       | guard-host-availability | CLAUDE_PLUGIN_OPTION_GUARD_HOST_AVAILABILITY | 1 | shutdown -h now | denies |
       | guard-protected-services | CLAUDE_PLUGIN_OPTION_GUARD_PROTECTED_SERVICES | 1 | systemctl stop postgresql | denies |
       | guard-scheduled-jobs | CLAUDE_PLUGIN_OPTION_GUARD_SCHEDULED_JOBS | 1 | crontab -r | denies |
-      | guard-git-stacked-base | CLAUDE_PLUGIN_OPTION_GUARD_GIT_STACKED_BASE |       | git push origin --delete "$b" | asks    |
-      | guard-git-stacked-base | CLAUDE_PLUGIN_OPTION_GUARD_GIT_STACKED_BASE | 0     | git push origin --delete "$b" | asks    |
-      | guard-git-stacked-base | CLAUDE_PLUGIN_OPTION_GUARD_GIT_STACKED_BASE | False | git push origin --delete "$b" | asks    |
-      | guard-git-stacked-base | CLAUDE_PLUGIN_OPTION_GUARD_GIT_STACKED_BASE | no    | git push origin --delete "$b" | asks    |
-      | guard-git-stacked-base | CLAUDE_PLUGIN_OPTION_GUARD_GIT_STACKED_BASE | true  | git push origin --delete "$b" | asks    |
-      | guard-git-stacked-base | CLAUDE_PLUGIN_OPTION_GUARD_GIT_STACKED_BASE | 1     | git push origin --delete "$b" | asks    |
+      | guard-git-stacked-base | CLAUDE_PLUGIN_OPTION_GUARD_GIT_STACKED_BASE |       | git push origin --delete "$b" | warns about "guard-git-stacked-base: allowed, but unchecked" |
+      | guard-git-stacked-base | CLAUDE_PLUGIN_OPTION_GUARD_GIT_STACKED_BASE | 0     | git push origin --delete "$b" | warns about "guard-git-stacked-base: allowed, but unchecked" |
+      | guard-git-stacked-base | CLAUDE_PLUGIN_OPTION_GUARD_GIT_STACKED_BASE | False | git push origin --delete "$b" | warns about "guard-git-stacked-base: allowed, but unchecked" |
+      | guard-git-stacked-base | CLAUDE_PLUGIN_OPTION_GUARD_GIT_STACKED_BASE | no    | git push origin --delete "$b" | warns about "guard-git-stacked-base: allowed, but unchecked" |
+      | guard-git-stacked-base | CLAUDE_PLUGIN_OPTION_GUARD_GIT_STACKED_BASE | true  | git push origin --delete "$b" | warns about "guard-git-stacked-base: allowed, but unchecked" |
+      | guard-git-stacked-base | CLAUDE_PLUGIN_OPTION_GUARD_GIT_STACKED_BASE | 1     | git push origin --delete "$b" | warns about "guard-git-stacked-base: allowed, but unchecked" |
       | ask-first              | CLAUDE_PLUGIN_OPTION_ASK_FIRST              |       | npm run walk                  | denies  |
       | guard-bypass-hooks | CLAUDE_PLUGIN_OPTION_GUARD_BYPASS_HOOKS |  | git merge --no-verify topic | denies |
       | ask-first              | CLAUDE_PLUGIN_OPTION_ASK_FIRST              | 0     | npm run walk                  | denies  |
@@ -287,12 +287,12 @@ Feature: wiring
       | guard-github-issues             | CLAUDE_PLUGIN_OPTION_GUARD_GITHUB_ISSUES             | no    | gh issue create -t t -b b     | denies  |
       | guard-github-issues             | CLAUDE_PLUGIN_OPTION_GUARD_GITHUB_ISSUES             | true  | gh issue create -t t -b b     | denies  |
       | guard-github-issues             | CLAUDE_PLUGIN_OPTION_GUARD_GITHUB_ISSUES             | 1     | gh issue create -t t -b b     | denies  |
-      | guard-duplicate-prs | CLAUDE_PLUGIN_OPTION_GUARD_DUPLICATE_PRS |  | gh pr create -t t -b "Closes #1" | is silent |
-      | guard-duplicate-prs | CLAUDE_PLUGIN_OPTION_GUARD_DUPLICATE_PRS | 0 | gh pr create -t t -b "Closes #1" | is silent |
-      | guard-duplicate-prs | CLAUDE_PLUGIN_OPTION_GUARD_DUPLICATE_PRS | False | gh pr create -t t -b "Closes #1" | is silent |
-      | guard-duplicate-prs | CLAUDE_PLUGIN_OPTION_GUARD_DUPLICATE_PRS | no | gh pr create -t t -b "Closes #1" | is silent |
-      | guard-duplicate-prs | CLAUDE_PLUGIN_OPTION_GUARD_DUPLICATE_PRS | true | gh pr create -t t -b "Closes #1" | is silent |
-      | guard-duplicate-prs | CLAUDE_PLUGIN_OPTION_GUARD_DUPLICATE_PRS | 1 | gh pr create -t t -b "Closes #1" | is silent |
+      | guard-duplicate-prs | CLAUDE_PLUGIN_OPTION_GUARD_DUPLICATE_PRS |  | gh pr create -t t -b "Closes #1" | warns about "guard-duplicate-prs: allowed, but unchecked" |
+      | guard-duplicate-prs | CLAUDE_PLUGIN_OPTION_GUARD_DUPLICATE_PRS | 0 | gh pr create -t t -b "Closes #1" | warns about "guard-duplicate-prs: allowed, but unchecked" |
+      | guard-duplicate-prs | CLAUDE_PLUGIN_OPTION_GUARD_DUPLICATE_PRS | False | gh pr create -t t -b "Closes #1" | warns about "guard-duplicate-prs: allowed, but unchecked" |
+      | guard-duplicate-prs | CLAUDE_PLUGIN_OPTION_GUARD_DUPLICATE_PRS | no | gh pr create -t t -b "Closes #1" | warns about "guard-duplicate-prs: allowed, but unchecked" |
+      | guard-duplicate-prs | CLAUDE_PLUGIN_OPTION_GUARD_DUPLICATE_PRS | true | gh pr create -t t -b "Closes #1" | warns about "guard-duplicate-prs: allowed, but unchecked" |
+      | guard-duplicate-prs | CLAUDE_PLUGIN_OPTION_GUARD_DUPLICATE_PRS | 1 | gh pr create -t t -b "Closes #1" | warns about "guard-duplicate-prs: allowed, but unchecked" |
       | guard-bypass-labels       | CLAUDE_PLUGIN_OPTION_GUARD_BYPASS_LABELS       |       | gh pr edit 4 --add-label churn-ok | denies  |
       | guard-bypass-labels       | CLAUDE_PLUGIN_OPTION_GUARD_BYPASS_LABELS       | 0     | gh pr edit 4 --add-label churn-ok | denies  |
       | guard-bypass-labels       | CLAUDE_PLUGIN_OPTION_GUARD_BYPASS_LABELS       | False | gh pr edit 4 --add-label churn-ok | denies  |
@@ -365,6 +365,18 @@ Feature: wiring
     Then the guard denies
 
   # A warn passes through the hooks.json command as a deny does.
+  Scenario: with the opt-in guard on, a note passes through the hooks.json command
+    Given the hook is the hooks.json command for "guard-worktrees"
+    And HOME is "{TMP}"
+    And a git repository at "{TMP}"
+    And a git repository at "{TMP}/repo"
+    And a linked worktree "{TMP}/repo/.claude/worktrees/mine" of the repository at "{TMP}/repo"
+    And the session is "aaaaaaaa-1111-4222-8333-444444444444"
+    And the working directory is "{TMP}/repo/.claude/worktrees/mine"
+    And CLAUDE_PLUGIN_OPTION_GUARD_WORKTREES is "true"
+    When the agent runs `git status`
+    And the agent runs `cd "$SOMEWHERE" && git checkout some-branch`
+    Then the guard warns about "allowed, but unchecked"
 
   # guard-worktrees runs two parts; each has its own off switch under the
   # guard's.
@@ -450,7 +462,7 @@ Feature: wiring
     Given the hook is the hooks.json command for "guard-review-threads"
     And CLAUDE_PLUGIN_OPTION_GUARD_REVIEW_THREADS is "true"
     When the agent runs `gh api graphql -f query=resolveReviewThread -f id="$t"`
-    Then the guard denies
+    Then the guard warns about "guard-review-threads: allowed, but unchecked"
 
   Scenario: the opt-in review-threads guard stays silent when its option is unset
     Given the hook is the hooks.json command for "guard-review-threads"

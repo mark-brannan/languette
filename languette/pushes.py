@@ -188,12 +188,14 @@ def _push(s, a, b, nested, here, lits=None):
         elif v is not None:
             lit = lits and s.live[j] and lits.word(j, a)
             here = _resolve(here, lit, False) if lit else _resolve(here, v, s.live[j])
-    if any(c and (c.startswith("alias.") or "insteadof" in c) for c in call.configs):
+    if any(c and "insteadof" in c for c in call.configs):
         raise _Unread
     i = call.sub
     if i > b:
         return None
     x = call.verb
+    if x != "push" and any(c and c.startswith("alias.") for c in call.configs):
+        raise _Unread                          # git lets no alias stand in for push itself
     if row.repo and repo is None and x == "push":
         return _Push(prog, here, None, [IMPLICIT])    # in every repository, a bare push: vcsh push ignores what follows
     if x != "push":
@@ -501,9 +503,10 @@ def _judge(p, env):
     if HEAD in dsts:
         dsts.remove(HEAD)
         cur = yield from _git(p, env, "symbolic-ref", "--short", "HEAD")
-        if cur is None:
-            return None
-        dsts.append(cur)
+        if cur is not None:
+            dsts.append(cur)
+        elif not dsts:
+            return None                        # a destination named beside HEAD is still judged
     if remote is None:
         cur = (yield from _git(p, env, "symbolic-ref", "--short", "HEAD")) or ""
         for key in (f"branch.{cur}.pushRemote", "remote.pushDefault", f"branch.{cur}.remote"):

@@ -31,8 +31,9 @@ A -R that is no URL is on GITLAB_HOST's host, else gitlab.com.
 
 GitHub that cannot answer (gh missing, signed out, offline, an error), a
 timeline page filled with no open PR on it (an older one may sit past it),
-a repo that cannot be told, and a body the guard cannot read (built at run time,
-a file it cannot open or past paths.MAX_READ, stdin with no heredoc) pass. Where a
+or a repo that cannot be told passes with a note, and so does a body the
+guard cannot read (built at run time, a file it cannot open or past
+paths.MAX_READ, stdin with no heredoc): not sure means pass. Where a
 body comes from is read as guard-signed-comments and guard-private-terms read
 it (languette.bodies).
 """
@@ -44,7 +45,7 @@ from languette import paths
 from languette import scan as sw
 from languette.messages import say
 from languette.refs import remote_url
-from languette.verdict import Need, Refuse, deny
+from languette.verdict import Need, Refuse, context, deny
 
 # The tools hooks.json wires this guard to; the MCP one by its name's tail.
 TOOLS = re.compile(r"(?:Bash|mcp__.*__(?:create_pull_request))\Z")
@@ -207,27 +208,31 @@ def _fetch(p):
         return paths.read_refusal(e)
 
 
-def _body(post, r, cwd, cd, env):
-    """The text of the body `post` sends, or None when some of it cannot be read."""
+def _body(post, r, cwd, cd, env, guard):
+    """(the text of the body `post` sends that can be read, a note on what cannot or None)."""
     home = env.get("HOME") or ""
     resolve = lambda p, live, tilde: paths.word_path(p, None if cd else cwd, home, live, tilde)
-    text = ""
+    text, note = "", None
     for src in post.parts:
         if src[0] == "file":
-            src = r.where(src, resolve)
+            v, src = src[1], r.where(src, resolve)
             if src[0] == "read":
                 got = yield from _fetch(src[1])
                 if isinstance(got, Refuse):
-                    return None
-                text += got + "\n"
+                    note = context(say("dup_body_file", guard=guard, v=v, got=got))
+                else:
+                    text += got + "\n"
+                continue
+            if src[0] == "unread":
+                note = context(say("dup_body_file", guard=guard, v=v, got=src[1]))
                 continue
         if src[0] == "text":
             text += src[1] + "\n"
         elif src[0] == "doc":
             text += r.docs[src[1]][0] + "\n"
         else:
-            return None
-    return text
+            note = context(say("dup_body_opaque", guard=guard, why=src[1]))
+    return text, note
 
 
 def _gl_host(env):
@@ -305,7 +310,7 @@ def _open_mrs(host, slug, n):
 
 
 def _judge(text, where, guard, forge="github", default=None):
-    """The deny for one body, or None; an issue whose repo or open PRs nobody can tell passes. `where` is (host, owner/name) of a bare #N, or None;
+    """The deny for one body, a note on what could not be checked, or None. `where` is (host, owner/name) of a bare #N, or None;
     `default` the host an explicit group/project#N is on when `where` gives none."""
     gitlab = forge == "gitlab"
     host, slug = where or (None, None)
@@ -314,14 +319,23 @@ def _judge(text, where, guard, forge="github", default=None):
     if not closes:
         return None
     gone = refs(SUPERSEDES_GL if gitlab else SUPERSEDES, text, slug, on)
+    note = None
     for repo, n in closes:
         if repo is None:
+            note = note or context(say("dup_repo_unknown", guard=guard, n=n))
             continue
         if gitlab:
             prs = yield from _open_mrs(on, repo, n)
         else:
             prs = yield from _open_prs(repo, n)
-        for pr_repo, m, title in prs or ():
+        if prs is None and gitlab:
+            note = note or context(say("dup_gitlab_silent", guard=guard, repo=repo, n=n, page=sw.PAGE,
+                                       path=quote(repo, safe="")))
+            continue
+        if prs is None:
+            note = note or context(say("dup_github_silent", guard=guard, repo=repo, n=n, page=sw.PAGE))
+            continue
+        for pr_repo, m, title in prs:
             if (pr_repo, m) in gone:
                 continue
             here = lambda r, x, sig="#": f"{sig}{x}" if r == repo else f"{r}{sig}{x}"
@@ -330,7 +344,7 @@ def _judge(text, where, guard, forge="github", default=None):
             if gitlab:
                 return _deny(guard, say("dup_open_mr", named=named, issue=here(repo, n), pr=pr))
             return _deny(guard, say("dup_open", named=named, issue=here(repo, n), pr=pr))
-    return None
+    return note
 
 
 def opened(doc):
@@ -364,17 +378,20 @@ def opened(doc):
 def timelines(doc, guard, found):
     """The `issue-timelines` handler: each body the call sends is read, and every issue it
     closes is looked up in that issue's timeline on GitHub; an open PR already there is a deny,
-    unless the body supersedes it. A body it cannot read, or an issue GitHub cannot tell it
-    about, passes."""
+    unless the body supersedes it. A body it cannot read, or a repo or GitHub that cannot tell,
+    passes with a note."""
     cwd, cd = doc.payload.get("cwd"), found["cd"]
+    note = None
     for post in found["posts"]:
         if not post.parts:
             continue
-        text = yield from _body(post, found["read"], cwd, cd, doc.env)
-        if text is None or not (CLOSES_GL if post.forge == "gitlab" else CLOSES).search(text):
+        text, unread = yield from _body(post, found["read"], cwd, cd, doc.env, guard)
+        note = note or unread
+        if not (CLOSES_GL if post.forge == "gitlab" else CLOSES).search(text):
             continue
         where = yield from _slug(post, cd, cwd, doc.env)
         v = yield from _judge(text, where, guard, post.forge, _gl_host(doc.env))
-        if v:
+        if v and "permissionDecision" in v:
             return v
-    return None
+        note = note or v
+    return note

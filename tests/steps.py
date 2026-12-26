@@ -321,6 +321,11 @@ def _remote_head_removed(ctx, path):
     _git(ctx.expand(path), "symbolic-ref", "--delete", "refs/remotes/origin/HEAD")
 
 
+@given(parsers.parse('the HEAD of "{path}" is detached'))
+def _detached(ctx, path):
+    _git(ctx.expand(path), "checkout", "-q", "--detach")
+
+
 @given(parsers.parse('the remote of "{path}" is renamed to "{name}"'))
 def _remote_renamed(ctx, path, name):
     _git(ctx.expand(path), "remote", "rename", "origin", name)

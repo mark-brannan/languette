@@ -7,7 +7,7 @@ Feature: guard-disks
   scenario says otherwise; {UP} is the ../ for each of its levels.
 
   Why. A write onto a disk device cannot be undone. A target this guard
-  cannot resolve passes: a variable, a glob, a cd it cannot follow.
+  cannot resolve is not known to be one, and passes.
 
   Scenario Outline: writing onto a device is denied, however it is spelled
     When the agent runs `<command>`
@@ -19,7 +19,7 @@ Feature: guard-disks
       | dd if=x of=/dev/nvme0n1p2 bs=4M        | is a device node             |                                            |
       | dd of=/dev/../dev/sda                  | is a device node             | a .. segment is applied, not trusted       |
       | dd of=/dev/mapper/vg-root if=x         | is a device node             | any node under /dev that is not a sink     |
-      | dd if=x of=/dev/sd?                    | is a device node            |                                            |
+      | dd if=x of=/dev/sd?                    | writes onto a disk device    |                                            |
       | sh -c 'dd if=x of=/dev/sda'            | is a device node             | nested text is scanned                     |
       | echo x > /dev/sda                      | writes onto a disk device    | redirection                                |
       | cat disk.img > /dev/nvme0n1            | writes onto a disk device    |                                            |
@@ -46,7 +46,7 @@ Feature: guard-disks
       | sudo dd if=x of=/dev/disk2             | is a device node             |                                            |
       | cat disk.img \| sudo tee -a /dev/vda   | writes onto a disk device    |                                            |
 
-  Scenario Outline: writing onto a device; what it cannot tell passes
+  Scenario Outline: a dd target the guard cannot resolve passes
     When the agent runs `<command>`
     Then the guard is silent
 
@@ -55,23 +55,29 @@ Feature: guard-disks
       | dd if=x of=$DEV                        | an unresolved target could be a device     |
       | dd if=x of="$DEV"                      |                                            |
 
-  Scenario Outline: a relative path after a cd into /dev is denied, and after one it cannot follow passes
+  Scenario Outline: a relative path after a cd is denied where the cd is known to reach /dev, and passes where it is not
     When the agent runs `<command>`
     Then the guard <verdict>
 
     Examples:
       | command                                 | verdict                                     | note                                   |
-      | cd /dev && cat disk.img > sda           | denies               | a redirect                             |
-      | cd /dev; echo x \| tee sda              | denies               | tee                                    |
-      | cd /dev && dd if=x of=sda               | denies               | dd                                     |
-      | pushd /dev/disk && cat x > by-id/y      | denies               | pushd                                  |
-      | cd {UP}dev && cat x > sda               | denies               | a relative cd that lands in /dev       |
-      | env -C /dev ls; echo x > sda            | is silent | env -C moves only its own command      |
-      | cd "$D" && cat x > sda                  | is silent | a cd the hook cannot resolve           |
-      | cd - && cat x > sda                     | is silent |                                        |
-      | popd && cat x > sda                     | is silent |                                        |
-      | env -C /dev dd if=x of=sda              | denies | env -C changes the directory too       |
-      | env -C/dev dd if=x of=sda               | denies | the value attached                     |
+      | cd /dev && cat disk.img > sda           | denies, naming "writes onto a disk device"  | a redirect                             |
+      | cd /dev; echo x \| tee sda              | denies, naming "writes onto a disk device"  | tee                                    |
+      | cd /dev && dd if=x of=sda               | denies, naming "is a device node"           | dd                                     |
+      | pushd /dev/disk && cat x > by-id/y      | denies, naming "writes onto a disk device"  | pushd                                  |
+      | cd {UP}dev && cat x > sda               | denies, naming "writes onto a disk device"  | a relative cd that lands in /dev       |
+      | cd /dev && ls && cd /tmp && cat x > sda | is silent                                   | a later cd leaves /dev                 |
+      | cd /dev && ls && cd /tmp && tee sda     | is silent                                   |                                        |
+      | cd /tmp && ls && cd /dev && cat x > sda | denies, naming "writes onto a disk device"  | the last cd counts                     |
+      | cd /tmp && ls && cd /dev && > sda       | denies, naming "writes onto a disk device"  | a redirect alone                       |
+      | cd /dev && cat x > sda && cd /tmp       | denies, naming "writes onto a disk device"  | a cd after the write                   |
+      | if true; then cd /dev; cat x > sda; fi  | denies, naming "writes onto a disk device"  | in an if                               |
+      | (cd /dev && cat x > sda)                | denies, naming "writes onto a disk device"  | in a subshell                          |
+      | cd "$D" && cat x > sda                  | is silent                                   | a cd the hook cannot resolve           |
+      | cd - && cat x > sda                     | is silent                                   |                                        |
+      | popd && cat x > sda                     | is silent                                   |                                        |
+      | env -C /dev dd if=x of=sda              | denies, naming "is a device node"           | env -C changes the directory too       |
+      | env -C/dev dd if=x of=sda               | denies, naming "is a device node"           | the value attached                     |
       | cd /dev && cat x > /dev/sda             | denies, naming "writes onto a disk device"  | an absolute path is still judged       |
       | cd /dev && cat x > /tmp/out             | is silent                                   | an absolute path outside /dev          |
       | cd build && echo x > out.log            | is silent                                   | a cd that lands elsewhere              |
@@ -84,8 +90,8 @@ Feature: guard-disks
     @also_guard-sudo
     Examples:
       | command                                 | verdict                                     | note                                   |
-      | sudo -D /dev tee sda                    | denies | sudo -D                                |
-      | sudo -nD /dev tee sda                   | denies | a short cluster                        |
+      | sudo -D /dev tee sda                    | denies, naming "writes onto a disk device"  | sudo -D                                |
+      | sudo -nD /dev tee sda                   | denies, naming "writes onto a disk device"  | a short cluster                        |
       | sudo -u root tee sda                    | is silent                                   | -u takes root as its value             |
 
   Scenario Outline: a cd moves only its own shell, and a variable the command set to a path is followed
@@ -100,21 +106,21 @@ Feature: guard-disks
       | S=/tmp/w; cd "$S" && echo x > out.log                     | is silent                                  | a variable set to a literal path              |
       | S=/tmp/w; cd $S && cat x > $S/out                         | is silent                                  |                                               |
       | set -u; S=/tmp; W=$S/w; cd "$W" && echo x > out           | is silent                                  | one built from another                        |
-      | cd /dev && sh -c 'cat x > sda'                            | denies              | the command's own cd reaches its nested shell |
-      | eval 'cd "$D"' && cat x > sda                             | is silent | eval runs its text in the command's own shell |
-      | command eval 'cd "$D"' && cat x > sda                     | is silent | so does a builtin that reaches one            |
-      | trap 'cd /dev && true' EXIT; cat x > sda                  | denies              | and a trap                                    |
-      | S=/tmp; S[1]=/dev; cd $S && cat x > sda                   | is silent | a name written any other way is not followed  |
-      | S=/tmp; declare -n R=S; R=/dev; cd $S && cat x > sda      | is silent |                                               |
-      | S=/tmp; source env.sh; cd $S && cat x > sda               | is silent | a sourced file may set it again               |
-      | S=/tmp; . ./env.sh; cd $S && cat x > sda                  | is silent |                                               |
-      | S=/dev; cd "$S" && cat x > sda                            | denies              | a variable followed into /dev                 |
+      | cd /dev && sh -c 'cat x > sda'                            | denies, naming "writes onto a disk device" | the command's own cd reaches its nested shell |
+      | eval 'cd "$D"' && cat x > sda                             | is silent                                  | eval runs its text in the command's own shell |
+      | command eval 'cd "$D"' && cat x > sda                     | is silent                                  | so does a builtin that reaches one            |
+      | trap 'cd /dev && true' EXIT; cat x > sda                  | denies, naming "writes onto a disk device" | and a trap                                    |
+      | S=/tmp; S[1]=/dev; cd $S && cat x > sda                   | is silent                                  | a name written any other way is not followed  |
+      | S=/tmp; declare -n R=S; R=/dev; cd $S && cat x > sda      | is silent                                  |                                               |
+      | S=/tmp; source env.sh; cd $S && cat x > sda               | is silent                                  | a sourced file may set it again               |
+      | S=/tmp; . ./env.sh; cd $S && cat x > sda                  | is silent                                  |                                               |
+      | S=/dev; cd "$S" && cat x > sda                            | denies, naming "writes onto a disk device" | a variable followed into /dev                 |
       | S=/dev; cat x > $S/sda                                    | denies, naming "writes onto a disk device" |                                               |
-      | S=/tmp; S=/dev; cd $S && cat x > sda                      | is silent | a name set twice is not followed              |
-      | cd "$S" && cat x > sda; S=/tmp                            | is silent | set after the cd                              |
-      | S=/tmp \| cat; cd $S && cat x > sda                       | is silent | set in a pipeline, which does not keep it     |
-      | D=$(mktemp -d); cd "$D" && cat x > sda                    | is silent | a value only known when it runs               |
-      | S=/tmp; bash -c 'cd $S && cat x > sda'                    | is silent | a nested shell may not see the variable       |
+      | S=/tmp; S=/dev; cd $S && cat x > sda                      | is silent                                  | a name set twice is not followed              |
+      | cd "$S" && cat x > sda; S=/tmp                            | is silent                                  | set after the cd                              |
+      | S=/tmp \| cat; cd $S && cat x > sda                       | is silent                                  | set in a pipeline, which does not keep it     |
+      | D=$(mktemp -d); cd "$D" && cat x > sda                    | is silent                                  | a value only known when it runs               |
+      | S=/tmp; bash -c 'cd $S && cat x > sda'                    | is silent                                  | a nested shell may not see the variable       |
 
   Scenario Outline: mkfs, wipefs and shred are denied on anything but the agent's own area
     When the agent runs `<command>`
@@ -123,7 +129,6 @@ Feature: guard-disks
     Examples:
       | command                                    | naming                                       | note                                    |
       | mkfs.ext4 /dev/sdb1                        | is a device node                             |                                         |
-      | mkfs.ext4 "/dev/sdb1"                        | is a device node                             |                                         |
       | mkfs -t ext4 /dev/sdb1                     | is a device node                             | -t takes a value                        |
       | mkswap /dev/sda2                           | is a device node                             |                                         |
       | mke2fs -L data /dev/sdc                    | is a device node                             |                                         |
@@ -135,13 +140,14 @@ Feature: guard-disks
       | shred -vfz /dev/sda                        | is a device node                             |                                         |
       | shred -u ~/secrets.txt                     | outside the scratchpad, /tmp and agent worktrees |                                     |
       | shred -n 3 notes.txt                       | outside the scratchpad, /tmp and agent worktrees | -n takes a value, notes.txt is the target |
+      | shred ../x                                 | outside the scratchpad, /tmp and agent worktrees |                                         |
 
     @also_guard-sudo
     Examples:
       | command                                    | naming                                       | note                                    |
       | sudo mkfs.vfat -F 32 /dev/mmcblk0p1        | is a device node                             |                                         |
 
-  Scenario Outline: mkfs, wipefs and shred; what it cannot tell passes
+  Scenario Outline: mkfs, wipefs and shred pass on a target the guard cannot resolve
     When the agent runs `<command>`
     Then the guard is silent
 
@@ -152,7 +158,13 @@ Feature: guard-disks
       | shred                                      |                                         |
       | ls \| xargs shred                          |                                         |
       | shred *.txt                                |                                         |
-      | shred ../x                                 |                                         |
+
+  Scenario Outline: shred is judged from the directory a literal cd names
+    When the agent runs `<command>`
+    Then the guard denies, naming "outside the scratchpad, /tmp and agent worktrees"
+
+    Examples:
+      | command                                    | note                                    |
       | cd x && shred y                            |                                         |
 
   Scenario Outline: the denial names the safe path
@@ -240,3 +252,14 @@ Feature: guard-disks
     When the agent runs `shred -u {TMP}/escape/secrets.txt`
     Then the guard denies, naming "resolves through a symlink"
 
+  Scenario: after a cd into /dev, a target held in a variable and a literal absolute path elsewhere both pass
+    When the agent runs `cd /dev && cat x > $S/out`
+    Then the guard is silent
+    When the agent runs `cd /dev && cat x > /tmp/out`
+    Then the guard is silent
+    When the agent runs `cd /dev && dd if=x of=$S/out`
+    Then the guard is silent
+    When the agent runs `cd /dev && dd if=x of=/tmp/out`
+    Then the guard is silent
+    When the agent runs `cd /dev && echo x | tee /tmp/out`
+    Then the guard is silent

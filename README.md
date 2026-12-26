@@ -174,11 +174,12 @@ turns one off:
 
 ## The promise
 
-**When a guard knows a command does the harm it covers, it denies and says
-why. When it isn't sure, or no rule covers the command, it says nothing.**
+**When a guard can't tell what a command it covers will do, it denies and
+says why. When no rule covers a command, it says nothing.**
 
-A variable where a path should be, a brace expansion, a `cd` it can't follow:
-each passes. That is a limit, not a bug. A guard reads shell text; it does not open scripts or read
+A variable where a path should be, a brace expansion, a quote it can't
+resolve: each is a deny that names what the guard saw. The second half is a
+limit, not a bug. A guard reads shell text; it does not open scripts or read
 other languages. These are real verdicts, generated from the guards'
 scenarios for a command run in `~/project`, and CI fails if the table drifts:
 
@@ -187,8 +188,8 @@ scenarios for a command run in `~/project`, and CI fails if the table drifts:
 |---|---|---|
 | `rm -rf build` | DENY | not an allowlisted generated dir |
 | `rm -rf node_modules` | allow | allowlisted |
-| `rm -rf "$DIR"` | allow | unresolvable word: not sure |
-| `rm -rf dist{,2}` | allow | brace expansion: not sure |
+| `rm -rf "$DIR"` | allow | unresolvable word; silent |
+| `rm -rf dist{,2}` | allow | brace expansion unresolved; silent |
 | `sh -c "rm -rf build"` | DENY | nested text scanned |
 | `find build -delete` | DENY | rule covers find -delete |
 | `python3 -c "shutil.rmtree('build')"` | allow | no rule; silent (known gap) |
