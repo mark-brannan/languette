@@ -79,6 +79,7 @@ Feature: guard-recursive-delete
       | cd ~; rm -rf "My Docs"                   | denies    | a quoted name with a space is one path  |
       | rm -rf "$X" ~/precious                   | denies    | one known target is enough              |
       | cd /tmp/x && rm -rf y                    | is silent |                                         |
+      | cd ~; cd /tmp/x; rm -rf .                | is silent | one of the two places is the agent's own |
       | cd /tmp/x; rm -rf y                      | is silent | judged where the cd lands               |
       | cd ~/repo; rm -rf src                    | denies    |                                         |
       | find -L ~/precious -delete               | denies    | the path after find's own options       |

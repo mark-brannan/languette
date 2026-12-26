@@ -334,7 +334,9 @@ class _RmJudge(_TargetJudge):
             try:
                 t = (paths.resolve if everything else self.resolve)(w, False, d, self.home, False)
             except paths.Forbidden as e:
-                self.blocked(raw, what, str(e))
+                if len(dirs) == 1:
+                    self.blocked(raw, what, str(e))
+                t = paths.resolve(w, False, d, self.home, False)   # one of several: judged with the rest
             except paths.Unresolved:
                 return
             got.append(paths.normalize(t + "/*") if everything else t)
@@ -727,6 +729,17 @@ class _DiskJudge(_TargetJudge):
                 return p
         return None
 
+    def wrapped_in_dev(self, s, a, b):
+        """The directory under /dev that `env -C`, `sudo -D` or `--chdir` in a..b spells out, else None."""
+        if not paths.chdir_wrapper(s, a, b):
+            return None
+        for i in range(a, b + 1):
+            m = re.fullmatch(r"(?:-[A-Za-z]*[CD]|--chdir)=?(/.*)?", s.w[i])
+            p = paths.lexical(m.group(1) or (s.w[i + 1] if i < b else "")) if m else ""
+            if p == "/dev" or p.startswith("/dev/"):
+                return p
+        return None
+
     def place(self, raw):
         """The path a written word names as the filesystem would see it: `..`, `.` and `//` applied."""
         raw = self.expand(raw)
@@ -751,6 +764,11 @@ class _DiskJudge(_TargetJudge):
         return out
 
     def segment(self, s, a, b, nested):
+        shell, self.dev_dir = self.dev_dir, self.wrapped_in_dev(s, a, b) or self.dev_dir
+        self.writes(s, a, b, nested)
+        self.dev_dir = shell
+
+    def writes(self, s, a, b, nested):
         g = sw.cmd_index(s, a, b, _DD, nested)
         if g is not None:
             for i in range(g + 1, b + 1):

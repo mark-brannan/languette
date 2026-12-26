@@ -26,7 +26,7 @@ def _dotdot_ok(t, fresh):
     """True when cd target t holds no `..` whose lexical reading could differ from the
     shell's. Only a leading run of `..` from a start that is a realpath (`fresh`) is read;
     a `..` after a named step, in an absolute target or after an earlier cd may cross a
-    symlink, so the directory is unknown and the guard fails closed."""
+    symlink, so the directory is unknown."""
     parts = t.split("/")
     n = 0
     while n < len(parts) and parts[n] in ("..", ".", ""):
