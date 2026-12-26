@@ -219,7 +219,7 @@
     "signed_comments_signature": {
       "type": "string",
       "title": "Signed comments: signature",
-      "description": "A regular expression a signed comment's last non-empty line must match whole; {session} in it is the first eight hex of the session id. Empty, the default, means the last line is not checked. For example `🤖 \\S+ · (?:low|medium|high|xhigh|max|-) · {session}`: the robot emoji, model, effort and session. A pattern that does not compile denies every comment.",
+      "description": "A regular expression a signed comment's last non-empty line must match whole; {session} in it is the first eight hex of the session id. Empty, the default, means the last line is not checked. For example `🤖 \\S+ · (?:low|medium|high|xhigh|max|-) · {session}`: the robot emoji, model, effort and session. guard-review-threads also reads it, to set a signature line aside from a reply. A pattern that does not compile denies every comment and every thread resolve.",
       "default": "",
       "required": false
     },
@@ -233,8 +233,8 @@
     "guard_cross_session_send": {
       "type": "boolean",
       "title": "Check messages to your other sessions",
-      "description": "Ask before a session sends a message to another of your sessions, showing the target and the first line; in bypassPermissions, deny the send once the session has read anything from the network. Messages to main and to the session's own subagents and teammates pass. Leave on unless you want sessions to relay untrusted text to each other unseen.",
-      "default": true
+      "description": "Opt-in, off by default. In bypassPermissions, deny a message to another of your sessions once this one has read anything from the network. Messages to main and to the session's own subagents and teammates pass.",
+      "default": false
     },
     "guard_bypass_labels": {
       "type": "boolean",

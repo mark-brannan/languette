@@ -200,6 +200,36 @@ def worst(marks):
     return FAIL if FAIL in marks else WARN if WARN in marks else OK
 
 
+def _release(v):
+    """A release's version as numbers to order by, None for anything else."""
+    return tuple(map(int, v.split("."))) if v and re.fullmatch(r"\d+(\.\d+)+", v) else None
+
+
+def version_row(inst, command):
+    """The version row for a plugin install: the languette command's version (None when unknown)
+    beside the plugin's, and what brings the older one level. A plugin at a commit is placed by
+    the release its own tree names."""
+    v = str(inst.get("version") or "")
+    commit = bool(host.SHA.fullmatch(v))
+    plugin = f"plugin at commit {v[:7]}, from main; not a release" if commit else f"plugin {v or 'at an unknown version'}"
+    both = f"command {command or 'at an unknown version'}, {plugin}"
+    root = inst.get("installPath")
+    ours, theirs = _release(command), _release((host.tree_version(root) if root else None) if commit else v)
+    if ours is None or theirs is None:
+        return WARN, "version", f"{both}; whether they match is unknown", []
+    if theirs < ours:
+        scope = inst.get("scope") or "user"
+        update = f"claude plugin update {inst.get('id') or host.PLUGIN}" + (f" --scope {scope}" if scope != "user" else "")
+        return WARN, "version", f"{both}; the plugin's guards are behind the command", [
+            line("", f"to update the plugin: {update}, then restart Claude Code")]
+    if theirs > ours:
+        return WARN, "version", f"{both}; the command is behind the plugin", [
+            line("", "to update the command: brew upgrade languette, or pipx upgrade languette")]
+    if commit:
+        return WARN, "version", both, []
+    return OK, "version", f"{both}; not checked against the latest release", []
+
+
 def check(cwd):
     """[(mark, label, text, [detail lines])] for this machine, from cwd, in the order printed:
     version, shell parser, the probes, Claude Code with its guards beneath, the forge clients,
@@ -284,9 +314,7 @@ def check(cwd):
 
     rows = []
     if inst:
-        v = str(inst.get("version") or "")
-        rows.append((WARN, "version", f"plugin at commit {v[:7]}, from main; not a release" if host.SHA.fullmatch(v) else
-                     f"plugin at {v or 'an unknown version'}; not checked against the latest release", []))
+        rows.append(version_row(inst, host.command_version()))
     elif hand:
         rows.append((WARN, "version", "installed by hand; not checked", []))
 
@@ -566,6 +594,7 @@ def beside_rows(cwd):
 # --- every other config, through its guard's own loader ---------------------
 
 DENIES_ALL = "every Bash command is denied"
+SIGNATURE_EXAMPLE = "🤖 .+ · {session}"   # a last line like `🤖 claude-opus-5-5 · high · 5a74df74`
 
 
 def refused_options(options):
@@ -589,6 +618,9 @@ def configs_row(options, cwd):
     lines, deny_all, refused = [], [], refused_options(options)
     for name, why in refused.items():
         lines.append(line(FAIL, f"{name}: {why}", line("", "to put it back to its default: languette doctor --fix")))
+    if is_on("", options.get("guard_signed_comments")) and not host.env_value(options.get("signed_comments_signature") or ""):
+        lines.append(line(WARN, "guard-signed-comments is on with no signed_comments_signature: only the account is checked",
+                          line("", f"to check the signature too: languette config signed_comments_signature='{SIGNATURE_EXAMPLE}'")))
     env = host.guard_env(options)
     try:
         files = loaders.repo_files(cwd, env)

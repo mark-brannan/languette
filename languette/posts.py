@@ -60,12 +60,12 @@ the command runs a `cd`. A graphql mutation's repo is unknown, and so is that of
 a graphql call whose query is not written out in the command's words. Unknown is
 judged; only when every target is in private_repos does the text go unjudged.
 
-Only the hard block fails closed on text it cannot see. With a blocked terms
-file loaded: a body built at run time that no heredoc feeds, stdin with no
-heredoc, a file it cannot read or that the command writes other than from one
-heredoc, a $VAR assigned again, or a flag whose shape says it carries text but
-is not one it knows -> deny, with the fix in the reason. Where a body comes
-from is read as the other guards that judge a post read it (languette.bodies).
+Text it cannot see passes: not sure means pass. With a blocked terms file
+loaded it passes with a note: a body built at run time that no heredoc feeds,
+stdin with no heredoc, a file it cannot read or that the command writes other
+than from one heredoc, a $VAR assigned again, or a flag whose shape says it
+carries text but is not one it knows. What it can see is judged all the same.
+Where a body comes from is read as the other guards that judge a post read it (languette.bodies).
 """
 
 import re
@@ -76,13 +76,13 @@ from languette import scan as sw
 from languette import terms
 from languette.refs import remote_url
 from languette.messages import say
-from languette.verdict import Act, Need, allow, deny
+from languette.verdict import Act, Need, allow, context, deny
 
 NAME = "guard-private-terms"
 _MCP = ("create_issue|update_issue|issue_write|add_issue_comment|create_pull_request|update_pull_request|"
         "add_pull_request_review_comment|create_pull_request_review|pull_request_review_write|"
         "add_comment_to_pending_review|create_and_submit_pull_request_review|submit_pending_pull_request_review|"
-        "add_reply_to_pull_request_comment|update_issue_comment")
+        "add_reply_to_pull_request_comment|update_issue_comment|create_inline_comment")
 # The tools run.py wires the guard to; the MCP ones by their name's tail.
 TOOLS = re.compile(rf"(?:Bash|mcp__.*__(?:{_MCP}))\Z")
 _MCP_TOOL = re.compile(rf"mcp__.*__(?:{_MCP})\Z")
@@ -425,7 +425,8 @@ def check(doc):
             meta.append(("R", "-"))
         if not any(k == "R" for k, _ in meta):
             return None
-        text_cmd = "".join(v + "\n" for k, v in meta if k in ("T", "HDTXT"))
+        # An OPAQUE value's literal part is read too: a term written in it is known.
+        text_cmd = "".join((v[1] if k == "OPAQUE" else v) + "\n" for k, v in meta if k in ("T", "HDTXT", "OPAQUE"))
     elif _MCP_TOOL.match(tool):
         owner, repo = ti.get("owner"), ti.get("repo")
         meta = [("R", f"{owner}/{repo}" if owner not in (None, "") and repo not in (None, "") else "-")]
@@ -457,17 +458,17 @@ def check(doc):
         return refused
     applied = terms.pairs(mine)
 
-    # Only the hard block fails closed on text it cannot see.
-    gate = any(t.rx for t in blocked)
+    # Text the hard block cannot see passes with a note; what it can see is still judged.
+    gate, notes = any(t.rx for t in blocked), []
     unseen = next((v for k, v in meta if k == "UNSEEN"), None)
-    if gate and unseen is not None:
-        return deny(say("pt_unseen", guard=NAME, unseen=unseen, to_private=TO_PRIVATE))
+    if unseen is not None:
+        notes.append(say("pt_unseen", guard=NAME, unseen=unseen))
     opaque = next((v for k, v in meta if k == "OPAQUE"), None)
-    if gate and opaque is not None:
+    if opaque is not None:
         what, value = opaque
-        return deny(say("pt_opaque", guard=NAME, what=what, opaque=value))
-    if gate and any(k == "STDIN" for k, _ in meta):
-        return deny(say("pt_stdin", guard=NAME))
+        notes.append(say("pt_opaque", guard=NAME, what=what, opaque=value))
+    if any(k == "STDIN" for k, _ in meta):
+        notes.append(say("pt_stdin", guard=NAME))
 
     # Replayed in command order, so a cd or an assignment before a path applies to it.
     home = env.get("HOME") or ""
@@ -508,8 +509,9 @@ def check(doc):
             continue
         text_file += body + "\n"
         files.append(f)
-    if gate and bad is not None:
-        return deny(say("pt_body_file", guard=NAME, bad=bad))
+    if bad is not None:
+        notes.append(say("pt_body_file", guard=NAME, bad=bad))
+    note = context(say("notes", notes="\n\n".join(notes))) if gate and notes else None
 
     # The hard block reads the text as written, before any redaction.
     found = terms.hits(text_cmd + text_file, blocked)
@@ -518,7 +520,7 @@ def check(doc):
 
     posted = _strings(ti) if tool != "Bash" else [v for k, v in meta if k in ("T", "HDTXT")]
     if not any(terms.redact(v, applied) != v for v in posted + [text_file]):
-        return None
+        return note
     # A redaction rewrites the call, never a file's contents.
     if terms.redact(text_file, applied) != text_file:
         return deny(say("pt_file_redact", guard=NAME, files=", ".join(files), changes=_changes([text_file], applied),
@@ -526,9 +528,10 @@ def check(doc):
     if tool != "Bash":
         return allow(say("pt_redacted", guard=NAME, changes=_changes(posted, applied)),
                      _walk(ti, lambda v: terms.redact(v, applied)))
-    new = _rewrite_posted(doc, ti["command"], meta, applied)
+    # Beside text the hook could not read, a rewrite cannot be shown complete.
+    new = None if note else _rewrite_posted(doc, ti["command"], meta, applied)
     if new is None:
-        return deny(say("pt_by_hand", guard=NAME, changes=_changes(posted, applied)))
+        return deny(say("pt_by_hand", guard=NAME, changes=_changes(posted, applied), to_private=TO_PRIVATE))
     return allow(say("pt_redacted", guard=NAME, changes=_changes(posted, applied)), {**ti, "command": new})
 
 

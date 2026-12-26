@@ -27,7 +27,8 @@ GUARDS = {"guard-git-work-loss", "guard-recursive-delete", "guard-git-stacked-ba
           "guard-secrets", "guard-review-threads", "guard-signed-comments",
           "guard-duplicate-prs", "deny-always", "guard-sudo"}
 # Guards that are off unless the user turns them on: their option defaults to false.
-OPT_IN = {"guard_worktrees", "guard_review_threads", "guard_signed_comments", "guard_sudo"}
+OPT_IN = {"guard_worktrees", "guard_review_threads", "guard_signed_comments", "guard_sudo",
+          "guard_cross_session_send"}
 # Options that are not a guard's on/off toggle: name -> type.
 OTHER_OPTIONS = {"redacted_terms_file": "file", "blocked_terms_file": "file", "private_repos": "string", "bypass_labels": "string", "review_thread_logins": "string",
                  "protected_services": "string",
@@ -298,7 +299,8 @@ def test_the_guard_github_issues_matcher_leaves_other_tools_alone(tool):
 def _mcp_tools_the_guard_private_terms_handles():
     # From the guard's own TOOLS, so a tool added there must be matched here.
     suffixes = _mcp_suffixes(posts.TOOLS)
-    assert suffixes >= {"create_issue", "add_issue_comment", "create_pull_request", "pull_request_review_write"}
+    assert suffixes >= {"create_issue", "add_issue_comment", "create_pull_request", "pull_request_review_write",
+                         "create_inline_comment"}
     return sorted(f"{prefix}{s}" for s in suffixes for prefix in ("mcp__github__", "mcp__plugin_github_github__"))
 
 

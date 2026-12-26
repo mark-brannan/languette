@@ -12,7 +12,8 @@ af_label_shared: commands[{n}].approve_label '{label}' is shared with another co
 ## approval
 
 ```
-approval_lost: languette: another call spent the user's approval while this one was judged ({guards}), so this call is denied. Ask the user again.
+approval_lost: {guard}: another call spent the user's approval while this one was judged (wanted by {guards}), so this call is denied. Ask the user again.
+approval_unshowable: {guard}: this command needs the user's approval, and it holds a secret that cannot be masked in place, so no question can show it and no approval can pay for it. Do not put the secret in a question: rewrite the command to read it from an environment variable or a file.
 ```
 
 ## ask
@@ -22,7 +23,7 @@ ask_first_cannot_look: ask-first: {err}. A gate that cannot look fails closed: r
 ask_first_invalid: ask-first: {path} is invalid: {err}. Every Bash command is denied until it is fixed, because the guard cannot tell which commands the list meant to cover. Fix it with the Edit tool, or tell the user.
 ask_first_times: ; this command runs it {n} times and has {have} unspent
 ask_first_cheaper:  Cheaper forms: {cheaper}.
-ask_first_need: `{id}` ({path}) needs the user's approval for each run{times}. Cost: {cost}.{cheaper} If a cheaper form answers the question, use it instead. Otherwise call AskUserQuestion: give the exact command (`{cmd}`), why it must run now, and the cost above, with one option labelled exactly "{label}" and one to skip. One approval is one run; ask again before running it again.
+ask_first_need: `{id}` ({path}) needs the user's approval for each run{times}. Cost: {cost}.{cheaper} If a cheaper form answers the question, use it instead. Otherwise call AskUserQuestion: give the exact command, whole and in backticks (`{cmd}`; a fenced block if it holds a backtick), why it must run now, and the cost above, with one option labelled exactly "{label}" and one to skip. One approval is one run of the command the question shows; ask again before running it again.
 ask_first_unattended: `{id}` ({path}) needs the user's approval for each run, and in {mode} no one is there to approve it: AskUserQuestion is denied unseen. Cost: {cost}.{cheaper} If a cheaper form answers the question, use it instead; otherwise leave `{cmd}` for the user to run.
 ask_way: No one at the prompt? Don't work around it: if the call still needs making, the user makes it themselves. Say what it is for and hand them the exact call.
 ```
@@ -62,22 +63,11 @@ body_not_heredoc: is changed in this same command, and not from a heredoc that i
 body_unreadable: cannot be read
 ```
 
-## br
-
-```
-br_alias: a `-c` override of an alias or a URL rewrite can turn any subcommand into a push, or any remote into another
-br_sub_live: the subcommand `{x}` is built at run time
-br_remote_live: the remote `{remote}` is built at run time
-br_refspec_live: the refspec `{refspec}` is built at run time, so where it lands can't be read
-br_merge_live: a `gh pr merge` word is built at run time and could be `--admin`
-br_gh_live: the `gh` subcommand is built at run time and could be `pr merge --admin`
-```
-
 ## bypass
 
 ```
-bypass_label: {guard}: the label `{label}` is a human's to apply, not a session's: it waives a CI gate, and a gate whose bypass the gated party can apply is not a gate. Split the change instead, or say in the PR body why it needs the waiver and leave the label for the user to add by hand.
-bypass_label_unseen: {guard}: {unseen}, so the guard cannot tell whether it applies a bypass label ({labels}). Write the label literally in the command, or leave it for the user to add.
+bypass_label: {guard}: the label `{label}`, which the bypass_labels setting lists, is a human's to apply, not a session's: it waives a CI gate, and a gate whose bypass the gated party can apply is not a gate. Split the change instead, or say in the PR body why it needs the waiver and leave the label for the user to add by hand.
+bypass_label_unseen: {guard}: allowed, but unchecked: {unseen}, so the guard cannot tell whether it applies a bypass label (the bypass_labels setting: {labels}). One of those is the user's to add, never a session's.
 ```
 
 ## chain
@@ -101,16 +91,14 @@ cron_remove: `crontab -r` is blocked: it deletes the whole crontab with no undo.
 ## cross
 
 ```
-cross_session_ask: {guard}: a message to {target}, which may be another of the user's sessions, leaves this one: {first_line}
 cross_session_way_out: Ask the user to send it themselves, or from a session that has not read untrusted content; /clear starts this one afresh.
-cross_session_deny: {guard}: a message to {target} is blocked: {why}, and in {mode} no prompt can show the user what leaves the session. {way_out}
+cross_session_deny: {guard}: a message to {target} is blocked: this session read untrusted content ({read}), and in {mode} no prompt can show the user what leaves the session. {way_out}
 ```
 
 ## disks
 
 ```
 disks_way_out: Work on an image file in /tmp or the scratchpad instead; a real disk is the user's to write, so hand them the exact command.
-disks_cd_moved: a `cd` earlier in this command may move the working directory into /dev and the hook cannot follow it. Name the target by a literal absolute path (/tmp/out.txt: the hook does not expand $VAR, $(...) or ~ here), or write the file with the Write tool instead of a redirect
 disks_refused: `{what}` is blocked: {why}. {way_out}
 disks_blocked: `{what} {raw}` is blocked: {abs_} is {kind}. {way_out}
 ```
@@ -118,15 +106,13 @@ disks_blocked: `{what} {raw}` is blocked: {abs_} is {kind}. {way_out}
 ## dup
 
 ```
-dup_body_opaque: {why}, so its text cannot be checked for an issue it closes. Write it literally, in a heredoc in the same command, or in a file and pass --body-file <path>.
-dup_body_file: --body-file {v} {got}, so the body cannot be checked for an issue it closes. Write it to that path from a heredoc in this same command, or create the file in an earlier command and retry; spell the path out, since a variable set in an earlier command is invisible here.
-dup_repo_unknown: {guard}: this PR would close #{n}, and the hook can't tell which repo it is opened on (no --repo, and the working directory's origin is not on GitHub or GitLab, or a cd moves it), so it can't check whether an open PR already references #{n}. Pass --repo owner/name, or read the issue first.
-dup_github_silent: {guard}: this PR would close {repo}#{n}, and GitHub couldn't say whether an open PR already references it (gh missing, signed out, offline, an error, or a timeline past {page} events):
+dup_body_opaque: {guard}: allowed, but unchecked: {why}, so the body was not read for an issue it closes. If it closes one, check that no other open PR already does.
+dup_body_file: {guard}: allowed, but unchecked: --body-file {v} {got}, so the body was not read for an issue it closes. If it closes one, check that no other open PR already does.
+dup_repo_unknown: {guard}: allowed, but unchecked: this PR would close #{n}, and the hook can't tell which repo it is opened on (no --repo, and the working directory's origin is not on GitHub or GitLab, or a cd moves it). Check that no other open PR already references #{n}.
+dup_github_silent: {guard}: allowed, but unchecked: this PR would close {repo}#{n}, and GitHub couldn't say whether an open PR already references it (gh missing, signed out, offline, an error, or a timeline past {page} events):
       gh api repos/{repo}/issues/{n}/timeline
-    Read the issue before opening a second PR on it.
-dup_gitlab_silent: {guard}: this merge request would close {repo}#{n}, and GitLab couldn't say whether an open merge request already relates to it (glab missing, signed out, offline, an error, or a page past {page} merge requests):
+dup_gitlab_silent: {guard}: allowed, but unchecked: this merge request would close {repo}#{n}, and GitLab couldn't say whether an open merge request already relates to it (glab missing, signed out, offline, an error, or a page past {page} merge requests):
       glab api projects/{path}/issues/{n}/related_merge_requests
-    Read the issue before opening a second merge request on it.
 dup_open_mr: Merge request {named} is open and already relates to {issue}, which this merge request would close too, so this command is blocked. If this one replaces it, close {pr} first or say `Supersedes {pr}` in this description. If both are wanted, drop the closing keyword here and link the issue in prose.
 dup_open: PR {named} is open and already references {issue}, which this PR would close too, so this command is blocked. If this PR replaces it, close {pr} first or say `Supersedes {pr}` in this body. If both are wanted, drop the closing keyword here and link the issue in prose.
 ```
@@ -136,12 +122,10 @@ dup_open: PR {named} is open and already references {issue}, which this PR would
 ```
 gi_ask: Show the human the draft and wait for their yes: call AskUserQuestion with the title or number and the repo, one option labelled exactly "{label}" and one to decline. One yes is one write; ask again for the next. {way}
 gi_ask_unattended: In {mode} no one is there to say yes: AskUserQuestion is denied unseen. {way}
-gi_unreadable: {guard}: the command could not be read ({kind}), so this call could not be checked
 gi_batch: {guard}: {n} issue creates, transfers or deletes in one call. One per human turn, never a batch.
 gi_loop: {guard}: an issue create, transfer or delete inside a loop. One per human turn, never a batch.
 gi_transcript: {guard}: cannot read the session transcript to look for the user's yes, or record it as spent ({err}). {why} {ask}
 gi_door: {guard}: {why} {ask}
-gi_query_unread: the graphql query is not written out in the command (an --input or @file, or a value built at run time), so this call counts as an issue write
 ```
 
 ## guard
@@ -149,12 +133,6 @@ gi_query_unread: the graphql query is not written out in the command (an --input
 ```
 guard_load_failed: languette: a guard failed to load ({kind}: {err})
 guard_crashed: {guard}: guard crashed ({kind}: {err}), cannot inspect the command
-```
-
-## home
-
-```
-home_not_absolute: {guard}: $HOME is not an absolute path, cannot resolve targets
 ```
 
 ## hooks
@@ -177,7 +155,7 @@ host_fork_bomb: `:(){{ :|:& }};:` is blocked: that is the fork-bomb shape, a fun
 
 ```
 infra_times: ; it runs the rule {n} times and has {have} unspent approvals
-infra_need: `{cmd}` {what} (`{rule}`){times}. Cost: {cost}. Instead, look first: {instead}. If the user then wants this run, call AskUserQuestion: give the exact command, why it must run now and the cost above, with one option labelled exactly "{label}" and one to skip. One approval is one run; ask again before running it again.
+infra_need: `{cmd}` {what} (`{rule}`){times}. Cost: {cost}. Instead, look first: {instead}. If the user then wants this run, call AskUserQuestion: give the exact command, whole and in backticks (a fenced block if it holds a backtick), why it must run now and the cost above, with one option labelled exactly "{label}" and one to skip. One approval is one run of the command the question shows; ask again before running it again.
 infra_unattended: `{cmd}` {what} (`{rule}`). Cost: {cost}. Instead, look first: {instead}. In {mode} no one is there to approve it: AskUserQuestion is denied unseen.
 ```
 
@@ -194,6 +172,12 @@ json_too_deep: not JSON (nested too deep to parse)
 judged: {guard}: {why}
 ```
 
+## lookup
+
+```
+lookup_timed_out: {guards}: not fully checked: a git or forge lookup timed out, so this call may be one the guard would have stopped. Check what it changes, another session's worktree included.
+```
+
 ## loop
 
 ```
@@ -205,6 +189,18 @@ loop_hooks: {guard}: skipping the hooks inside a loop, xargs, parallel or watch 
 
 ```
 no_cwd: languette: the hook payload has no working directory, or only a relative one, so no path in the call can be resolved. This is a gate and fails closed.
+```
+
+## not
+
+```
+not_read: require-well-formed: allowed, but no guard checked this command: {err}. Check yourself what it deletes, pushes and posts.
+```
+
+## notes
+
+```
+notes: {notes}
 ```
 
 ## passed
@@ -243,24 +239,23 @@ pipe_source: `{name}` of a download
 ## protected
 
 ```
-protected_pattern_refused: {pattern} (a pattern languette will not run: {why})
 protected_stop: `{verb}` is blocked: it stops a protected service, one the user's machine depends on (the protected_services setting). {way_user}
 ```
 
 ## pt
 
 ```
-pt_unseen: {guard}: the flag `{unseen}` looks like it carries text to post, but this hook doesn't recognise its shape and cannot see what it holds. Recognised: --body/--title/--comment/--subject (or -b/-t/-c), --body-file/--comment-file/-F/--input <path>, --label/--add-label, gh api -f/-F/--field/--raw-field. Use one of those, or {to_private}.
+pt_unseen: {guard}: allowed, but unchecked: the flag `{unseen}` looks like it carries text to post, in a shape this hook doesn't read. Make sure that text holds no private detail.
 pt_what_body: the body or title
 pt_what_field: the `{name}` field
 pt_what_flag: the `{name}` value
-pt_opaque: {guard}: {what} is built at run time ({opaque}) and no heredoc in this command feeds it, and the hook reads the text before the command runs, so it cannot check it. Give it text it can read: a heredoc inside this command that feeds it, or a file that exists before this call (written by an earlier call or the Write tool) named by a literal path: --body-file <path>, or -F <name>=@<path> in gh api. $TMPDIR, ${{TMPDIR:-/tmp}} and $(mktemp) cannot be read, and a file this same command writes with a pipe, redirect or sed is not there yet; a heredoc to a literal path in this command counts.
-pt_stdin: {guard}: the body comes from stdin (-F - / --input -) and there is no heredoc in the command, so it cannot be checked. Put the text in a heredoc in the same command, or in a file and pass --body-file <path>.
-pt_body_file: {guard}: --body-file {bad} cannot be read, so the text about to be posted cannot be checked. Write it to that same path from a heredoc in this same command (cat > PATH <<EOF ... EOF, or tee PATH <<EOF) -- the gate reads the heredoc body directly, so the file need not exist yet. Otherwise create the file in an earlier command and retry. The path is resolved with the $VARs this same command assigns before it, after any cd in it, with . and .. collapsed; a variable set in an earlier command is invisible here, so spell the path out.
+pt_opaque: {guard}: allowed, but unchecked: {what} is built at run time ({opaque}), so the hook could not read it. Make sure that text holds no private detail.
+pt_stdin: {guard}: allowed, but unchecked: the body comes from stdin (-F - / --input -) and there is no heredoc in the command. Make sure that text holds no private detail.
+pt_body_file: {guard}: allowed, but unchecked: --body-file {bad} cannot be read before the command runs. Make sure that text holds no private detail.
 pt_terms_file: {guard}: the {option} option names {path}, which {why}, so text bound for a public repo cannot be judged, and every post to one is denied until it can be. Fix the path in the plugin's {option} option (/plugin configure languette@languette) or the file; a file with no terms in it is valid. To post without the check, {to_private}.
 pt_terms_default: {guard}: the {option} option is unset, so {path} is read, and it {why}: text bound for a public repo cannot be judged, and every post to one is denied until it can be. Fix or remove that file, or set the {option} option (/plugin configure languette@languette); a file with no terms in it is valid. To post without the check, {to_private}.
 pt_redacted: {guard}: the text about to be posted to a public repo held private detail. It is redacted ({changes}) and the call goes through with the replacements.
-pt_by_hand: {guard}: the text about to be posted to a public repo holds private detail to redact ({changes}), and the command is too tangled to rewrite safely: the same text stands outside what is posted, or this Claude Code cannot rewrite a call. Make the substitutions by hand, writing each replacement where its term was, and resend.
+pt_by_hand: {guard}: the text about to be posted to a public repo holds private detail to redact ({changes}), and the command is too tangled to rewrite safely: the same text stands outside what is posted, part of what is posted cannot be read, or this Claude Code cannot rewrite a call. Make the substitutions by hand, writing each replacement where its term was, and resend. To post without the check, {to_private}.
 pt_file_redact: {guard}: a file in the post ({files}) holds private detail to redact ({changes}), including a home directory, a hostname or an address, or a term of your redacted terms file. A redaction rewrites the call, never a file's contents. Make the substitutions in the file, then repeat the post, or post the text inline. To post without the check, {to_private}.
 pt_hits: {guard}: the text about to be posted to a public repo contains blocked term(s): {hits}. Private detail does not go on public GitHub, ever -- it stays in GitHub's history. Either {to_private} and link it from here, or rewrite the body without the term. Do not paraphrase it into something recognisable.
 ```
@@ -268,19 +263,10 @@ pt_hits: {guard}: the text about to be posted to a public repo contains blocked 
 ## rd
 
 ```
-rd_quoted_space: a quoted string with whitespace in it is not one path this hook can resolve
-rd_glob: a glob or brace expansion could name anything
-rd_substitution: a variable or command substitution could expand to anything
-rd_tab_newline: it contains a tab or newline
-rd_dotdot: a `..` segment steps out of the directory the name suggests
-rd_tilde: only a leading `~/` is understood
-rd_cd_moved: a `cd` earlier in this command moves the working directory and the hook cannot follow it; use an absolute path
 rd_root: that is the root of the filesystem
 rd_home: that is $HOME itself
-rd_find_no_start: with no start path find deletes under the working directory
-rd_no_target: no target is visible to this hook -- find -exec, xargs, brace expansion and quoted lists all look like this. Run rm on the resolved paths directly
-rd_not_allowed: `{what}` is blocked: only the scratchpad, /tmp, agent worktrees and the generated directories in GENERATED_NAMES in languette/primitives.py (node_modules, dist, coverage, .pio ...) may be removed recursively, and {abs_} is none of those. `git status --short {raw}` and `git clean -n {raw}` show what is there; `git rm` tracked files by path, and hand anything untracked to the user -- a directory they own can hold downloads and logs no session knows about.
-rd_symlink_out: `{what}` is blocked: {abs_} resolves through a symlink to {phys}, which is not a generated directory, the scratchpad, /tmp or an agent worktree. rm follows a trailing slash into the link's target.
+rd_not_allowed: `{what}` is blocked: only the scratchpad, /tmp, agent worktrees, generated directories ({names}) and what LANGUETTE_RM_ALLOW lists may be removed recursively, and {abs_} is none of those. `git status --short {raw}` and `git clean -n {raw}` show what is there; `git rm` tracked files by path, and hand anything untracked to the user -- a directory they own can hold downloads and logs no session knows about. It is theirs to remove, or to allow in LANGUETTE_RM_ALLOW, by absolute path or, below the top level of $HOME or /, by name.
+rd_symlink_out: `{what}` is blocked: {abs_} resolves through a symlink to {phys}, which is not a generated directory, the scratchpad, /tmp, an agent worktree or anything LANGUETTE_RM_ALLOW lists. rm follows a trailing slash into the link's target.
 ```
 
 ## recursive
@@ -298,10 +284,10 @@ rm_malformed: {guard}: LANGUETTE_RM_ALLOW is malformed ({err}). Recursive rm and
 ## rt
 
 ```
-rt_no_reply: {guard}: review thread {tid} has no reply from {viewer} after the bot's last comment, so resolving it would close a finding nobody answered. {do}
+rt_no_reply: {guard}: review thread {tid} has no reply from {viewer} after the bot's last comment, or from a login the review_thread_logins setting lists, so resolving it would close a finding nobody answered. {do}
 rt_no_link: {guard}: the reply on review thread {tid} after the bot's last comment names no commit and no link (a sha of 7 to 40 hex characters, an https:// URL, or owner/repo#n), so the dismissal rests on nothing. {do}
-rt_unknown_thread: {guard}: this graphql call may resolve a review thread, and the guard cannot tell which review thread ({why}), so it cannot check that a bot's finding was answered. Put the query and any thread's PRRT_ id in the command literally, pass run-time values as GraphQL variables (-f name=value), or run gh alone with an absolute path to the query file. {do}
-rt_unreadable: {guard}: this resolves review thread {tid}, and GitHub could not be read to check that a bot's finding on it was answered ({got}). Approve only if the thread was answered with the fix commit or a link to the record the dismissal rests on.
+rt_unknown_thread: {guard}: allowed, but unchecked: this graphql call may resolve a review thread, and the guard cannot tell which ({why}). {do}
+rt_unreadable: {guard}: allowed, but unchecked: this resolves review thread {tid}, and GitHub could not be read to check that a bot's finding on it was answered ({got}). The answer names the fix commit or links the record the dismissal rests on.
 ```
 
 ## rule
@@ -321,33 +307,23 @@ rules_cannot_look: the payload's cwd {cwd!r} is not a directory, so the repo's l
 
 ```
 ruleset_admin: guard-bypass-ruleset: `gh pr merge --admin` merges past the PR's required reviews and checks on the user's bypass. Merge without --admin, or with --auto to merge once the checks pass. Bypassing is the user's to do, from their own terminal.
-ruleset_head_unknown: guard-bypass-ruleset: this {prog} push sends the current branch, and the hook can't tell which branch that is (another directory, or a detached HEAD), so it can't check whether the push goes around a rule that requires a pull request. Name the branch, written out: `{prog} push {remote} <branch>`.
-ruleset_heads_unknown: guard-bypass-ruleset: this vcsh push sends the current branch of every repository, and the hook can't tell which branches those are, so it can't check whether a push goes around a rule that requires a pull request. Push one repository at a time, its branch written out: `vcsh <repo> push <remote> <branch>`.
-ruleset_repo_unknown: guard-bypass-ruleset: this pushes to `{branch}` through remote `{remote}`, in a repository the hook can't find (a cd or -C it can't follow, or GIT_DIR), so it can't ask GitHub whether `{branch}` requires a pull request. An agent that pushes with your credentials can use your bypass. Run it from the repository, or with -C and its path written out.
 ruleset_needs_pr: guard-bypass-ruleset: `{branch}` on {slug} requires a pull request, and this push would go around it on the user's bypass. Push a branch and open a PR. A direct push is the user's to make, from their own terminal.
 ruleset_needs_mr: guard-bypass-ruleset: `{branch}` on {slug} is a protected branch no role may push to, so it takes a merge request, and this push would go around it on the user's bypass. Push a branch and open a merge request. A direct push is the user's to make, from their own terminal.
-ruleset_gitlab_silent: guard-bypass-ruleset: this pushes to `{branch}` on {slug}, and GitLab couldn't say whether `{branch}` takes a merge request (glab missing, signed out, offline or an error):
-      glab api projects/{slug_q}/protected_branches/{branch_q}
-    An agent that pushes with your credentials can use your bypass.
-ruleset_github_silent: guard-bypass-ruleset: this pushes to `{branch}` on {slug}, and GitHub couldn't say whether `{branch}` requires a pull request (gh missing, signed out, offline or an error):
-      gh api repos/{slug}/rules/branches/{branch_q}
-    An agent that pushes with your credentials can use your bypass.
-ruleset_refused: guard-bypass-ruleset: {refused}, so the hook can't check whether it goes around a rule that requires a pull request. An agent that pushes with your credentials can use your bypass.
 ```
 
 ## sb
 
 ```
-sb_unreadable: {guard}: this deletes remote branch `{b}`, but the open-PR list could not be read (no auth, no network, a 20s timeout, or not a GitHub repo), so PRs stacked on it can't be checked. Confirm by hand first:
+sb_unreadable: {guard}: allowed, but unchecked: this deletes remote branch `{b}`, and the open-PR list could not be read (no auth, no network, a 20s timeout, or not a GitHub repo). Deleting a branch an open PR points at closes that PR silently; check:
     {list}
-sb_unresolved: {guard}: this deletes a remote branch named by a variable or a glob, so the branch can't be resolved and checked for open PRs stacked on it. Confirm no open PR names it as base or head:
+sb_unresolved: {guard}: allowed, but unchecked: this deletes a remote branch named by a variable or a glob. Deleting a branch an open PR points at closes that PR silently; check that none names it as base or head:
     {list}
-sb_other_repo: {guard}: this deletes a remote branch in a repository other than the current directory's (`git -C`, `--git-dir`, `GIT_DIR=`), so its open PRs can't be checked from here. Confirm none names the branch as base or head:
+sb_other_repo: {guard}: allowed, but unchecked: this deletes a remote branch in a repository other than the current directory's (`git -C`, `--git-dir`, `GIT_DIR=`). Deleting a branch an open PR points at closes that PR silently; check that none names it as base or head:
       gh -R <owner>/<repo> pr list --state open --json number,baseRefName,headRefName
-sb_no_gh: {guard}: this deletes a remote branch, but `{cli}` is not installed, so open PRs or merge requests based on it can't be checked. Deleting a branch an open PR points at closes that PR silently.
-sb_no_timeout: {guard}: this deletes a remote branch, but neither `timeout` nor `gtimeout` is installed (macOS: `brew install coreutils`), so the open-PR list can't be read without risking a hang. Deleting a branch an open PR points at closes that PR silently. Confirm by hand first:
+sb_no_gh: {guard}: allowed, but unchecked: this deletes a remote branch, and `{cli}` is not installed, so open PRs or merge requests based on it can't be listed. Deleting a branch an open PR points at closes that PR silently.
+sb_no_timeout: {guard}: allowed, but unchecked: this deletes a remote branch, and neither `timeout` nor `gtimeout` is installed (macOS: `brew install coreutils`), so the open-PR list can't be read without risking a hang. Deleting a branch an open PR points at closes that PR silently; check:
     {list}
-sb_unparsed: {guard}: deleting remote branch `{b}`, but the open-PR list could not be parsed, so PRs stacked on it can't be checked.
+sb_unparsed: {guard}: allowed, but unchecked: this deletes remote branch `{b}`, and the open-PR list could not be parsed. Deleting a branch an open PR points at closes that PR silently.
 sb_advice: A stacked PR is retargeted only when its base disappears because the base PR merged. Merge bottom-up with `gh pr merge --delete-branch` (which this hook never fires on), or retarget the dependents to their next base first:
       gh pr list --base {b} --json number,title
       gh pr edit <n> --base <new-base>
@@ -392,14 +368,13 @@ sec_entropy: {where}.entropy must be a number >= 0
 secrets_way_out: Keep the value out of the command: read it from the environment (`"$TOKEN"`), a file (`--password-file`, `gh auth login --with-token < file`) or the tool's own credential store, so the secret is not in the transcript or in what the command writes.
 secrets_config: guard-secrets: {config} is {err}, so the project's secret patterns cannot be read. Fix the file; until then every Bash command is denied.
 secrets_shape: guard-secrets: the command holds what looks like a credential: {found}. A secret pasted into a command is in the transcript and in anything it writes or posts. {way_out}
-secrets_context: guard-secrets: a value here is named as a credential: {found}. If it is a real secret, say no and keep it out of the command. {way_out}
 ```
 
 ## signature
 
 ```
 signature_not_regex: {guard}: the signed_comments_signature setting `{pattern}` is not a regular expression ({err}), so no comment's signature can be checked. Fix the setting, or empty it to skip the signature check.
-signature_unread: {guard}: {why}
+signature_unread: {guard}: allowed, but unchecked: {why}
     
     {signed}
 signature_opaque_body: {what}, so its signature cannot be checked before it is posted. Write it literally, in a heredoc in the same command, or in a file and pass --body-file <path>.
@@ -408,19 +383,19 @@ signature_flag_shape: the flag `{flag}` carries the body in a shape this hook do
 signature_input_not_json: the --input payload is not JSON this hook can read, so its signature cannot be checked. Write the JSON literally in a heredoc fed to --input -.
 signature_graphql_not_literal: the graphql body is not a string literal this hook can read, so its signature cannot be checked. Pass it as a variable (-f body=..., or from a heredoc).
 signature_graphql_variable: the graphql {field} comes from ${name}, which this hook cannot read, so its signature cannot be checked. Pass the body as its own variable, -f body=... or from a heredoc in the same command.
-signature_wrong: {guard}: this may post a GitHub comment under the user's login, so it must be signed as an agent's, or a reader takes it for the user's own words. Here {problems}. {shape}
+signature_wrong: {guard}: this may post a GitHub comment under the user's login, so it must be signed as an agent's, or a reader takes it for the user's own words. Here {problems}. {shape} The signed_comments_opening and signed_comments_signature settings say what a signed comment looks like.
 signature_person: {guard}: this posts to GitHub as {login}, a person's account, so a reader takes it for that person's own words. Post it through the agent's GitHub App, whose login ends in [bot].{also}
-signature_mcp_account: {guard}: {tool} posts with its MCP server's own token, and this hook cannot read whose account that is, so it cannot tell that a bot posts it. Post it with gh, through the agent's GitHub App.{also}
+signature_mcp_account: {guard}: {tool} posts with its MCP server's own token, and this hook cannot read whose account that is, so it cannot tell that a bot posts it, and the signed_comments_mcp setting is `deny`. Post it with gh, through the agent's GitHub App.{also}
 signature_mcp_ask: {guard}: {tool} posts with its MCP server's own token, and this hook cannot read whose account that is. Approve only if that server posts as the agent's GitHub App, whose login ends in [bot].
 signature_mcp_unknown: {guard}: the signed_comments_mcp setting `{rule}` is not one of {rules}, so a post through a GitHub MCP tool is denied. Fix the setting, or empty it to deny such posts.
-signature_account_unread: {guard}: this posts to GitHub, and gh could not say which account it posts as ({got}). Approve only if it posts through the agent's GitHub App, whose login ends in [bot].
+signature_account_unread: {guard}: allowed, but unchecked: this posts to GitHub, and gh could not say which account it posts as ({got}). It should post through the agent's GitHub App, whose login ends in [bot].
 signature_also:  It is not signed as an agent's either: {problems}. {shape}
 ```
 
 ## spend
 
 ```
-spend_failed: languette: cannot record the user's approval as spent ({guards}: {err}), so this call is denied. Ask the user to run it themselves.
+spend_failed: {guard}: cannot record the user's approval as spent (wanted by {guards}: {err}), so this call is denied. Ask the user to run it themselves.
 ```
 
 ## sudo
@@ -429,17 +404,16 @@ spend_failed: languette: cannot record the user's approval as spent ({guards}: {
 sudo_root: `{cmd}` is blocked: it runs the command as root, and an agent works as the user, never as root. {way_user}
 ```
 
+## switched
+
+```
+switched: {why} (Setting: {switch}.)
+```
+
 ## symlink
 
 ```
 symlink_out: `{what} {raw}` is blocked: {abs_} resolves through a symlink to {phys}, which is not the scratchpad, /tmp or an agent worktree. {way_out}
-```
-
-## too
-
-```
-too_many: require-well-formed: this command is too big to check: {err}. Nothing ran. Every quoted string that may run as shell, and every $( ) inside double quotes, is one; the guards read only so many. Split it into several smaller commands, or put the script in a file and run that
-too_deep: require-well-formed: this command is too big to check: {err}. Nothing ran. Every $( ), ( ), {{ }}, backtick, if, case and do adds the depth it stands at, and so does every &&, || and | (a chain nests one level per operator). Split it into several smaller commands, or nest less
 ```
 
 ## transcript
@@ -515,19 +489,12 @@ wt_checkout_home: {guard}: `checkout`/`switch` in $HOME switches the branch ever
 wt_home_ask: {guard}: {said}
 wt_chezmoi: {hits} overwrites or removes files in $HOME without chezmoi's own prompt: a forced apply replaces every file changed there since the last sync, destroy removes the target, its source entry and its state, and purge deletes the source directory, uncommitted edits included.
 wt_dotfiles: {hits} overwrites or removes files in $HOME without a prompt: a forced rcup or homeshick link replaces the files already there, rcdn and home-manager uninstall remove what they installed, home-manager switch replaces the managed files with links into the read-only Nix store, and dotbot applies a config whose link `force` or `relink` and `clean` do either. An edit made to one of them is lost.
-wt_git_missing_checkout: {guard}: git is missing, so a checkout/switch can't be checked against $HOME. This is a gate and fails closed.
-wt_home_unresolved_checkout: {guard}: $HOME does not resolve, so a git checkout/switch can't be checked against it.
-wt_repo_unclear: {guard}: can't tell which repository or work tree this git checkout/switch runs against (a --git-dir or --work-tree that doesn't resolve), so it can't be checked against $HOME. Use an absolute path.
-wt_dir_unclear: {guard}: can't tell which directory this git checkout/switch runs in (a cd, -C or session cwd that doesn't resolve), so it can't be checked against $HOME. Use an absolute path with git -C. An unresolved path is let through only from the session's own worktree or scratchpad, and only when every directory the command names lands there too; a path that doesn't exist yet lands in the nearest directory above it. $HOME, a main checkout, an unresolved cwd, `cd -` and `~-` keep the deny, as does any cd or -C after a ln, mv or cp in the same command: run that one as a call of its own first.
-wt_dir_unclear_note: {guard}: allowed, but unchecked: can't tell which directory this git checkout/switch runs in (a variable, a $( ) or a path that doesn't exist yet). It went through because the session stands in its own worktree or scratchpad. Make sure it lands there too: never $HOME, a repo's main checkout or another session's worktree. An absolute path with git -C lets the guard check it.
+wt_dir_unclear_note: {guard}: allowed, but unchecked: can't tell which directory or repository this git checkout/switch runs in (a variable, a $( ), `cd -` or a path that doesn't exist yet). Make sure it is not $HOME, a repo's main checkout or another session's worktree. An absolute path with git -C lets the guard check it.
 wt_foreign: {guard}: `{word}` is inside {ft}, a git worktree this session does not own. A hand-off carries a branch, an issue and a PR -- never a directory; another session may still be running in there, and it may be archived out from under you mid-turn.
     To read that branch, stay here: `git log/diff/show <branch>`, `git show <branch>:<path>` -- worktrees of a repo share objects and refs.
     To work on it, take your own worktree, one command, from anywhere: `{recipe}`, then `git merge --ff-only {branch}` inside it. If --ff-only fails, the histories have diverged: report that and stop.
-    If you made this worktree yourself in an earlier call, that is why: a worktree is yours only when the command that creates it also `cd`s into it, or it lives under your scratchpad. The recipe above does both.
+    If you made this worktree yourself, a worktree is yours when it lives under your scratchpad, or your transcript shows you starting in it, entering it with EnterWorktree(name=...), or making it with a `git worktree add` of your own; one a script or another session made is not, nor is one made again since. The recipe above is yours both ways.
     Worktree hygiene is the user's call, not a session's.
-wt_dotdot_missing: {guard}: `{raw}` has a `..` after a directory that does not exist, so where it lands cannot be resolved. Spell the path without `..`.
-wt_git_missing_owner: {guard}: git is missing, so worktree ownership cannot be checked. This is a gate and fails closed.
-wt_home_unresolved_owner: {guard}: $HOME does not resolve, so worktree ownership cannot be checked. This is a gate and fails closed.
 wt_enter_existing: {guard}: EnterWorktree(path=...) enters a worktree that already exists, with no check on whose it is -- the tool only requires that the path appear in `git worktree list`. The session that owns it may be archived mid-turn, and the directory goes away underneath the session that attached to it.
     Take your own instead, one command, from anywhere: `{recipe}`, then `git merge --ff-only <branch>` inside it to bring the branch you are resuming into your own directory. If --ff-only fails, the histories have diverged: report that and stop.
     Nothing needs the other directory -- worktrees of a repo share objects and refs, so `git log/diff/show <branch>` and `git show <branch>:<path>` read it from here.

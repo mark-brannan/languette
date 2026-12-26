@@ -4,7 +4,8 @@ The runner (run.py) holds one World per payload and asks it for each Need a
 guard yields (languette.verdict.Need lists the kinds), then, after the verdict,
 does each Act (languette.verdict.Act) and spends what the findings ask for
 (languette.verdict.spend). World owns the budget: one timeout per kind of
-fact, the wait before an approval is spent. What a guard decides from is the call,
+fact, one deadline for all of a run's facts together (RUN_DEADLINE), the wait
+before an approval is spent. What a guard decides from is the call,
 git, the forge, the filesystem and Claude Code's own transcripts: nothing languette
 wrote on an earlier call is read back for a verdict.
 Standard library only.
@@ -27,11 +28,16 @@ from urllib.parse import urlsplit
 
 from languette import paths
 from languette import scan as sw, terms
-from languette.verdict import short
+from languette.verdict import short, unbound
 
 GIT_TIMEOUT = 5
 FORGE_TIMEOUT = 10
-PR_LIST_TIMEOUT = 25                # past the `timeout 20` guard-git-stacked-base wraps gh pr list in
+PR_LIST_TIMEOUT = 25                # past the `timeout 20` guard-git-stacked-base wraps gh pr list in, unless RUN_DEADLINE leaves less
+# Seconds, from the World's making, that all the program-backed facts of one run may take
+# together: each fact's own timeout is cut to what is left, and one asked after it fails as a
+# timed-out fact does. A pencil default, under the shortest hook limit known (Kiro's 60 s,
+# unconfirmed: languette#60 item 7), so a run of several slow reads still answers its host.
+RUN_DEADLINE = 50
 SPENT = ".languette-ask"            # appended to the transcript path: the spends' log, never read
 # Seconds the approvals spend waits before its last read: past Claude Code's
 # transcript write timer (100 ms), so a call queued before this hook began is on disk.
@@ -59,6 +65,8 @@ Past = namedtuple("Past", "id name input cwd at ran done after")
 class World:
     def __init__(self, env, payload):
         self.env, self.payload = env, payload
+        self._deadline = time.monotonic() + RUN_DEADLINE   # when the run's program-backed facts must be done
+        self.timeouts = 0                      # program-backed facts that timed out, or were asked too late to start
         self._seen = None                      # the transcripts' History (scan), read once
         self._logins = None                    # tea's logins, read once (None: not yet)
         # (payload, door open) -> ({label: runs}, door taken): what the runner would have spent
@@ -77,11 +85,24 @@ class World:
 
     # --- facts -----------------------------------------------------------
 
+    def _program(self, argv, timeout, **kw):
+        """subprocess.run on `argv`, `timeout` cut to the seconds the run's deadline leaves. With
+        none left it raises subprocess.TimeoutExpired unstarted, which each fact below fails on as
+        it fails on its own timeout. Either way the timeout is counted, for the runner's warning."""
+        left = self._deadline - time.monotonic()
+        try:
+            if left <= 0:
+                raise subprocess.TimeoutExpired(argv, 0)
+            return subprocess.run(argv, env=self.env, capture_output=True, stdin=subprocess.DEVNULL,
+                                  timeout=min(timeout, left), **kw)
+        except subprocess.TimeoutExpired:
+            self.timeouts += 1
+            raise
+
     def _stdout(self, argv, cwd, timeout):
         """The stripped stdout of `argv` when it exits 0 with some, else None."""
         try:
-            r = subprocess.run(argv, cwd=cwd, env=self.env, capture_output=True, text=True,
-                               timeout=timeout, stdin=subprocess.DEVNULL)
+            r = self._program(argv, timeout, cwd=cwd, text=True)
         except (OSError, subprocess.SubprocessError):
             return None
         out = r.stdout.strip()
@@ -99,8 +120,7 @@ class World:
             return self._login_api(row["cli"], host, path)
         argv = [row["cli"], "api", *(() if host == row["host"] else ("--hostname", host)), path]
         try:
-            r = subprocess.run(argv, env=self.env, capture_output=True, text=True,
-                               timeout=FORGE_TIMEOUT, stdin=subprocess.DEVNULL)
+            r = self._program(argv, FORGE_TIMEOUT, text=True)
             body = json.loads(r.stdout)
         except (OSError, subprocess.SubprocessError, ValueError):
             return None, None
@@ -133,9 +153,9 @@ class World:
                       and on_host(l)), None)
         if login is None:
             return None, None
+        argv = [cli, "api", "--include", "--login", login, path]
         try:
-            r = subprocess.run([cli, "api", "--include", "--login", login, path], env=self.env,
-                               capture_output=True, text=True, timeout=FORGE_TIMEOUT, stdin=subprocess.DEVNULL)
+            r = self._program(argv, FORGE_TIMEOUT, text=True)
             body = json.loads(r.stdout)
         except (OSError, subprocess.SubprocessError, ValueError):
             return None, None
@@ -192,11 +212,13 @@ class World:
             rest = "/" + base + rest
             p = head or "/"
         r = os.path.realpath(p)
-        return ("" if r == "/" else r) + rest
+        got = ("" if r == "/" else r) + rest
+        if ".." in rest.split("/"):            # it steps back out of a missing part, maybe onto a link
+            return self._physical(paths.lexical(got))
+        return got
 
     def _run(self, cwd, timeout, *argv):
-        r = subprocess.run(list(argv), cwd=cwd, env=self.env, capture_output=True, timeout=timeout,
-                           stdin=subprocess.DEVNULL)
+        r = self._program(list(argv), timeout, cwd=cwd)
         dec = lambda b: b.decode("utf-8", "surrogateescape")
         return r.returncode, dec(r.stdout), dec(r.stderr)
 
@@ -260,7 +282,9 @@ class World:
         (scan), whose result does not show they never ran. A call with no
         result yet counts as spent. What a past call spent is what the runner would have
         spent for it (self.wants_of): every guard's labels at once, one yes per run, the
-        oldest first, and a yes that answered two labels spent for both. A past issue write
+        from the ask that showed
+        the fewest code spans, then the oldest, and a yes that answered two labels spent for both. A label bound to a
+        command (verdict.bound) takes only a yes whose ask showed that command. A past issue write
         that took the human turn's door spent no yes, and shuts the door until the next human
         turn; one that never ran shuts nothing, and moves the turn's slot on. Raises OSError
         when the payload names no transcript or it cannot be read."""
@@ -268,20 +292,33 @@ class World:
             raise ValueError("no runner to replay the past calls with")
         hist = self._scan()
         own = hist.own(self._call())
-        pool, used, door, turn, refused = {label: [] for label in labels}, {}, False, None, 0
+        # The yeses no call has spent yet, in the order they are spent, each with its answer: a past call
+        # may want a label, or a command, this call does not, and spends from them all.
+        pool, used, door, turn, refused = [], {}, False, None, 0
+        said = {}
+
+        def answers(entry, label):
+            if (entry[0], label) not in said:
+                said[entry[0], label] = _said(entry[1], label)
+            return said[entry[0], label]
+
+        def mine():
+            return {label: [e[0] for e in pool if answers(e, label)] for label in labels}
+
         for key, kind, *rest in hist.events:
             if key >= own:
                 break
             if kind == "prompt":
                 door, turn, refused = True, rest[0], 0
             elif kind == "yes":
-                ask_id, answer = rest
-                for label in labels:
-                    if _said(answer, label):
-                        pool[label].append(ask_id)
+                pool.append(tuple(rest))
+                # The ask that showed the least is spent first, so a yes that could pay for
+                # other commands is left for them; equals stay oldest first (stable sort).
+                pool.sort(key=_breadth)
             elif kind == "call":
                 ran = rest[0] not in hist.never_ran
-                spends = ran and any(pool.values())
+                # Only a yes this call could spend makes a past call worth judging again.
+                spends = ran and any(answers(e, label) for e in pool for label in labels)
                 if not (spends or (door and self._may_take_door(rest[1]))):
                     continue
                 if spends:
@@ -294,12 +331,11 @@ class World:
                     refused += bool(door and took)
                     continue
                 door = door and not took
-                picks = {i for label, n in wants.items() if label in pool for i in pool[label][:n]}
+                picks = {i for label, n in wants.items() for i in [e[0] for e in pool if answers(e, label)][:n]}
                 for i in picks:
                     used[i] = rest[0]
-                for label in pool:
-                    pool[label] = [i for i in pool[label] if i not in picks]
-        return pool, used, (door, f"{turn}.{refused}" if turn else None)
+                pool = [e for e in pool if e[0] not in picks]
+        return mine(), used, (door, f"{turn}.{refused}" if turn else None)
 
     def _took(self, rest):
         """Whether the past call `rest` (a call event's fields) took the open door, judged once."""
@@ -385,8 +421,8 @@ class World:
         yes: a log, which no guard reads. Whole lines, under an exclusive lock. Raises
         OSError when it cannot be written: the runner denies a spend it cannot record."""
         call, now = self._call(), time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-        lines = "".join(json.dumps({"t": now, "label": label, "approval": i, "call": call}) + "\n"
-                        for label, n in wants.items() for i in approved[label][:n])
+        lines = "".join(json.dumps({"t": now, "label": unbound(key)[0], "approval": i, "call": call}) + "\n"
+                        for key, n in wants.items() for i in approved[key][:n])
         fd = os.open(self._transcript() + SPENT, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW, 0o600)
         with os.fdopen(fd, "a", encoding="utf-8") as f:
             fcntl.flock(f, fcntl.LOCK_EX)
@@ -518,16 +554,56 @@ def _questions(inp):
     return [q["question"] for q in qs or () if isinstance(q, dict) and isinstance(q.get("question"), str)]
 
 
+# A code span, as markdown writes one: a run of backticks, the code, the same run again.
+_SPAN = re.compile(r"(`+)(.+?)(?<!`)\1(?!`)", re.S)
+
+
+def _code(text):
+    """`text` as it is compared: \\r\\n as \\n, the blanks and line ends around it dropped.
+    Nothing inside it is normalised: two blanks in quotes or a heredoc are not one, and a
+    newline ends a command."""
+    return text.replace("\r\n", "\n").strip(" \t\n")
+
+
+def _spans(question):
+    """The text of each code span of `question`, a fence's language word dropped."""
+    for ticks, code in _SPAN.findall(question):
+        if len(ticks) >= 3 and "\n" in code:
+            first, _, rest = code.partition("\n")
+            if re.fullmatch(r"[\w+-]*", first.strip()):
+                code = rest
+        yield _code(code)
+
+
+def _breadth(entry):
+    """How many different code spans the ask of a pool entry (id, answer) showed."""
+    return len({code for q in entry[1][0] for code in _spans(q)})
+
+
+def _shows(question, cmd):
+    """Whether `question` shows the command `cmd` as code: a code span (`...`, or a fenced
+    block with its language word) whose text is exactly the command (_code). A part of the
+    command, or the command with more around it, is not it: a yes to
+    `terraform destroy -target=x` is no yes to `terraform destroy`."""
+    want = _code(cmd)
+    return bool(want) and want in _spans(question)
+
+
 def _said(answer, label):
     """Did the user answer one of the ask's questions with exactly `label`? Only
     the answer side counts: the question is the agent's text and may quote the
     label. Claude Code records the answers structured beside the result; the
     result text, `"<question>"="<answer>"` pairs, is read only for a
-    one-question ask, where no question can embed another's pair."""
+    one-question ask, where no question can embed another's pair.
+
+    A label bound to a command (verdict.bound) also needs the question it answered
+    to show that command (_shows): the question proves no yes, but a yes to a
+    question that never showed the command is not a yes to it."""
+    label, cmd = unbound(label)
     questions, structured, text = answer
     if structured is not None:
-        return any(structured.get(q) == label for q in questions)
-    if len(questions) != 1:
+        return any(structured.get(q) == label and (cmd is None or _shows(q, cmd)) for q in questions)
+    if len(questions) != 1 or not (cmd is None or _shows(questions[0], cmd)):
         return False
     return re.search(r'(?:^|: )' + re.escape(f'"{questions[0]}"="{label}"') + r'(?:\.|$)', text, re.M) is not None
 

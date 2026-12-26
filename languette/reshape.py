@@ -179,6 +179,9 @@ def _shape(tree):
     return None
 
 
+EMPTY = "matches the empty string"
+
+
 def refusal(pattern):
     """None when `pattern` (matched case-insensitively) is accepted, else why not."""
     try:
@@ -187,5 +190,5 @@ def refusal(pattern):
     except (re.error, RecursionError, OverflowError, ValueError):
         return "does not compile"
     if tree.getwidth()[0] == 0:
-        return "matches the empty string"
+        return EMPTY
     return _shape(tree)

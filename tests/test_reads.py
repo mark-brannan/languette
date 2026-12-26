@@ -74,7 +74,8 @@ def test_a_second_opener_on_the_last_line_adds_no_argument():
 
 
 def test_the_team_config_read_carries_the_cap():
-    doc = Document({"session_id": "abcdef012345", "tool_input": {"to": "someone"}}, {"HOME": "/home/u"})
+    doc = Document({"session_id": "abcdef012345", "tool_input": {"to": "someone"},
+                    "permission_mode": "bypassPermissions"}, {"HOME": "/home/u"})
     seen, _ = answered(untrusted_reads.door(doc, None, {"to": "someone"}), lambda need: {})
     assert [n.args[1:] for n in seen if n.kind == "read"] == [(paths.MAX_READ,)]
 

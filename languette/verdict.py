@@ -31,6 +31,15 @@ ASKS_RULES = ("prompt", "deny")
 WAY_USER = "That is the user's to run, not an agent's: say what you need and hand them the exact command."
 
 
+# A plugin option's environment variable: this, then the manifest's key in capitals.
+OPTION = "CLAUDE_PLUGIN_OPTION_"
+
+
+def option_key(var):
+    """The plugin option the environment variable `var` holds, as the manifest names it."""
+    return var[len(OPTION):].lower()
+
+
 class Refuse(Exception):
     pass
 
@@ -51,7 +60,8 @@ class Need:
         path          op, path            -> os.path.<op>(path): isdir, isfile, islink, exists,
                                              lexists, realpath
         physical      path                -> the longest existing prefix of path resolved through
-                                             symlinks, the rest appended as written; "" for /
+                                             symlinks, the rest appended as written (a `..` in it
+                                             applied, and the result resolved again); "" for /
         clock                             -> seconds since the epoch
         gitfile       top                 -> (ctime ns, inode) of top/.git when it is a regular
                                              gitfile (a linked worktree's), else None
@@ -98,12 +108,31 @@ def short(approved, wants):
     return any(len(approved[label]) < n for label, n in wants.items())
 
 
+# Between a label and the command it is bound to, in a wants key: no label or command holds it.
+_BOUND = "\x00"
+
+
+def bound(label, cmd):
+    """The wants key for `label` bound to the command text `cmd`: a yes to the label pays for
+    this run only when the ask it answered shows the command (world._said). A key is still a
+    string, so a label two guards ask for, one bound and one not, is two keys one yes can
+    answer, and spends once."""
+    return f"{label}{_BOUND}{cmd}"
+
+
+def unbound(key):
+    """(label, the command the key is bound to, or None) of a wants key."""
+    label, sep, cmd = key.partition(_BOUND)
+    return label, (cmd if sep else None)
+
+
 def spend(kind, *args, lost=None):
     """An ask finding: the call passes once the runner has spent this, after the
     verdict, and only when the verdict lets the call through (run.py). The guard
     spends nothing itself, so no approval goes on a call another guard denies.
 
-        approvals   {label: runs}         one of the user's yeses per run, read again
+        approvals   {label: runs}         one of the user's yeses per run (a label
+                                          may be bound to the command, bound()), read again
                                           after the verdict; every guard's labels
                                           are spent together, in one claim, and the
                                           transcript, this call's tool_use in it, is
@@ -121,7 +150,7 @@ def spend(kind, *args, lost=None):
 def approvals(wants):
     """The user's yeses this call may spend, per label: `approved = yield from
     approvals({label: runs})` is {label: AskUserQuestion ids}, the yeses no earlier
-    call spent, oldest first. Nothing is written.
+    call spent, in the order they are spent. Nothing is written.
     The world's OSError or ValueError, for a payload with no transcript or a
     transcript that can't be read, is raised from here."""
     return (yield Need("approvals", dict(wants)))
@@ -193,10 +222,25 @@ def planned(doc, parse, plan, judge):
 
 
 def deny(reason):
+    """NOT SURE MEANS PASS: deny only what the guard knows is harmful. See AGENTS.md first."""
     return {"permissionDecision": "deny", "permissionDecisionReason": reason}
 
 
+def named(guard, finding):
+    """`finding` with each reason it denies for, a lost spend's too, opening with the guard's
+    name; one that already opens so stands as it is. The runner names every guard's finding
+    here, so no message has to."""
+    if not finding:
+        return finding
+    keys = [LOST] if finding.get(LOST) else []
+    if finding.get("permissionDecision") == "deny":
+        keys.append("permissionDecisionReason")
+    return {**finding, **{k: say("judged", guard=guard, why=finding[k]) for k in keys
+                          if not finding[k].startswith(guard + ":")}}
+
+
 def ask(reason):
+    """NOT SURE MEANS PASS: a new ask needs the owner's direct yes. See AGENTS.md first."""
     return {"permissionDecision": "ask", "permissionDecisionReason": reason}
 
 

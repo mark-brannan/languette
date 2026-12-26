@@ -20,7 +20,7 @@ Feature: doctor
 
   Scenario: a plugin install whose hooks deny both probes
     Given languette "cd31356ad5db" is installed at user scope
-    And the languette options are `{"guard_worktrees": true, "guard_review_threads": true, "guard_signed_comments": true, "guard_sudo": true}`
+    And the languette options are `{"guard_worktrees": true, "guard_review_threads": true, "guard_signed_comments": true, "guard_sudo": true, "guard_cross_session_send": true}`
     When the doctor runs
     Then the "Claude Code" row is ✓ "plugin cd31356, user scope"
     And beneath it "guards enabled: 25" is ✓ and "guards disabled: 0" is ✓
@@ -33,9 +33,49 @@ Feature: doctor
     And the "gh" row is ✓ "signed in"
     And the "parse check" row is ✓ matching "^`echo \"unclosed` was denied: .+, \d+ ms$"
     And the "fail-closed" row is ✓ matching "`rm -rf /fake/languette-doctor` was denied through the hook command as installed, \d+ ms of 600 s"
-    And the "version" row is ! "plugin at commit cd31356, from main; not a release"
+    And the "version" row is ! "command {VERSION}, plugin at commit cd31356, from main; not a release"
     And the doctor exits 0
     And the fake HOME is as it was
+
+  Scenario Outline: the version row says how to close a gap between the command and the plugin
+    Given languette "<plugin>" is installed at user scope
+    When the doctor runs
+    Then the "version" row is ! "command {VERSION}, plugin <plugin>; <behind>"
+    And beneath the "version" row is only the line "<fix>"
+    And the doctor exits 0
+
+    Examples:
+      | plugin  | behind                                     | fix                                                                                      |
+      | 0.0.1   | the plugin's guards are behind the command | to update the plugin: claude plugin update languette@languette, then restart Claude Code |
+      | 999.0.0 | the command is behind the plugin           | to update the command: brew upgrade languette, or pipx upgrade languette                 |
+
+  Scenario: a plugin at the command's version is level with it
+    Given languette "{VERSION}" is installed at user scope
+    When the doctor runs
+    Then the "version" row is ✓ "command {VERSION}, plugin {VERSION}; not checked against the latest release"
+    And beneath the "version" row there is nothing
+
+  Scenario: a plugin version that is no release is not compared
+    Given languette "nightly" is installed at user scope
+    When the doctor runs
+    Then the "version" row is ! "command {VERSION}, plugin nightly; whether they match is unknown"
+    And beneath the "version" row there is nothing
+
+  Scenario: a plugin at project scope is updated at that scope
+    Given languette "0.0.1" is installed at project scope for "~/project"
+    When the doctor runs
+    Then beneath the "version" row is only the line "to update the plugin: claude plugin update languette@languette --scope project, then restart Claude Code"
+
+  Scenario: a plugin at a commit older than the command's release is behind it
+    Given languette "cd31356ad5db" is installed at user scope from a copy of release "0.0.1"
+    When the doctor runs
+    Then the "version" row is ! "command {VERSION}, plugin at commit cd31356, from main; not a release; the plugin's guards are behind the command"
+    And beneath the "version" row is only the line "to update the plugin: claude plugin update languette@languette, then restart Claude Code"
+
+  Scenario: `languette --version` prints the command's version
+    When languette runs with `--version`
+    Then it prints "languette {VERSION}"
+    And the doctor exits 0
 
   Scenario Outline: a guard is off only when its option says so exactly
     Given languette "cd31356ad5db" is installed at user scope
@@ -48,12 +88,12 @@ Feature: doctor
 
     Examples:
       | options                                                  | on | off | mark | guard          |
-      | {}                                                       | 21 | 0   | ✓    |                |
-      | {"guard_disks": false}                                   | 20 | 1   | !    | guard_disks    |
-      | {"guard_disks": "false"}                                 | 20 | 1   | !    | guard_disks    |
-      | {"guard_disks": "no"}                                    | 21 | 0   | ✓    |                |
-      | {"guard_worktrees": "yes"}                               | 21 | 1   | !    | guard_worktrees |
-      | {"guard_worktrees": true, "guard_disks": false}          | 21 | 1   | !    | guard_disks    |
+      | {}                                                       | 20 | 0   | ✓    |                |
+      | {"guard_disks": false}                                   | 19 | 1   | !    | guard_disks    |
+      | {"guard_disks": "false"}                                 | 19 | 1   | !    | guard_disks    |
+      | {"guard_disks": "no"}                                    | 20 | 0   | ✓    |                |
+      | {"guard_worktrees": "yes"}                               | 20 | 1   | !    | guard_worktrees |
+      | {"guard_worktrees": true, "guard_disks": false}          | 20 | 1   | !    | guard_disks    |
 
   Scenario: an opt-in guard left unset is not counted as disabled
     Given languette "cd31356ad5db" is installed at user scope
@@ -202,7 +242,7 @@ Feature: doctor
 
   Scenario: without the claude CLI the doctor reads installed_plugins.json
     Given languette "cd31356ad5db" is installed at user scope
-    And the languette options are `{"guard_worktrees": true, "guard_review_threads": true, "guard_signed_comments": true, "guard_sudo": true}`
+    And the languette options are `{"guard_worktrees": true, "guard_review_threads": true, "guard_signed_comments": true, "guard_sudo": true, "guard_cross_session_send": true}`
     And claude plugin list fails
     When the doctor runs
     Then the "Claude Code" row is ✓ "plugin cd31356, user scope"
@@ -487,6 +527,16 @@ Feature: doctor
     And beneath it "~/.config/languette/ask-first.json" is ✓
     And beneath it "approve_label 'Run e2e' is in both ~/.config/languette/ask-first.json and ~/project/.languette/ask-first.json: one click pays for a run of both" is !
     And it prints "to fix: give one of them its own approve_label, in ~/project/.languette/ask-first.json or ~/.config/languette/ask-first.json"
+    And the doctor exits 0
+
+  Scenario: guard-signed-comments on with no signature is a warning with an example, and writes nothing
+    Given languette "cd31356ad5db" is installed at user scope
+    And the languette options are `{"guard_signed_comments": true}`
+    When the doctor runs
+    Then the "configs" row is ! "every option loads as its guard reads it; no .languette/ files"
+    And beneath it "guard-signed-comments is on with no signed_comments_signature: only the account is checked" is !
+    And it prints "to check the signature too: languette config signed_comments_signature='🤖 .+ · {session}'"
+    And the stored options are `{"guard_signed_comments": true}`
     And the doctor exits 0
 
   Scenario: an option its guard refuses fails the row, and the fix is offered as a diff

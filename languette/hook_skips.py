@@ -34,20 +34,10 @@ from languette.verdict import NO_PROMPT, approve, deny
 APPROVE_LABEL = "Skip hooks once"
 
 # Options that take the next word as a value, so a message that is just
-# `--no-verify` is a message. Short ones are the letters, tried in a cluster.
-VALUE = {
-    "commit": (frozenset("mFCct"), frozenset(
-        "--message --file --reuse-message --reedit-message --author --date --template "
-        "--cleanup --fixup --squash --trailer".split())),
-    "push": (frozenset("o"), frozenset("--push-option --repo --receive-pack --exec".split())),
-    "merge": (frozenset("sXmF"), frozenset("--cleanup --strategy --strategy-option --message --file --into-name".split())),
-    "pull": (frozenset("sXo"), frozenset(
-        "--cleanup --strategy --strategy-option --upload-pack --depth --shallow-since --shallow-exclude "
-        "--deepen --refmap --server-option --negotiation-tip".split())),
-    "rebase": (frozenset("CxsX"), frozenset("--onto --whitespace --exec --strategy --strategy-option".split())),
-    "am": (frozenset("Cp"), frozenset(
-        "--quoted-cr --whitespace --directory --exclude --include --patch-format".split())),
-}
+# `--no-verify` is a message: git's own tables (scan's GIT_SUB_VALUE), as (the short ones'
+# letters, tried in a cluster; the long ones).
+VALUE = {sub: (frozenset(o[1] for o in opts if not o.startswith("--")), frozenset(o for o in opts if o.startswith("--")))
+         for sub, opts in sw.GIT_SUB_VALUE.items()}
 # Where -n is --no-verify; elsewhere it is --dry-run or --no-stat.
 SHORT_N = frozenset(("commit", "am"))
 FLAG = "--no-verify"

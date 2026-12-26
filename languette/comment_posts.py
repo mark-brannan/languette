@@ -10,7 +10,7 @@ Experimental: the convention is one workflow's; the general shape is issue #194.
 An agent may post under the user's own login, and then without a mark a review bot and
 the next agent read its reply as the user's own words. So a post comes from a
 bot's account, always: gh's GraphQL viewer is an App's (refs.bot), read with one
-gh call; gh that cannot say is an ask, as is a command that picks gh's account
+gh call; gh that cannot say passes with a note, as does a command that picks gh's account
 itself (a token or host variable it sets or unsets, `gh auth switch`,
 `--hostname`), where the hook's gh would answer for another; and a GitHub MCP
 tool, whose server posts with a token this hook cannot read, is what
@@ -32,8 +32,8 @@ is written: --body/-b, --body-file/-F, a gh api body field (literal or -F
 @file), --input JSON, a heredoc in the command, `$(cat <<EOF)` around one, or
 a $VAR this command assigns once from one (languette.bodies). Off by default: the signature is a
 convention a workflow sets, so the guard runs only when its option is true.
-Anything else built at run time is a deny, read as guard-private-terms reads
-it, with the fix in the reason.
+Anything else built at run time passes with a note, read as guard-private-terms
+reads it: not sure means pass.
 """
 
 import json
@@ -42,7 +42,7 @@ import re
 from languette import paths, refs
 from languette import scan as sw
 from languette.messages import say
-from languette.verdict import Need, ask, deny
+from languette.verdict import Need, ask, context, deny
 
 _MCP = ("add_issue_comment|add_reply_to_pull_request_comment|add_comment_to_pending_review|"
         "pull_request_review_write|update_issue_comment|add_pull_request_review_comment|create_pull_request_review|"
@@ -51,11 +51,9 @@ _MCP = ("add_issue_comment|add_reply_to_pull_request_comment|add_comment_to_pend
 TOOLS = re.compile(rf"(?:Bash|mcp__.*__(?:{_MCP}))\Z")
 _MCP_TOOL = re.compile(rf"mcp__.*__(?:{_MCP})\Z")
 OPENING = "CLAUDE_PLUGIN_OPTION_SIGNED_COMMENTS_OPENING"
-SIGNATURE = "CLAUDE_PLUGIN_OPTION_SIGNED_COMMENTS_SIGNATURE"
 MCP = "CLAUDE_PLUGIN_OPTION_SIGNED_COMMENTS_MCP"
 # What signed_comments_mcp may say of a post through a GitHub MCP tool; unset is the first.
 MCP_RULES = ("deny", "ask", "allow")
-_ANY_HEX = "[0-9a-f]{8}"
 _MUTATION = re.compile(r"\b(?:addComment|addPullRequestReviewComment|addPullRequestReviewThreadReply|"
                        r"addPullRequestReview|submitPullRequestReview|updateIssueComment|"
                        r"updatePullRequestReviewComment|updatePullRequestReview|addDiscussionComment|"
@@ -206,13 +204,6 @@ def posted(doc):
     return {"posts": posts, "read": r}
 
 
-def signature_patterns(pattern, hexid=None):
-    """(the signature for this session, for any session) from the signed_comments_signature
-    setting, {session} filled: the second matches a line that names another session.
-    Raises re.error for a pattern that does not compile."""
-    return re.compile(pattern.replace("{session}", hexid or _ANY_HEX)), re.compile(pattern.replace("{session}", _ANY_HEX))
-
-
 def signatures(doc, guard, found):
     """The `signatures` handler: the posts the `comment-posts` test found, each body read
     where it is written and judged against the opening and signature settings, and gh's
@@ -221,11 +212,11 @@ def signatures(doc, guard, found):
     posts, r = found["posts"], found["read"]
     sid = payload.get("session_id")
     hexid = sid[:8] if isinstance(sid, str) and re.fullmatch(r"[0-9a-f]{8}", sid[:8]) else None
-    first, pattern = env.get(OPENING) or "", env.get(SIGNATURE) or ""
+    first, pattern = env.get(OPENING) or "", env.get(sw.SIGNATURE) or ""
     sig = loose = None
     if pattern:
         try:
-            sig, loose = signature_patterns(pattern, hexid)
+            sig, loose = sw.signature_patterns(pattern, hexid)
         except re.error as e:
             return deny(say("signature_not_regex", guard=guard, pattern=pattern, err=e))
     want = ([f"start the first line with `{first}`"] if first else []) + (
@@ -234,7 +225,7 @@ def signatures(doc, guard, found):
         if pattern else [])
     need = " and ".join(want)
     shape = need[:1].upper() + need[1:] + "."
-    signed = f"A signed body, as the settings have it: {need}."
+    signed = f"A signed body, as the signed_comments_opening and signed_comments_signature settings have it: {need}."
     cwd = payload.get("cwd")
     home = env.get("HOME") or ""
     files = {}
@@ -321,13 +312,15 @@ def signatures(doc, guard, found):
                 raise _Unread(say("signature_graphql_variable", field=m.group(1), name=name))
         return out
 
-    problems, posted = [], not want    # with nothing to check in a body, every post is one
+    problems, note, posted = [], None, not want    # with nothing to check in a body, every post is one
     for post in posts if want else ():
         for src in post:
             try:
                 got = yield from bodies(src)
-            except _Unread as e:
-                return deny(say("signature_unread", guard=guard, why=e, signed=signed))
+            except _Unread as e:       # not sure means pass; a graphql or JSON source may post no body at all
+                note = note or context(say("signature_unread", guard=guard, why=e, signed=signed))
+                posted = posted or src[0] not in ("graphql", "json")
+                continue
             for body in got:
                 if not body.strip():
                     continue           # nothing posted as text: gh refuses it, or a review posts no comment
@@ -343,7 +336,7 @@ def signatures(doc, guard, found):
                 else:
                     problems.append(f"the last line is not the signature: `{_short(last)}`")
     if not posted:
-        return None
+        return note
     also = say("signature_also", problems="; ".join(problems), shape=shape) if problems else ""
     if r is None:
         rule = env.get(MCP) or MCP_RULES[0]
@@ -360,9 +353,9 @@ def signatures(doc, guard, found):
     else:
         who = yield from refs.viewer(cwd if isinstance(cwd, str) and cwd.startswith("/") else "/")
     if isinstance(who, str) and not problems:
-        return ask(say("signature_account_unread", guard=guard, got=who))
+        return note or context(say("signature_account_unread", guard=guard, got=who))
     if not isinstance(who, str) and not refs.bot(*who):
         return deny(say("signature_person", guard=guard, login=who[0], also=also))
     if not problems:
-        return None
+        return note
     return deny(say("signature_wrong", guard=guard, problems="; ".join(problems), shape=shape))

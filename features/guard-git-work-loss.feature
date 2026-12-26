@@ -131,7 +131,6 @@ Feature: guard-git-work-loss
       | git push -u origin claude/foo                                     | is silent |                          |
       | git push --force-with-lease --force-if-includes origin claude/foo | is silent |                          |
 
-    @also_guard-bypass-ruleset
     Examples:
       | command                                                           | verdict   | note                     |
       | git push --force-with-lease origin main                           | asks      | force to main            |
@@ -481,7 +480,6 @@ Feature: guard-git-work-loss
       """
     Then the guard is silent
 
-  @also_guard-bypass-ruleset
   Scenario: a backtick code span in an unquoted heredoc body is run by the shell
     When the agent runs:
       """
@@ -570,7 +568,6 @@ Feature: guard-git-work-loss
       | command                                            | verdict   | note                            |
       | sudo apt-get install -y git                        | is silent | git as an argument              |
 
-    @also_guard-bypass-ruleset
     Examples:
       | command                                            | verdict   | note                            |
       | git push --force-w origin main                     | asks      | the same, to main               |
@@ -647,6 +644,18 @@ Feature: guard-git-work-loss
     Examples:
       | setting                                              | command                     |
       | CLAUDE_PLUGIN_OPTION_GUARD_GIT_WORK_LOSS_ADOPT           | stow --adopt zsh            |
+
+  Scenario Outline: the denial names the rule's own setting
+    When the agent runs `<command>`
+    Then the guard denies, naming "(Setting: <setting>.)"
+
+    Examples:
+      | command               | setting                              |
+      | git commit -am x      | guard_git_work_loss_blanket_staging  |
+      | git stash pop         | guard_git_work_loss_stash            |
+      | git push --force origin foo | guard_git_work_loss_force_push |
+      | git clean -fd         | guard_git_work_loss_discard          |
+      | git branch -D feat    | guard_git_work_loss_branch_delete    |
 
   Scenario Outline: turning one rule off leaves the others denying
     Given CLAUDE_PLUGIN_OPTION_GUARD_GIT_WORK_LOSS_BLANKET_STAGING is "false"
@@ -934,3 +943,58 @@ Feature: guard-git-work-loss
   Scenario: a command that is not a string is judged as the JSON text it prints as
     When the agent calls tool "Bash" with input `{"command": ["git add -A"]}`
     Then the guard denies
+
+  # The runner's rule for every guard's ask, shown on this one.
+  Scenario Outline: an ask where no one can answer it is a deny naming the guard
+    Given the permission mode is "<mode>"
+    When the agent runs `stow --adopt zsh`
+    Then the guard denies, naming "guard-git-work-loss: this needs the user's approval, and in <mode> no one is there to approve it"
+    And the guard denies, naming "if the call still needs making, the user makes it themselves"
+
+    Examples:
+      | mode    |
+      | dontAsk |
+
+  # The asks option's rule for every guard's ask, shown on this one: no prompt in any mode.
+  Scenario Outline: with asks set to deny, an ask is a deny that says how to restate the call
+    Given CLAUDE_PLUGIN_OPTION_ASKS is "deny"
+    And the permission mode is "<mode>"
+    When the agent runs `stow --adopt zsh`
+    Then the guard denies, naming "guard-git-work-loss: the asks setting is `deny`, so this is denied instead of asked"
+    And the guard denies, naming "write the call so it can and run it again"
+
+    Examples:
+      | mode              |
+      | default           |
+      | auto              |
+      | acceptEdits       |
+      | bypassPermissions |
+
+  Scenario Outline: asks unset, empty or prompt leaves an ask an ask
+    Given CLAUDE_PLUGIN_OPTION_ASKS is "<value>"
+    When the agent runs `stow --adopt zsh`
+    Then the guard asks
+
+    Examples:
+      | value  |
+      |        |
+      | prompt |
+
+  Scenario: a value asks does not know closes the gate, naming the setting
+    Given CLAUDE_PLUGIN_OPTION_ASKS is "yes"
+    When the agent runs `stow --adopt zsh`
+    Then the guard denies, naming "the asks setting `yes` is not one of prompt, deny"
+
+  # bypassPermissions is a user who chose to skip prompts, not an absent one.
+  Scenario Outline: an ask where someone can answer it stays an ask
+    Given the permission mode is "<mode>"
+    When the agent runs `stow --adopt zsh`
+    Then the guard asks
+
+    Examples:
+      | mode              |
+      | default           |
+      | auto              |
+      | acceptEdits       |
+      | plan              |
+      | bypassPermissions |

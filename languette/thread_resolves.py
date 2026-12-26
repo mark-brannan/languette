@@ -11,14 +11,15 @@ its fields, in a file a field or --input names, or in a heredoc fed to
 id. The guard reads every such thread from GitHub, through `gh api graphql`,
 and denies unless the current gh login, or a login the review_thread_logins
 setting lists, replied after the bot's last comment, and that reply names a
-commit or a link. A listed login's comment is a reply unless it opens the
+commit or a link. A last line the signed_comments_signature setting matches, for
+any session, is set aside first: its session hex is no commit. A listed login's comment is a reply unless it opens the
 thread. It checks that a record is named, not that the commit exists. A thread
 no bot commented on passes. A query that opens with `{` or `query` is a read
 whatever it holds, since GraphQL runs no mutation from it. A `gh api graphql`
 whose query it cannot read otherwise (a run-time word, a file it cannot open
 or another command could rewrite, stdin with no heredoc), an id it cannot
-read, or a `gh api` whose endpoint is built at run time and could be graphql,
-is a deny that says so; GitHub that cannot answer is an ask. Only gh is read:
+read, or GitHub that cannot answer passes with a note; a `gh api` whose
+endpoint is built at run time passes. Only gh is read:
 a POST to the GraphQL endpoint by another client (curl, a script) is not.
 """
 
@@ -28,7 +29,7 @@ import re
 from languette import paths, refs
 from languette import scan as sw
 from languette.messages import say
-from languette.verdict import Need, ask, deny
+from languette.verdict import Need, context, deny
 
 OPTION = "CLAUDE_PLUGIN_OPTION_REVIEW_THREAD_LOGINS"
 RESOLVE = re.compile(r"(?<![A-Za-z0-9_])resolveReviewThread(?![A-Za-z0-9_])")
@@ -43,20 +44,6 @@ QUERY = ("query($id: ID!) { " + refs.VIEWER + " node(id: $id) { ... on PullReque
          "comments(last: 100) { nodes { author { login __typename } body createdAt } } } } }")
 DO = ("Reply on the thread with the fix commit, or with a link to the decision record or issue the "
       "dismissal rests on, then resolve it. A dismissal with nothing behind it leaves the thread open for a person.")
-
-
-def _maybe_graphql(word):
-    """A word built at run time could spell the graphql endpoint: the literal
-    text before its first expansion starts some spelling of it, and the text
-    after its last could end one."""
-    pieces = VAR.split(re.sub(r"[\"']", "", word))
-    if len(pieces) < 2:
-        return False
-    head, tail = pieces[0], sw.gh_api_path(pieces[-1])
-    ends = tail.rsplit("/", 1)[-1] == "graphql" if "/" in tail else "graphql".endswith(tail)
-    starts = (any(head.startswith(p) or p.startswith(head) for p in ("http://", "https://"))
-              or any(p.startswith(head.lstrip("/")) for p in ("graphql", "api/graphql", "api/v3/graphql")))
-    return ends and starts
 
 
 def _decoded(body):
@@ -110,9 +97,7 @@ def _calls(doc, command, cwd, home):
             if "api" not in words and first not in live_at:
                 continue
             if not any(sw.GRAPHQL.fullmatch(sw.gh_api_path(w)) for w in words):
-                if any(_maybe_graphql(sw.word(s, i)) for i in live_at):
-                    out.append({"why": "the endpoint is built at run time"})
-                continue
+                continue                                   # an endpoint built at run time among them
             rec = {"text": "\n".join(words), "qfiles": [], "files": [], "stdin": False, "live": bool(live_at),
                    "why": None}
 
@@ -122,7 +107,7 @@ def _calls(doc, command, cwd, home):
                     return
                 try:
                     ok = alone and (p.startswith("/") or bool(home if p.startswith("~") else cwd))
-                    rec[key].append(paths.resolve(p, False, cwd, home, moved) if ok else None)
+                    rec[key].append(paths.resolve(p, paths.PATTERN, cwd, home, moved) if ok else None)
                 except paths.Unresolved:
                     rec[key].append(None)
 
@@ -157,36 +142,36 @@ def _read(p):
         return None
     try:
         return _decoded((yield Need("read", p, paths.MAX_READ)))
-    except Exception:  # noqa: BLE001 -- unreadable or not text: the caller denies
+    except Exception:  # noqa: BLE001 -- unreadable or not text: the caller says so
         return None
 
 
 def _resolves(calls):
     """(thread ids, why): the PRRT_ ids each resolving gh call of `calls` (_calls's records)
-    names, in order, and why one of them cannot be read, or None."""
-    ids = []
+    names, in order, and why the first that cannot be read in full cannot, or None. The ids
+    that can be read are still named."""
+    ids, whys = [], []
     for rec in calls:
-        if rec["why"]:
-            return ids, rec["why"]
+        whys += [rec["why"]] if rec["why"] else []
         text, query = rec["text"], rec["query"]
         for p in rec["qfiles"]:
             got = yield from _read(p)
             if got is None:
-                return ids, "it reads its query from a file the guard cannot open, or that another command in the call could rewrite"
-            query += "\n" + got
+                whys.append("it reads its query from a file the guard cannot open, or that another command in the call could rewrite")
+            query += "\n" + (got or "")
         if not RESOLVE.search(query):         # only the query can hold the mutation, not a reply's text
             continue
         text += "\n" + query
         for p in rec["files"]:
             got = yield from _read(p)
             if got is None:
-                return ids, "a field reads a file the guard cannot open, or that another command in the call could rewrite"
-            text += "\n" + got
+                whys.append("a field reads a file the guard cannot open, or that another command in the call could rewrite")
+            text += "\n" + (got or "")
         found = THREAD.findall(text)
         if not found or rec["live"]:
-            return ids, "the thread id is built at run time or not in the command"
+            whys.append("the thread id is built at run time or not in the command")
         ids += found
-    return list(dict.fromkeys(ids)), None
+    return list(dict.fromkeys(ids)), next(iter(whys), None)
 
 
 def _norm(login):
@@ -204,7 +189,13 @@ def _bot(c):
     return refs.bot(a.get("login"), a.get("__typename")) or _login(c) in BOTS
 
 
-def _judge(guard, tid, viewer, comments, also=()):
+def _unsigned(body, sig):
+    """body with its last non-empty line set aside when sig matches it whole."""
+    lines = body.rstrip().split("\n")
+    return "\n".join(lines[:-1]) if sig and sig.fullmatch(lines[-1].rstrip()) else body
+
+
+def _judge(guard, tid, viewer, comments, also=(), sig=None):
     """deny for one thread, or None. The viewer's comments are replies, even
     when the viewer is itself a bot; so is a comment from a login in the
     review_thread_logins option, unless it opens the thread. The thread's
@@ -218,7 +209,8 @@ def _judge(guard, tid, viewer, comments, also=()):
     mine = [c for c in comments[bots[-1] + 1:] if _login(c) in me]
     if not mine:
         return deny(say("rt_no_reply", guard=guard, tid=tid, viewer=viewer, do=DO))
-    if not any(SHA.search(str(c.get("body") or "")) or LINK.search(str(c.get("body") or "")) for c in mine):
+    bodies = [_unsigned(str(c.get("body") or ""), sig) for c in mine]
+    if not any(SHA.search(b) or LINK.search(b) for b in bodies):
         return deny(say("rt_no_link", guard=guard, tid=tid, do=DO))
     return None
 
@@ -227,7 +219,7 @@ def _thread(cwd, tid):
     """(viewer login, comments), or a reason GitHub could not be read."""
     try:
         rc, out, err = yield Need("run", cwd, TIMEOUT, "gh", "api", "graphql", "-f", f"query={QUERY}", "-f", f"id={tid}")
-    except Exception as e:  # noqa: BLE001 -- gh missing or hung: the reason is the ask
+    except Exception as e:  # noqa: BLE001 -- gh missing or hung: the reason is the note
         return f"gh did not run ({type(e).__name__})"
     if rc != 0:
         return f"gh exited {rc}: {(err or out).strip()[:200]}"
@@ -257,17 +249,23 @@ def resolves(doc):
 
 def replies(doc, guard, found):
     """The `thread-replies` handler: the thread ids the calls the `thread-resolves` test found
-    name, each read from GitHub and judged; a call it cannot read denies, GitHub that cannot
-    answer asks."""
+    name, each read from GitHub and judged; a call it cannot read, or GitHub that cannot
+    answer, passes with a note."""
     cwd = found["cwd"]
+    env = doc.env or {}
+    pattern = env.get(sw.SIGNATURE) or ""
+    try:
+        sig = sw.signature_patterns(pattern)[1] if pattern else None
+    except re.error as e:
+        return deny(say("signature_not_regex", guard=guard, pattern=pattern, err=e))
     ids, why = yield from _resolves(found["calls"])
-    if why:
-        return deny(say("rt_unknown_thread", guard=guard, why=why, do=DO))
+    note = context(say("rt_unknown_thread", guard=guard, why=why, do=DO)) if why else None
     for tid in ids:
         got = yield from _thread(cwd, tid)
         if isinstance(got, str):
-            return ask(say("rt_unreadable", guard=guard, tid=tid, got=got))
-        v = _judge(guard, tid, *got, sw.listed((doc.env or {}).get(OPTION)))
+            note = note or context(say("rt_unreadable", guard=guard, tid=tid, got=got))
+            continue
+        v = _judge(guard, tid, *got, sw.listed(env.get(OPTION)), sig)
         if v:
             return v
-    return None
+    return note
