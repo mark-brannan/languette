@@ -330,12 +330,29 @@ def feature_commands(files=None):
             out.add("\n".join(x[ind:] for x in lines))
             return ""
         t = re.sub(r'"""\n(.*?)\n\s*"""', docstring, t, flags=re.S)
+        # A step's command runs from its first backtick to its last, as
+        # steps.py reads it: a backtick inside it delimits nothing. The
+        # "N times" step names three commands and is left to the pairs below.
+        def step(m):
+            out.add(m[1])
+            return ""
+        t = re.sub(r"^[ \t]*\w+ the agent runs `(?!.*` (?:\d+|<n>) times, then `)(.*)`(?=(?:, which fails| there)?$)",
+                   step, t, flags=re.M)
         # A table's last column headed `note` is prose about the row.
         t = re.sub(r"^[ \t]*\|.*\| *note *\|\n(?:[ \t]*\|.*\n?)+",
                    lambda m: re.sub(r"(?<!\\)\|(?:\\\||[^|\n])*\|$", "|", m[0], flags=re.M), t, flags=re.M)
         out |= set(re.findall(r"`([^`\n]+)`", t))
         out |= {c.strip().replace("\\|", "|") for c in re.findall(r"^\s*\|\s*((?:\\\||[^|])+?)\s*\|", t, re.M)}
     return sorted(c for c in out if not re.search(r"<[a-z]+>", c))   # Outline placeholders
+
+
+def test_a_steps_command_is_read_whole_past_its_backticks(tmp_path):
+    f = tmp_path / "x.feature"
+    f.write_text("Feature: x\n  Scenario: y\n"
+                 "    When the agent runs `echo 'a `b` c'`\n"
+                 "    And the agent runs `echo `d``, which fails\n"
+                 "    And the agent runs `ls`, `true` 3 times, then `pwd`\n")
+    assert feature_commands([f]) == ["echo 'a `b` c'", "echo `d`", "ls", "pwd", "true"]
 
 
 @pytest.mark.full

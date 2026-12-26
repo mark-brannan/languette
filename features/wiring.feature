@@ -504,6 +504,7 @@ Feature: wiring
   # guard-cross-session-send judges SendMessage, not Bash, so it has its own rows.
   Scenario Outline: the hooks.json command for guard-cross-session-send judges a send and fails closed
     Given the hook is the hooks.json command for "guard-cross-session-send"
+    And CLAUDE_PLUGIN_OPTION_GUARD_CROSS_SESSION_SEND is "true"
     And the session has a transcript
     And the permission mode is "bypassPermissions"
     And <setup>
@@ -515,6 +516,7 @@ Feature: wiring
       | verdict   | setup                                                      |
       | denies    | CLAUDE_PLUGIN_OPTION_GUARD_CROSS_SESSION_SEND is "true"    |
       | is silent | CLAUDE_PLUGIN_OPTION_GUARD_CROSS_SESSION_SEND is "false"   |
+      | is silent | CLAUDE_PLUGIN_OPTION_GUARD_CROSS_SESSION_SEND is unset     |
       | denies    | CLAUDE_PLUGIN_ROOT is "/nonexistent"                       |
       | denies    | the plugin's script for "guard-cross-session-send" crashes |
 
