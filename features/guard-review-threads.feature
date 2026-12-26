@@ -398,7 +398,6 @@ Feature: guard-review-threads
       | GH_FAIL is "1"                         | gh fails: signed out, offline         |
       | GH_LOGIN is "me"                       | no such thread                        |
 
-    @also_guard-worktrees
     Examples:
       | setup                                  | note                                  |
       | PATH holds only "sh"                   | no gh at all                          |

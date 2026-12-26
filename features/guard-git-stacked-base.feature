@@ -238,7 +238,7 @@ Feature: guard-git-stacked-base
     Then the guard asks
     And the stub "gh" was not called
 
-    @also_guard-worktrees
+    
     Examples:
       | command                                        | note                            |
       | git push origin --delete claude/already-merged | a branch no open PR names       |

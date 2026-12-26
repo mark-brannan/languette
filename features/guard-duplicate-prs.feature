@@ -11,9 +11,8 @@ Feature: guard-duplicate-prs
   `owner/repo#N` or an issue URL) is looked up in the issue's timeline; a
   cross-reference from an open pull request is an open PR already on it.
   A body that says `Supersedes` or `Replaces` that PR, in the same forms,
-  passes. GitHub that cannot answer, or a page of timeline it fills with
-  no open PR on it, asks, as the other guards that ask GitHub do; a body
-  the guard cannot read is denied, with the fix.
+  passes. So does what the guard cannot tell: GitHub that cannot answer, a
+  page of timeline it fills with no open PR on it, a body it cannot read.
 
   gh is a stub throughout: its timeline is empty unless GH_TIMELINE names
   what cross-references the issue. The clone's origin is github.com/o/r.
@@ -180,9 +179,9 @@ Feature: guard-duplicate-prs
     When the agent runs `gh pr create -R o/r -t t -F {PROJ}/body.md`
     Then the guard is silent
 
-  Scenario Outline: a body the guard cannot read is denied, saying why
+  Scenario Outline: a body the guard cannot read; what it cannot tell passes
     When the agent runs `<command>`
-    Then the guard denies, naming "<why>"
+    Then the guard is silent
 
     Examples:
       | command                                      | why                    |
@@ -231,7 +230,7 @@ Feature: guard-duplicate-prs
       """
     Then the guard denies, naming "PR #120"
 
-  Scenario: a body file a heredoc writes and a later command changes again is denied
+  Scenario: a body file a heredoc writes and a later command changes again passes
     Given GH_TIMELINE is "open-pr"
     And a project directory
     When the agent runs:
@@ -242,9 +241,9 @@ Feature: guard-duplicate-prs
       echo 'Closes #114' >> {PROJ}/pr.md
       gh pr create -R o/r -t t -F {PROJ}/pr.md
       """
-    Then the guard denies, naming "is changed again in this same command (written 2 times)"
+    Then the guard is silent
 
-  Scenario: a body file two heredocs write is denied
+  Scenario: a body file two heredocs write passes
     Given GH_TIMELINE is "open-pr"
     And a project directory
     When the agent runs:
@@ -257,9 +256,9 @@ Feature: guard-duplicate-prs
       EOF
       gh pr create -R o/r -t t -F {PROJ}/pr.md
       """
-    Then the guard denies, naming "is changed again in this same command"
+    Then the guard is silent
 
-  Scenario: a body file one heredoc appends to is denied, not judged by the heredoc alone
+  Scenario: a body file one heredoc appends to passes, not judged by the heredoc alone
     Given GH_TIMELINE is "open-pr"
     And a project directory
     And the file "pr.md" holds:
@@ -273,9 +272,9 @@ Feature: guard-duplicate-prs
       EOF
       gh pr create -R o/r -t t -F {PROJ}/pr.md
       """
-    Then the guard denies, naming "is appended to in this same command"
+    Then the guard is silent
 
-  Scenario: a body file the command writes, not from a heredoc, is denied rather than read stale
+  Scenario: a body file the command writes, not from a heredoc, passes rather than read stale
     Given GH_TIMELINE is "open-pr"
     And a project directory
     And the file "pr.md" holds:
@@ -283,7 +282,7 @@ Feature: guard-duplicate-prs
       An earlier body, closing nothing.
       """
     When the agent runs `echo 'Closes #114' > {PROJ}/pr.md && gh pr create -R o/r -t t -F {PROJ}/pr.md`
-    Then the guard denies, naming "is changed in this same command, and not from a heredoc"
+    Then the guard is silent
 
   Scenario: a body file one heredoc writes, closing nothing, passes
     Given GH_TIMELINE is "open-pr"
@@ -309,30 +308,30 @@ Feature: guard-duplicate-prs
       | mcp__github__create_pull_request                | {"owner":"o","repo":"r","title":"t","head":"h","base":"main","body":"Part of #114"} | is silent |
       | mcp__github__create_pull_request                | {"owner":"o","repo":"r","title":"t","head":"h","base":"main"}          | is silent                  |
 
-  Scenario Outline: GitHub that cannot answer asks
+  Scenario Outline: GitHub that cannot answer; what it cannot tell passes
     Given GH_FAIL is "1"
     When the agent runs `<command>`
-    Then the guard asks, naming "GitHub couldn't say"
+    Then the guard is silent
 
     Examples:
       | command                                      |
       | gh pr create -t t -b "Closes #114"           |
       | gh pr create -t t -b "Fixes other/repo#7"    |
 
-  Scenario: a full page of timeline with no open PR on it asks, since an older one may sit past it
+  Scenario: a full page of timeline with no open PR on it passes
     Given GH_TIMELINE is "full"
     When the agent runs `gh pr create -t t -b "Closes #114"`
-    Then the guard asks, naming "a timeline past 100 events"
+    Then the guard is silent
 
-  Scenario: GitHub that cannot answer asks for the MCP tool too
+  Scenario: GitHub that cannot answer passes for the MCP tool too
     Given GH_FAIL is "1"
     When the agent calls MCP tool "mcp__github__create_pull_request" with input `{"owner":"o","repo":"r","title":"t","head":"h","base":"main","body":"Closes #114"}`
-    Then the guard asks, naming "GitHub couldn't say"
+    Then the guard is silent
 
-  Scenario: a repo the guard cannot tell asks
+  Scenario: a repo the guard cannot tell passes
     Given the working directory is "{HOME}"
     When the agent runs `gh pr create -t t -b "Closes #114"`
-    Then the guard asks, naming "can't tell which repo"
+    Then the guard is silent
 
   Scenario: a payload without an absolute working directory is denied before the guard judges
     Given the working directory is "relative/dir"
@@ -380,4 +379,4 @@ Feature: guard-duplicate-prs
       | "open-mr"   | glab api projects/:id/merge_requests                                | is silent |
       | "merged-mr" | glab mr create -t t -d "Closes #114"                                | is silent |
       | unset       | glab mr create -t t -d "Closes #114"                                | is silent |
-      | "full"      | glab mr create -t t -d "Closes #114"                                | asks, naming "a page past 100 merge requests" |
+      | "full"      | glab mr create -t t -d "Closes #114"                                | is silent |

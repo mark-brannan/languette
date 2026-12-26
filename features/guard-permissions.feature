@@ -204,7 +204,7 @@ Feature: guard-permissions
       | chmod -R 755 {HOME}/shared/.git          | denies, naming "inside a .git"    | never a .git, whatever is allowed     |
       | chmod 777 {HOME}/shared/x                | is silent                         | chmod 777 is judged the same way      |
 
-    @also_guard-worktrees
+    
     Examples:
       | command                                  | verdict                           | note                                  |
       | chmod -R 755 {HOME}/shared/../project    | denies, naming "`..` segment"     |                                       |

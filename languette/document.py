@@ -83,13 +83,23 @@ class Document:
                 return None
             try:
                 refused = self.reading()[1]
-                if refused:
+                if refused and not isinstance(refused, sw.RunFailed):
                     return refused
                 self.texts()
             except sw.Unparseable as e:
                 return e
-            return None
+            return refused
         return self._kept(("refusal",), read)
+
+    @property
+    def malformed(self):
+        """The refusal, when bash itself refuses the command too, else None: a parser that
+        ran out of time, a limit, or a rung stricter than bash says nothing about the command."""
+        def read():
+            e = self.refusal
+            sure = e is not None and not isinstance(e, (sw.RunFailed, sw.TooBig)) and sw.bash_refuses(self.command)
+            return e if sure else None
+        return self._kept(("malformed",), read)
 
     def reading(self):
         """(rung, the Unparseable that rung refused with or None) for the Bash
@@ -99,12 +109,22 @@ class Document:
             try:
                 return sw.parse(self.command)[0], None
             except sw.Unparseable as e:
+                if isinstance(e, sw.RunFailed):
+                    self._memo[("slow",)] = True
                 return e.rung, e
         return self._kept(("reading",), read)
 
     def scan(self, text):
-        """The scan.Scan of `text`, one per text per call. A guard reads it, never changes it."""
-        return self._kept(("scan", text), lambda: sw.Scan(text))
+        """The scan.Scan of `text`, one per text per call. A guard reads it, never changes it.
+        Once a parser's run failed, every later text goes to the awk rung: no second wait."""
+        def read():
+            if not self._memo.get(("slow",)):
+                try:
+                    return sw.Scan(text)
+                except sw.RunFailed:
+                    self._memo[("slow",)] = True
+            return sw.Scan(text, awk=True)
+        return self._kept(("scan", text), read)
 
     def _heredocs(self, text):
         src = _source(self._text if text is None else text)

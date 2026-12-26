@@ -111,7 +111,6 @@ cross_session_deny: {guard}: a message to {target} is blocked: {why}, and in {mo
 
 ```
 disks_way_out: Work on an image file in /tmp or the scratchpad instead; a real disk is the user's to write, so hand them the exact command.
-disks_cd_moved: a `cd` earlier in this command may move the working directory into /dev and the hook cannot follow it. Name the target by a literal absolute path (/tmp/out.txt: the hook does not expand $VAR, $(...) or ~ here), or write the file with the Write tool instead of a redirect
 disks_refused: `{what}` is blocked: {why}. {way_out}
 disks_blocked: `{what} {raw}` is blocked: {abs_} is {kind}. {way_out}
 ```
@@ -119,15 +118,6 @@ disks_blocked: `{what} {raw}` is blocked: {abs_} is {kind}. {way_out}
 ## dup
 
 ```
-dup_body_opaque: {why}, so its text cannot be checked for an issue it closes. Write it literally, in a heredoc in the same command, or in a file and pass --body-file <path>.
-dup_body_file: --body-file {v} {got}, so the body cannot be checked for an issue it closes. Write it to that path from a heredoc in this same command, or create the file in an earlier command and retry; spell the path out, since a variable set in an earlier command is invisible here.
-dup_repo_unknown: {guard}: this PR would close #{n}, and the hook can't tell which repo it is opened on (no --repo, and the working directory's origin is not on GitHub or GitLab, or a cd moves it), so it can't check whether an open PR already references #{n}. Pass --repo owner/name, or read the issue first.
-dup_github_silent: {guard}: this PR would close {repo}#{n}, and GitHub couldn't say whether an open PR already references it (gh missing, signed out, offline, an error, or a timeline past {page} events):
-      gh api repos/{repo}/issues/{n}/timeline
-    Read the issue before opening a second PR on it.
-dup_gitlab_silent: {guard}: this merge request would close {repo}#{n}, and GitLab couldn't say whether an open merge request already relates to it (glab missing, signed out, offline, an error, or a page past {page} merge requests):
-      glab api projects/{path}/issues/{n}/related_merge_requests
-    Read the issue before opening a second merge request on it.
 dup_open_mr: Merge request {named} is open and already relates to {issue}, which this merge request would close too, so this command is blocked. If this one replaces it, close {pr} first or say `Supersedes {pr}` in this description. If both are wanted, drop the closing keyword here and link the issue in prose.
 dup_open: PR {named} is open and already references {issue}, which this PR would close too, so this command is blocked. If this PR replaces it, close {pr} first or say `Supersedes {pr}` in this body. If both are wanted, drop the closing keyword here and link the issue in prose.
 ```
@@ -284,8 +274,6 @@ rd_tilde: only a leading `~/` is understood
 rd_cd_moved: a `cd` earlier in this command moves the working directory and the hook cannot follow it; use an absolute path
 rd_root: that is the root of the filesystem
 rd_home: that is $HOME itself
-rd_find_no_start: with no start path find deletes under the working directory
-rd_no_target: no target is visible to this hook -- find -exec, xargs, brace expansion and quoted lists all look like this. Run rm on the resolved paths directly
 rd_not_allowed: `{what}` is blocked: only the scratchpad, /tmp, agent worktrees, generated directories ({names}) and what LANGUETTE_RM_ALLOW lists may be removed recursively, and {abs_} is none of those. `git status --short {raw}` and `git clean -n {raw}` show what is there; `git rm` tracked files by path, and hand anything untracked to the user -- a directory they own can hold downloads and logs no session knows about. It is theirs to remove, or to allow in LANGUETTE_RM_ALLOW, by absolute path or, below the top level of $HOME or /, by name.
 rd_symlink_out: `{what}` is blocked: {abs_} resolves through a symlink to {phys}, which is not a generated directory, the scratchpad, /tmp, an agent worktree or anything LANGUETTE_RM_ALLOW lists. rm follows a trailing slash into the link's target.
 ```
@@ -448,13 +436,6 @@ switched: {why} (Setting: {switch}.)
 symlink_out: `{what} {raw}` is blocked: {abs_} resolves through a symlink to {phys}, which is not the scratchpad, /tmp or an agent worktree. {way_out}
 ```
 
-## too
-
-```
-too_many: require-well-formed: this command is too big to check: {err}. Nothing ran. Every quoted string that may run as shell, and every $( ) inside double quotes, is one; the guards read only so many. Split it into several smaller commands, or put the script in a file and run that
-too_deep: require-well-formed: this command is too big to check: {err}. Nothing ran. Every $( ), ( ), {{ }}, backtick, if, case and do adds the depth it stands at, and so does every &&, || and | (a chain nests one level per operator). Split it into several smaller commands, or nest less
-```
-
 ## transcript
 
 ```
@@ -528,19 +509,11 @@ wt_checkout_home: {guard}: `checkout`/`switch` in $HOME switches the branch ever
 wt_home_ask: {guard}: {said}
 wt_chezmoi: {hits} overwrites or removes files in $HOME without chezmoi's own prompt: a forced apply replaces every file changed there since the last sync, destroy removes the target, its source entry and its state, and purge deletes the source directory, uncommitted edits included.
 wt_dotfiles: {hits} overwrites or removes files in $HOME without a prompt: a forced rcup or homeshick link replaces the files already there, rcdn and home-manager uninstall remove what they installed, home-manager switch replaces the managed files with links into the read-only Nix store, and dotbot applies a config whose link `force` or `relink` and `clean` do either. An edit made to one of them is lost.
-wt_git_missing_checkout: {guard}: git is missing, so a checkout/switch can't be checked against $HOME. This is a gate and fails closed.
-wt_home_unresolved_checkout: {guard}: $HOME does not resolve, so a git checkout/switch can't be checked against it.
-wt_repo_unclear: {guard}: can't tell which repository or work tree this git checkout/switch runs against (a --git-dir or --work-tree that doesn't resolve), so it can't be checked against $HOME. Use an absolute path.
-wt_dir_unclear: {guard}: can't tell which directory this git checkout/switch runs in (a cd, -C or session cwd that doesn't resolve), so it can't be checked against $HOME. Use an absolute path with git -C. An unresolved path is let through only from the session's own worktree or scratchpad, and only when every directory the command names lands there too; a path that doesn't exist yet lands in the nearest directory above it. $HOME, a main checkout, an unresolved cwd, `cd -` and `~-` keep the deny, as does any cd or -C after a ln, mv or cp in the same command: run that one as a call of its own first.
-wt_dir_unclear_note: {guard}: allowed, but unchecked: can't tell which directory this git checkout/switch runs in (a variable, a $( ) or a path that doesn't exist yet). It went through because the session stands in its own worktree or scratchpad. Make sure it lands there too: never $HOME, a repo's main checkout or another session's worktree. An absolute path with git -C lets the guard check it.
 wt_foreign: {guard}: `{word}` is inside {ft}, a git worktree this session does not own. A hand-off carries a branch, an issue and a PR -- never a directory; another session may still be running in there, and it may be archived out from under you mid-turn.
     To read that branch, stay here: `git log/diff/show <branch>`, `git show <branch>:<path>` -- worktrees of a repo share objects and refs.
     To work on it, take your own worktree, one command, from anywhere: `{recipe}`, then `git merge --ff-only {branch}` inside it. If --ff-only fails, the histories have diverged: report that and stop.
     If you made this worktree yourself, a worktree is yours when it lives under your scratchpad, or your transcript shows you starting in it, entering it with EnterWorktree(name=...), or making it with a `git worktree add` of your own; one a script or another session made is not, nor is one made again since. The recipe above is yours both ways.
     Worktree hygiene is the user's call, not a session's.
-wt_dotdot_missing: {guard}: `{raw}` has a `..` after a directory that does not exist, so where it lands cannot be resolved. Spell the path without `..`.
-wt_git_missing_owner: {guard}: git is missing, so worktree ownership cannot be checked. This is a gate and fails closed.
-wt_home_unresolved_owner: {guard}: $HOME does not resolve, so worktree ownership cannot be checked. This is a gate and fails closed.
 wt_enter_existing: {guard}: EnterWorktree(path=...) enters a worktree that already exists, with no check on whose it is -- the tool only requires that the path appear in `git worktree list`. The session that owns it may be archived mid-turn, and the directory goes away underneath the session that attached to it.
     Take your own instead, one command, from anywhere: `{recipe}`, then `git merge --ff-only <branch>` inside it to bring the branch you are resuming into your own directory. If --ff-only fails, the histories have diverged: report that and stop.
     Nothing needs the other directory -- worktrees of a repo share objects and refs, so `git log/diff/show <branch>` and `git show <branch>:<path>` read it from here.

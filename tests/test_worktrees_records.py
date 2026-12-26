@@ -131,21 +131,20 @@ def test_a_session_that_only_stood_in_a_worktree_by_an_unseen_move_does_not_own_
     assert _hook(t.call(f"git -C {fx['theirs']} status", fx["clone"]), env) == "deny"
 
 
-def test_nothing_on_path_fails_closed_with_valid_json(fx):
+def test_nothing_on_path_passes_with_valid_json(fx):
     env = {"PATH": "/nonexistent", "HOME": os.environ["HOME"], "TMPDIR": str(fx["records"])}
-    assert _hook(_bash(f"git -C {fx['theirs']} status", fx["mine"]), env) == "deny"
+    assert _hook(_bash(f"git -C {fx['theirs']} status", fx["mine"]), env) == "allow"
 
 
-def test_no_git_on_path_fails_closed(fx, tmp_path):
-    """git is what every foreignness answer is asked of: without it no path may
-    read as not foreign."""
+def test_no_git_on_path_passes(fx, tmp_path):
+    """git is what every foreignness answer is asked of: without it nothing is known."""
     bin_ = tmp_path / "no-git-bin"
     bin_.mkdir()
     for tool in ("jq", "awk", "sed"):
         if p := shutil.which(tool):
             (bin_ / tool).symlink_to(p)
     env = {"PATH": str(bin_), "HOME": os.environ["HOME"], "TMPDIR": str(fx["records"])}
-    assert _hook(_bash(f"git -C {fx['theirs']} status", fx["mine"]), env) == "deny"
+    assert _hook(_bash(f"git -C {fx['theirs']} status", fx["mine"]), env) == "allow"
 
 
 def test_a_control_character_in_the_path_still_gives_valid_deny_json(fx):

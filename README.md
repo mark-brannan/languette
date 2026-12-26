@@ -174,12 +174,11 @@ turns one off:
 
 ## The promise
 
-**When a guard can't tell what a command it covers will do, it denies and
-says why. When no rule covers a command, it says nothing.**
+**When a guard knows a command does the harm it covers, it denies and says
+why. When it isn't sure, or no rule covers the command, it says nothing.**
 
-A variable where a path should be, a brace expansion, a quote it can't
-resolve: each is a deny that names what the guard saw. The second half is a
-limit, not a bug. A guard reads shell text; it does not open scripts or read
+A variable where a path should be, a brace expansion, a `cd` it can't follow:
+each passes. That is a limit, not a bug. A guard reads shell text; it does not open scripts or read
 other languages. These are real verdicts, generated from the guards'
 scenarios for a command run in `~/project`, and CI fails if the table drifts:
 
@@ -188,8 +187,8 @@ scenarios for a command run in `~/project`, and CI fails if the table drifts:
 |---|---|---|
 | `rm -rf build` | DENY | not an allowlisted generated dir |
 | `rm -rf node_modules` | allow | allowlisted |
-| `rm -rf "$DIR"` | DENY | unresolvable word; loud |
-| `rm -rf dist{,2}` | DENY | brace expansion unresolved; loud |
+| `rm -rf "$DIR"` | allow | unresolvable word: not sure |
+| `rm -rf dist{,2}` | allow | brace expansion: not sure |
 | `sh -c "rm -rf build"` | DENY | nested text scanned |
 | `find build -delete` | DENY | rule covers find -delete |
 | `python3 -c "shutil.rmtree('build')"` | allow | no rule; silent (known gap) |
@@ -197,13 +196,13 @@ scenarios for a command run in `~/project`, and CI fails if the table drifts:
 <!-- /fixtures-table -->
 
 With `shfmt` 3.6 or later on `PATH`, the `require-well-formed` guard denies a
-command that doesn't parse. Without `shfmt`, it falls back to `bash -n`, then
+command that doesn't parse and that `bash` refuses too. Without `shfmt`, it falls back to `bash -n`, then
 to its own lexer.
 In a replay of 101,671 agent commands, about 1 in 3,000 didn't parse, and
 each [would have broken](features/require-well-formed.feature).
 Bash runs a broken command in part, the lines before the error or prose in
 backticks as a command; the deny stops all of it, so the agent looks again.
-A command over 64 KB, or nested too deeply to parse quickly, is denied unread.
+A command over 64 KB, or nested too deeply to parse quickly, passes unread.
 
 ## Not a sandbox
 
@@ -431,10 +430,10 @@ The contract is written as "[gherkin](https://en.wikipedia.org/wiki/Cucumber_(so
 rule. They're still completely deterministic tests, just easy for non-technical folks to read.
 
 ```gherkin
-Scenario: a target the guard cannot resolve is denied on sight
+Scenario: a target the guard cannot resolve passes
   Given the working directory is "$HOME/project"
   When the agent runs `rm -rf "$DIR"`
-  Then the guard denies, naming "variable or command substitution"
+  Then the guard is silent
 ```
 
 ## Working on it

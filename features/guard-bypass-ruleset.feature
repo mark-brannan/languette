@@ -180,7 +180,7 @@ Feature: guard-bypass-ruleset
     When the agent runs `gh pr merge 5 --adm''in`
     Then the guard denies, naming "--admin"
 
-  @also_guard-worktrees
+  
   Scenario: a remote URL that climbs out of the slug is not a repository
     When the agent runs `git push https://github.com/../x main`
     Then the guard is silent

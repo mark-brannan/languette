@@ -1,8 +1,9 @@
 @python
 Feature: require-well-formed
-  A Bash command the parser refuses is denied, whole, naming shfmt's line:col
-  and what it found, and saying nothing ran. The other guards skip such a
-  command rather than deny it again. Without shfmt, a lower rung reads it:
+  A Bash command the parser refuses, and bash itself refuses too, is denied,
+  whole, naming shfmt's line:col and what it found, and saying nothing ran.
+  The other guards skip such a command rather than deny it again. One bash
+  accepts, one a parser ran out of time on and one over a limit pass. Without shfmt, a lower rung reads it:
   `bash -n`, else the awk lexer, which refuses only a quote that never closes;
   a pip parser, if installed, adds the column. The line:col deny rows run on
   the shfmt rung only.
@@ -44,14 +45,21 @@ Feature: require-well-formed
       | if true; then echo x                                               | 1:1      | an if without its fi                                                                      |
       | echo $(date                                                        | 1:6      | an unclosed command substitution                                                          |
       | echo --- t3 (untracked files) ---                                  | 1:13     | seen 12 times: parens in an echo label; bash ran the lines before it and dropped the rest |
-      | git commit -m "fix: the `\|\| echo 99` fallback hid the exit code" | 1:26     | seen: backticks run as a command; the pushed message lost the words                       |
-      | grep -rn "plugins/${plugin.id}" src                                | 1:21     | seen: bad substitution; the search never ran                                              |
       | grep -n "fence ```" notes.md                                       | 1:19     | seen: a Markdown fence opens a backtick that never closes                                 |
-      | python3 -c "print(f'${total:>8}')"                                 | 1:29     | seen: an f-string format spec read as a shell parameter                                   |
-      | echo $((echo hi) )                                                 | 1:14     | stricter than bash, never seen: bash runs it; write $( (                                  |
+
+  Scenario Outline: a command that does not parse; what it cannot tell passes
+    When the agent runs `<command>`
+    Then the guard is silent
+
+    Examples:
+      | command                                                            | note                                                                                      |
+      | git commit -m "fix: the `\|\| echo 99` fallback hid the exit code" | seen: backticks run as a command; the pushed message lost the words                       |
+      | grep -rn "plugins/${plugin.id}" src                                | seen: bad substitution; the search never ran                                              |
+      | python3 -c "print(f'${total:>8}')"                                 | seen: an f-string format spec read as a shell parameter                                   |
+      | echo $((echo hi) )                                                 | stricter than bash, never seen: bash runs it; write $( (                                  |
 
   @shfmt_only
-  Scenario: two heredocs opened on one line with one body is denied
+  Scenario: two heredocs opened on one line with one body pass, since bash only warns
     # Seen twice. Bash only warns: the second heredoc swallows every line
     # after the first body, so the fallback writes the wrong text and the
     # tail never runs.
@@ -62,10 +70,10 @@ Feature: require-well-formed
       EOF
       tail a.md
       """
-    Then the guard denies, naming "1:46: unclosed here-document"
+    Then the guard is silent
 
   @shfmt_only
-  Scenario: a heredoc with no closing line is denied, though bash would run it
+  Scenario: a heredoc with no closing line passes, since bash runs it
     # Stricter than bash, never seen alone: bash warns and reads the body to
     # the end of the command.
     When the agent runs:
@@ -73,7 +81,7 @@ Feature: require-well-formed
       cat <<'EOF'
       body, no closing line
       """
-    Then the guard denies, naming "1:5: unclosed here-document"
+    Then the guard is silent
 
   @awk_only
   Scenario Outline: on the awk rung alone, a quote that never closes is denied
@@ -95,17 +103,17 @@ Feature: require-well-formed
       """
     Then the guard denies, naming "awk: the " opened at `"`"
 
-  @shfmt_only
-  Scenario: a substitution in a heredoc with no closing line is denied
+  @shfmt_only @also_guard-recursive-delete
+  Scenario: a substitution in a heredoc with no closing line passes, and the other guards judge it
     When the agent runs:
       """
       cat <<EOF
       $(rm -rf examples)
       """
-    Then the guard denies, naming "1:5: unclosed here-document"
+    Then the guard is silent
 
-  @shfmt_only
-  Scenario: an escaped ; before # in a backtick substitution in a heredoc is denied
+  @shfmt_only @also_guard-recursive-delete
+  Scenario: an escaped ; before # in a backtick substitution in a heredoc passes, and the other guards judge it
     # Stricter than bash, never seen: bash reads `echo \;#'` as echo ; and a
     # comment, shfmt reads the ' as opening a quote.
     When the agent runs:
@@ -115,28 +123,28 @@ Feature: require-well-formed
       EOF
       rm -rf examples
       """
-    Then the guard denies, naming "2:10: reached EOF without closing quote"
+    Then the guard is silent
 
-  Scenario Outline: a command over the size or nesting limit is denied before any parser reads it
+  Scenario Outline: a command over the size or nesting limit; what it cannot tell passes
     # A parser's time grows with nesting, so a timeout alone gives a verdict
     # that turns on the machine's load. A limit on the text gives the same
     # verdict everywhere. 10,000 is about 450 ms of shfmt on a quarter CPU;
     # the heaviest of 83,430 past agent commands weighs 1,022.
     When the agent nests `<template>` <n> deep
-    Then the guard denies, naming "<found>"
+    Then the guard is silent
 
     Examples:
-      | template       | n   | found                                     | note                                 |
-      | echo $({})     | 141 | its nesting weighs 10,152, over the limit | nested command substitutions         |
-      | true && {}     | 142 | its nesting weighs 10,295, over the limit | one long chain of &&                 |
-      | if x; then {}; fi | 141 | its nesting weighs 10,152, over the limit | nested ifs                        |
-      | echo {}{}      | 14  | bytes, over the limit of 65,536           | 98 KB of plain words                 |
+      | template       | n   | note                                 |
+      | echo $({})     | 141 | nested command substitutions         |
+      | true && {}     | 142 | one long chain of &&                 |
+      | if x; then {}; fi | 141 | nested ifs                        |
+      | echo {}{}      | 14  | 98 KB of plain words                 |
 
-  Scenario Outline: a command with more nested shell strings than the guards read is denied
+  Scenario Outline: a command with more nested shell strings than the guards read; what it cannot tell passes
     # The guards read the command and 63 strings in it that may run as shell;
     # one past that could be the rm -rf, so the cap denies rather than skip it.
     When the agent runs `<head>`, `<filler>` <n> times, then `<tail>`
-    Then the guard denies, naming "more than 63 nested shell strings"
+    Then the guard is silent
 
     Examples:
       | head         | filler    | n  | tail                  | note                                   |
@@ -144,11 +152,11 @@ Feature: require-well-formed
       | echo note    | "$(true)" | 63 | "$(rm -rf examples)"  | substitutions in a prose-led echo      |
       | bash -c      | "true x"  | 70 | "rm -rf examples"     | well past the cap                      |
 
-  Scenario: nested quoted substitutions reach the cap by 8 deep
+  Scenario: nested quoted substitutions past the cap pass
     # Each level is read again inside the one around it, so the count grows
     # faster than the depth: 6 deep is 29 to 47 strings, 7 deep 42 or past the cap.
     When the agent nests `echo "$({})"` 8 deep
-    Then the guard denies, naming "more than 63 nested shell strings"
+    Then the guard is silent
 
   Scenario: a command at the cap reads as usual
     When the agent runs `eval`, `"true x"` 63 times, then `true`

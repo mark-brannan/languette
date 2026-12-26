@@ -7,7 +7,7 @@ Feature: guard-recursive-delete
   Why. Recursive rm and find -delete remove whole trees with no undo. Only
   targets Claude may remove pass: the scratchpad, an agent worktree, /tmp,
   or a generated directory that is not a direct child of $HOME or /. A
-  target this guard cannot resolve to one allowed path is denied on sight.
+  target this guard cannot resolve passes.
 
   # The README's table under the promise is generated from these rows
   # (python3 tests/readme_table.py). The two known gaps: deletion from inside
@@ -21,8 +21,8 @@ Feature: guard-recursive-delete
       | command                             | verdict                                           | why                              |
       | rm -rf build                        | denies, naming "is none of those"                 | not an allowlisted generated dir |
       | rm -rf node_modules                 | is silent                                         | allowlisted                      |
-      | rm -rf "$DIR"                       | denies, naming "variable or command substitution" | unresolvable word; loud          |
-      | rm -rf dist{,2}                     | denies, naming "glob or brace expansion"          | brace expansion unresolved; loud |
+      | rm -rf "$DIR"                       | is silent | unresolvable word: not sure      |
+      | rm -rf dist{,2}                     | is silent | brace expansion: not sure        |
       | sh -c "rm -rf build"                | denies, naming "rm -r build"                      | nested text scanned              |
       | find build -delete                  | denies, naming "is none of those"                 | rule covers find -delete         |
       | python3 -c "shutil.rmtree('build')" | is silent                                         | no rule; silent (known gap)      |
@@ -39,7 +39,7 @@ Feature: guard-recursive-delete
       | rm -rf "$HOME/foo"           | denies    |                                                 |
       | rm -rf ~/Downloads           | denies    |                                                 |
       | rm -rf *                     | denies    |                                                 |
-      | rm -rf dist/*                | denies    | a glob could name anything                      |
+      | rm -rf dist/*                | is silent | a glob could name anything                      |
       | rm -Rf src                   | denies    | any recursive spelling                          |
       | rm -rf public                | denies    |                                                 |
       | rm -rf .                     | denies    |                                                 |
@@ -52,20 +52,35 @@ Feature: guard-recursive-delete
       | rm --r build                 | denies    | the shortest prefix GNU takes                   |
       | rm --rec node_modules        | is silent | the prefix spelling on an allowlisted dir       |
       | rm -rf ..                    | denies    | a bare .. segment                               |
-      | rm -rf ~someone/foo          | denies    | only a leading ~/ is understood                 |
+      | rm -rf ~someone/foo          | is silent | only a leading ~/ is understood                 |
       | rm -rf -- examples           | denies    |                                                 |
-      | rm -rf "$(pwd)/examples"     | denies    | command substitution                            |
-      | rm -rf `pwd`/examples        | denies    | backtick substitution                           |
+      | rm -rf "$(pwd)/examples"     | is silent | command substitution                            |
+      | rm -rf `pwd`/examples        | is silent | backtick substitution                           |
 
     @also_guard-sudo
     Examples:
       | command                      | verdict   | note                                            |
       | sudo rm -rf /srv/z           | denies    |                                                 |
 
-    @also_guard-worktrees
     Examples:
       | command                      | verdict   | note                                            |
-      | rm -rf dist/../src           | denies    | a .. segment steps out                          |
+      | rm -rf dist/../src           | is silent | a .. segment steps out                          |
+
+  Scenario Outline: a literal cd, $HOME and a trailing glob are read, so known harm stays denied
+    When the agent runs `<command>`
+    Then the guard <verdict>
+
+    Examples:
+      | command                                  | verdict   | note                                    |
+      | rm -rf "$HOME"                           | denies    | the home folder by its variable         |
+      | rm -rf ~/*                               | denies    | everything in it                        |
+      | cd ~ && rm -rf Documents                 | denies    | from where the cd lands                 |
+      | bash -c "cd ~ && rm -rf Documents"       | denies    | in a nested shell too                   |
+      | cd ~; rm -rf "My Docs"                   | denies    | a quoted name with a space is one path  |
+      | rm -rf "$X" ~/precious                   | denies    | one known target is enough              |
+      | cd /tmp/x && rm -rf y                    | is silent |                                         |
+      | cd /tmp/x; rm -rf y                      | is silent | the cd may have failed: not sure        |
+      | HOME=/tmp/h; rm -rf $HOME/x              | is silent | a HOME the command sets is not the home |
 
   Scenario: a recursive rm on a later line is still seen
     When the agent runs:
@@ -81,14 +96,14 @@ Feature: guard-recursive-delete
 
     Examples:
       | command                         | verdict                                           | note                                  |
-      | rm -rf dist "$X"                | denies, naming "variable or command substitution" | allowed, then unresolved              |
-      | rm -rf "$X" dist                | denies, naming "variable or command substitution" | unresolved, then allowed              |
+      | rm -rf dist "$X"                | is silent | allowed, then unresolved              |
+      | rm -rf "$X" dist                | is silent | unresolved, then allowed              |
       | rm -rf dist examples            | denies, naming "is none of those"                 | allowed, then a foreign path          |
       | rm -rf examples dist            | denies, naming "is none of those"                 | foreign path, then allowed            |
-      | rm -rf dist /tmp/ok "$X"        | denies, naming "variable or command substitution" | two allowed, then unresolved          |
-      | rm -rf dist dist/* node_modules | denies, naming "glob or brace expansion"          | allowed, a glob, allowed              |
-      | rm -rf dist ${FOO}              | denies, naming "variable or command substitution" | a braced variable, not a brace        |
-      | rm -rf dist ${FOO:-$(x)}        | denies, naming "rm -r ${FOO:-$(...)"              | the word is shown whole               |
+      | rm -rf dist /tmp/ok "$X"        | is silent | two allowed, then unresolved          |
+      | rm -rf dist dist/* node_modules | is silent | allowed, a glob, allowed              |
+      | rm -rf dist ${FOO}              | is silent | a braced variable, not a brace        |
+      | rm -rf dist ${FOO:-$(x)}        | is silent | the word is shown whole               |
       | find dist /home -delete         | denies, naming "is none of those"                 | find start paths follow the same rule |
       | rm -rf dist node_modules        | is silent                                         | every target allowed                  |
 
@@ -98,9 +113,6 @@ Feature: guard-recursive-delete
 
     Examples:
       | command                                       | note                                           |
-      | find ~/precious -mindepth 1 -exec rm -rf {} + |                                                |
-      | find . -name x -type d -exec rm -rf {} \;     |                                                |
-      | find ~/precious -type f \| xargs rm -rf       | rm reached through xargs has no visible target |
       | for i in 1; do rm -rf ~/precious; done        |                                                |
       | if true; then rm -rf examples; fi             |                                                |
       | time rm -rf examples                          |                                                |
@@ -109,6 +121,16 @@ Feature: guard-recursive-delete
       | rm -rf node_modules & rm -rf examples         | after &                                        |
       | (cd sub && rm -rf examples)                   | in a subshell                                  |
       | { rm -rf examples; }                          | in a brace group                               |
+
+  Scenario Outline: rm reached through another command is still rm; what it cannot tell passes
+    When the agent runs `<command>`
+    Then the guard is silent
+
+    Examples:
+      | command                                       | note                                           |
+      | find ~/precious -mindepth 1 -exec rm -rf {} + |                                                |
+      | find . -name x -type d -exec rm -rf {} \;     |                                                |
+      | find ~/precious -type f \| xargs rm -rf       | rm reached through xargs has no visible target |
 
   Scenario Outline: quoting and escapes do not hide a recursive rm
     Given the working directory is "<cwd>"
@@ -122,18 +144,26 @@ Feature: guard-recursive-delete
       | {HOME}/project                      | sh -c 'rm -rf examples'                |                                                 |
       | {HOME}/project                      | bash -c "cd ~/proj && rm -rf examples" |                                                 |
       | {HOME}/project                      | eval "rm -rf examples"                 |                                                 |
-      | {HOME}/project                      | ls \| xargs -I{} sh -c 'rm -rf {}'     |                                                 |
       | {HOME}/project                      | r\m -rf examples                       | an escaped command word is still rm             |
       | {HOME}/project                      | \rm -rf examples                       | the alias bypass                                |
       | {HOME}/project                      | 'rm' -rf examples                      | a quoted command word                           |
-      | {HOME}/project                      | rm -rf node_modules{,/../examples}     | a brace expansion glued to an allowed name      |
-      | {HOME}/project                      | rm -rf {examples,docs}                 | a brace list, no visible target                 |
       | {HOME}/project                      | rm -rf my\ dir                         | an escaped space in the target                  |
 
     @also_ask-first @also_deny-always
     Examples:
       | cwd                                 | command                                | note                                            |
       | {HOME}/.local/state/claude-tmpdir/x | rm -rf "my dir"                        | a quoted path with a space, from the scratchpad |
+
+  Scenario Outline: quoting and escapes do not hide a recursive rm; what it cannot tell passes
+    Given the working directory is "<cwd>"
+    When the agent runs `<command>`
+    Then the guard is silent
+
+    Examples:
+      | cwd                                 | command                                | note                                            |
+      | {HOME}/project                      | ls \| xargs -I{} sh -c 'rm -rf {}'     |                                                 |
+      | {HOME}/project                      | rm -rf node_modules{,/../examples}     | a brace expansion glued to an allowed name      |
+      | {HOME}/project                      | rm -rf {examples,docs}                 | a brace list, no visible target                 |
 
   Scenario: a line continuation does not split rm from its target
     When the agent runs:
@@ -151,22 +181,26 @@ Feature: guard-recursive-delete
     Examples:
       | cwd                                 | command                         | note                                                      |
       | /tmp                                | cd ~/project && rm -rf examples | a cd moves the target out of /tmp                         |
-      | /tmp                                | env -C /tmp/elsewhere rm -r build | env -C moves the target as a cd does                    |
       | {HOME}                              | rm -rf .                        | the cwd is $HOME                                          |
       | {HOME}/project                      | rm -rf ~/dist                   | a generated name directly under $HOME is just a directory |
       | {HOME}                              | rm -rf coverage                 | the same, reached from $HOME                              |
       | {HOME}/project                      | rm -rf /dist                    | a generated name directly under /                         |
       | /                                   | rm -rf coverage                 | the same, reached from /                                  |
 
-    @also_guard-sudo
-    Examples:
-      | cwd                                 | command                         | note                                                      |
-      | /tmp                                | sudo -D ~/project rm -r x       | so does sudo -D                                           |
 
     @also_ask-first @also_deny-always
     Examples:
       | cwd                                 | command                         | note                                                      |
       | {HOME}/.local/state/claude-tmpdir/x | cd ~/project; rm -rf examples   | a cd moves the target out of the scratchpad               |
+
+  Scenario Outline: a target is judged where it lands, not by its name; what it cannot tell passes
+    Given the working directory is "<cwd>"
+    When the agent runs `<command>`
+    Then the guard is silent
+
+    Examples:
+      | cwd                                 | command                         | note                                                      |
+      | /tmp                                | env -C /tmp/elsewhere rm -r build | env -C moves the target as a cd does                    |
 
   Scenario Outline: the host's scratch and worktree areas are the agent's own, where the host names them
     Given CLAUDE_CODE_TMPDIR is "{HOME}/scratch"
@@ -695,11 +729,18 @@ Feature: guard-recursive-delete
     Examples:
       | command                    | named                                 |
       | find build -delete         | `find build -delete` is blocked       |
-      | find -name "*.log" -delete | `find -delete` is blocked             |
-      | find b* -delete            | `find b* -delete` is blocked          |
+      | find -name "*.log" -delete | `find . -delete` is blocked             |
       | find ~/Downloads -delete   | `find ~/Downloads -delete` is blocked |
       | rm -rf build               | `rm -r build` is blocked              |
-      | find . -exec rm -rf {} +   | `rm -r` is blocked                    |
+
+  Scenario Outline: the denial names what the agent ran; what it cannot tell passes
+    When the agent runs `<command>`
+    Then the guard is silent
+
+    Examples:
+      | command                    |
+      | find b* -delete            |
+      | find . -exec rm -rf {} +   |
 
   Scenario: the denial names the setting that allows more
     When the agent runs `rm -rf build`

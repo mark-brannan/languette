@@ -652,7 +652,7 @@ Feature: ask-first
       When the agent runs `npm run e2e`
       Then the guard denies, naming "{TMP}/xdg/languette/ask-first.json"
 
-    @also_deny-always @also_guard-recursive-delete @also_guard-permissions @also_guard-disks @also_guard-worktrees
+    @also_deny-always @also_guard-permissions
     Scenario: with no HOME and no XDG_CONFIG_HOME the guard cannot look for the user's list and denies
       Given XDG_CONFIG_HOME is unset
       And HOME is ""

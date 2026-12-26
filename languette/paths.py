@@ -18,6 +18,10 @@ class Unresolved(Exception):
     """A word that cannot be resolved to one path; str() says what the guard saw."""
 
 
+class Forbidden(Unresolved):
+    """A word that resolves, to a path that is never a target: `/` or $HOME itself."""
+
+
 def normalize(p):
     """Collapse "." segments and duplicate slashes. `..` is never passed in."""
     out = "".join("/" + s for s in p.split("/") if s not in ("", "."))
@@ -92,12 +96,12 @@ def resolve(word, quoted, cwd, home, moved):
 
 
 def resolve_target(word, quoted, cwd, home, moved):
-    """resolve, for a guard that judges a target: `/` and $HOME itself are Unresolved too."""
+    """resolve, for a guard that judges a target: `/` and $HOME itself are Forbidden."""
     t = resolve(word, quoted, cwd, home, moved)
     if t == "/":
-        raise Unresolved(say("rd_root"))
+        raise Forbidden(say("rd_root"))
     if t == normalize(home):
-        raise Unresolved(say("rd_home"))
+        raise Forbidden(say("rd_home"))
     return t
 
 
@@ -282,15 +286,23 @@ def parse_targets(doc, name, judge, allow_var):
     cwd = payload["cwd"]
     home = env.get("HOME", "")
     if not home.startswith("/"):
-        out["found"] = deny(say("home_not_absolute", guard=name))
-        return out
+        if not judge.sure_only:
+            out["found"] = deny(say("home_not_absolute", guard=name))
+            return out
+        home = ""
     walker = judge(cwd, home)
     try:
         walker.run(doc)
     except Refuse as e:
         out["refused"] = str(e)
-    out.update(home=home, allow=(allow_var and env.get(allow_var)) or None, targets=walker.targets, bases=own_bases(env, cwd))
+    out.update(home=home, allow=(allow_var and env.get(allow_var)) or None,
+               targets=walker.targets if home else [], bases=own_bases(env, cwd))
     return out
+
+
+def places(target):
+    """The paths a gathered target may be: one, or a tuple of them when a cd may have failed."""
+    return target if isinstance(target, tuple) else (target,)
 
 
 def plan_targets(parsed, parse_allow):
@@ -304,7 +316,7 @@ def plan_targets(parsed, parse_allow):
         want.append(home)
         parse_allow(parsed["allow"], home, home, lambda p: want.append(p) or p)
     if parsed["refused"] is None and parsed["targets"]:
-        want += [home] + base_needs(parsed["bases"]) + [t for t, _, _ in parsed["targets"]]
+        want += [home] + base_needs(parsed["bases"]) + [p for ts, _, _ in parsed["targets"] for p in places(ts)]
     return [Need("physical", p) for p in dict.fromkeys(want)]
 
 
