@@ -1825,6 +1825,7 @@
  "tests/test_features.py::test_blanket_staging_stays_denied_in_home_whatever_the_command_makes_there[{TMP}/new-cd ~ && git init && git add -A-by a cd]": {"git": 3},
  "tests/test_features.py::test_blanket_staging_stays_denied_in_home_whatever_the_command_makes_there[{TMP}/new-git init / && git -C / add -A-a directory above it]": {"git": 2},
  "tests/test_features.py::test_blanket_staging_stays_denied_inside_a_repository_where_git_init_may_not_run[f() { git init; }; git add -A-a function nobody calls]": {"git": 1},
+ "tests/test_features.py::test_blanket_staging_stays_denied_inside_a_repository_where_git_init_may_not_run[git init & git add -A-in the background]": {"git": 1},
  "tests/test_features.py::test_blanket_staging_stays_denied_inside_a_repository_where_git_init_may_not_run[if test -f x; then echo; git init; fi; git add -A-in an if]": {"git": 1},
  "tests/test_features.py::test_blanket_staging_stays_denied_inside_a_repository_where_git_init_may_not_run[test -f x && git init; git add -A-behind a test]": {"git": 1},
  "tests/test_features.py::test_blanket_staging_stays_denied_inside_a_repository_where_git_init_may_not_run[test -f x || git init && git add -A-after a ||]": {"git": 1},

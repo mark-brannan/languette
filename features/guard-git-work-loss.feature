@@ -778,6 +778,7 @@ Feature: guard-git-work-loss
       | test -f x && git init; git add -A                 | behind a test           |
       | if test -f x; then echo; git init; fi; git add -A | in an if                |
       | f() { git init; }; git add -A                     | a function nobody calls |
+      | git init & git add -A                             | in the background       |
 
   Scenario Outline: blanket staging passes in a repository made inside another one
     Given a git repository at "{TMP}/old"
