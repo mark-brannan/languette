@@ -15,7 +15,7 @@ line is the maintainer's (@mark-brannan) unless it says otherwise.
 - Why (the agent's reading, not a quote): in the week to 2026-12-26, on one
   machine, languette raised 59 prompts. None was declined, and sessions waited
   about 112 hours on them, nights included.
-- This replaces README's "The promise" (2026-10-03, written by an agent),
+- The agent's reading: this replaces README's "The promise" (2026-10-03, written by an agent),
   where a guard that can't tell denies. Its text changes with the guards.
 
 ## Python 3.9 and its tests stay: 2026-12-20
