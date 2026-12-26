@@ -72,7 +72,9 @@ def resolve(word, quoted, cwd, home, moved, live=True):
     t = re.sub(r"(\A|/)\*/?\Z", r"\1.", word)
     if "{}" in t or (live and re.search(r"[$`]", t)) or (not quoted and re.search(r"[*?\[{}\t\n\r]", t)):
         raise Unresolved(word)
-    if t == "~" or t.startswith("~/"):
+    if quoted:
+        pass                                   # a quoted ~ is not expanded: a literal segment
+    elif t == "~" or t.startswith("~/"):
         t = home + t[1:]
     elif "~" in t:
         raise Unresolved(word)
