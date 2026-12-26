@@ -86,9 +86,9 @@ def resolve(word, quoted, cwd, home, moved, live=True):
 def resolve_target(word, quoted, cwd, home, moved, live=True):
     """resolve, for a guard that judges a target: `/` and $HOME itself are Barred."""
     t = resolve(word, quoted, cwd, home, moved, live)
-    if t == "/":
+    if lexical(t) == "/":
         raise Barred(say("rd_root"))
-    if t == lexical(home):
+    if lexical(t) == lexical(home):
         raise Barred(say("rd_home"))
     return t
 

@@ -41,6 +41,7 @@ Feature: guard-bypass-ruleset
       | git push ssh://git@github.com:22/o/r.git main | a URL with a port                  |
       | (cd {TMP}/r && git push origin main)          | a cd inside the push's own subshell |
       | git --attr-source HEAD push origin main       | a global option's value            |
+      | git -c alias.x=status push origin main        | no alias stands in for push itself |
 
     @also_guard-git-work-loss
     Examples:
@@ -188,6 +189,17 @@ Feature: guard-bypass-ruleset
       | git push               |
       | git push origin HEAD   |
       | git push origin        |
+
+  Scenario Outline: with no branch checked out, a branch named beside HEAD is still judged
+    Given the HEAD of "{TMP}/r" is detached
+    When the agent runs `<command>`
+    Then the guard <verdict>
+
+    Examples:
+      | command                            | verdict                                  |
+      | git push origin HEAD main          | denies, naming "requires a pull request" |
+      | git push origin HEAD claude/topic  | is silent                                |
+      | git push origin HEAD               | is silent                                |
 
   Scenario Outline: an admin merge through a run-time subcommand is denied
     When the agent runs `<command>`

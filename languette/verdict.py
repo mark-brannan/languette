@@ -60,7 +60,8 @@ class Need:
         path          op, path            -> os.path.<op>(path): isdir, isfile, islink, exists,
                                              lexists, realpath
         physical      path                -> the longest existing prefix of path resolved through
-                                             symlinks, the rest appended as written; "" for /
+                                             symlinks, the rest appended as written (a `..` in it
+                                             applied, and the result resolved again); "" for /
         clock                             -> seconds since the epoch
         gitfile       top                 -> (ctime ns, inode) of top/.git when it is a regular
                                              gitfile (a linked worktree's), else None

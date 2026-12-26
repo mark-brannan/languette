@@ -189,6 +189,12 @@ Feature: guard-recursive-delete
       | rm -rf {TMP}/escape/../x                   | denies    | a .. steps out of where the link leads            |
       | rm -rf {TMP}/real/../x                     | is silent | no link before the ..                             |
       | rm -rf {TMP}/none/../../../../../etc       | denies    | past a directory that is not there                |
+      | mkdir {TMP}/none; rm -rf {TMP}/none/../escape/x | denies | a link past a directory that is not there yet   |
+      | mkdir {TMP}/none; rm -rf {TMP}/none/../real/x | is silent | no link there                                   |
+      | rm -rf ~/a/..                              | denies, naming "that is $HOME itself" | $HOME, spelled with a .. |
+      | rm -rf /tmp/..                             | denies, naming "that is the root of the filesystem" | / spelled with a .. |
+      | rm -rf ~/a/b/..                            | denies, naming "{HOME}/a" | judged as ~/a                     |
+      | rm -rf {TMP}/real/b/..                     | is silent | judged as {TMP}/real                              |
 
   Scenario: a line continuation does not split rm from its target
     When the agent runs:

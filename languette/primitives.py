@@ -342,19 +342,18 @@ class _TargetJudge:
                     self.segment(s, a, b, nested)
 
 
-def _outside(targets, physical, allowed):
+def _outside(targets, physical, allowed, home):
     """The first target not `allowed`, as (path, what, raw, None), or whose physical path is
     not, as (path, what, raw, physical path); None when every one is. One with a `..` is judged
-    by its physical path alone; past a part that does not exist, no link can stand before it."""
+    by its physical path alone, which is never `/` or $HOME itself."""
     for abs_, what, raw in targets:
+        phys = physical(abs_) or "/"
         if ".." in abs_.split("/"):
-            abs_ = paths.lexical(physical(abs_))
-            if allowed(abs_):
-                continue
-        if not allowed(abs_):
+            if phys in ("/", home, physical(home)) or not allowed(phys):
+                return phys, what, raw, None
+        elif not allowed(abs_):
             return abs_, what, raw, None
-        phys = physical(abs_)
-        if phys != abs_ and not allowed(phys):
+        elif phys != abs_ and not allowed(phys):
             return abs_, what, raw, phys
     return None
 
@@ -411,7 +410,7 @@ def _rm_verdict(targets, home, bases, physical, extra_roots=(), extra_names=()):
                 return depth != 1
         return False
 
-    hit = _outside(targets, physical, lambda p: paths.under(p, roots) or is_generated(p))
+    hit = _outside(targets, physical, lambda p: paths.under(p, roots) or is_generated(p), home)
     if hit is None:
         return None
     abs_, kind, raw, phys = hit
@@ -532,7 +531,7 @@ def _perm_malformed(guard, err):
 
 def _perm_verdict(targets, home, bases, physical, extra_roots=()):
     roots = paths.own_roots(home, bases, physical, extra_roots)
-    hit = _outside(targets, physical, lambda p: paths.under(p, roots))
+    hit = _outside(targets, physical, lambda p: paths.under(p, roots), home)
     if hit is None:
         return None
     abs_, what, raw, phys = hit
@@ -824,7 +823,7 @@ class _DiskJudge(_TargetJudge):
 
 def _disks_verdict(targets, home, bases, physical):
     roots = paths.own_roots(home, bases, physical)
-    hit = _outside(targets, physical, lambda p: paths.under(p, roots))
+    hit = _outside(targets, physical, lambda p: paths.under(p, roots), home)
     if hit is None:
         return None
     abs_, what, raw, phys = hit
