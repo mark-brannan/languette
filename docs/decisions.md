@@ -4,6 +4,20 @@ Decisions that settle languette's public interface. The README says what the
 interface is; this file says what was decided and why, one line each. Every
 line is the maintainer's (@mark-brannan) unless it says otherwise.
 
+## Not sure means pass: 2026-11-17 and 2026-12-26
+
+- 2026-11-17: "Asking is not correct, it is a razor, it is a forcing function:
+  either it was needed and should have been automatic or it was not needed and
+  should have been rejected."
+- 2026-12-26: "denying everything like that when you are not sure is the
+  anti-pattern...I'd rather you fail open some of the time and be sure it isn't
+  going to negatively impact my workflow"
+- Why (the agent's reading, not a quote): in the week to 2026-12-26, on one
+  machine, languette raised 59 prompts. None was declined, and sessions waited
+  about 112 hours on them, nights included.
+- The agent's reading: this replaces README's "The promise" (2026-10-03, written by an agent),
+  where a guard that can't tell denies. Its text changes with the guards.
+
 ## Python 3.9 and its tests stay: 2026-12-20
 
 - Languette keeps Python 3.9, and the tests that run on it, by design, for

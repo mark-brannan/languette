@@ -18,7 +18,7 @@ from languette import (branch_deletions, comment_posts, hook_skips, infra_runs, 
                        work_losses, worktree_reaches)
 from languette import scan as sw
 from languette.messages import say
-from languette.verdict import Refuse, ask, deny, planned
+from languette.verdict import Refuse, deny, planned
 
 _POWER = re.compile(r"(?:^|/)(?:shutdown|reboot|halt|poweroff)\Z")
 _FORK = re.compile(r"([A-Za-z_:][A-Za-z0-9_:]*)\s*\(\s*\)\s*\{\s*\1\s*\|\s*\1\s*&")
@@ -340,7 +340,7 @@ def _rm_verdict(targets, home, bases, physical, extra_roots=(), extra_names=()):
     abs_, kind, raw, phys = hit
     what = f"find {raw} -delete" if kind == "find" else f"rm -r {raw}"
     if phys is None:
-        return deny(say("rd_not_allowed", what=what, raw=raw, abs_=abs_))
+        return deny(say("rd_not_allowed", what=what, raw=raw, abs_=abs_, names=", ".join(GENERATED_NAMES)))
     return deny(say("rd_symlink_out", what=what, abs_=abs_, phys=phys))
 
 
@@ -486,24 +486,19 @@ _SECRETS_WAY_OUT = say("secrets_way_out")
 
 
 def pasted_secret(doc):
-    """A credential written into the command: a known token shape is denied, a value only its
-    context names as one (`DB_PASSWORD=...`, `--password ...`, a URL with a password) is asked,
-    heredoc bodies and nested shell text read too. The project may add shapes
+    """A credential written into the command: a known token shape is denied, heredoc bodies and
+    nested shell text read too. A value only its context names as one (`DB_PASSWORD=...`,
+    `--password ...`, a URL with a password) may be a name or made up, so it passes. The project may add shapes
     (secrets.CONFIG); a list that does not load denies every command."""
     try:
         extra = yield from secrets.project_rules(doc.payload, doc.env)
     except Refuse as e:
         return deny(say("secrets_config", config=secrets.CONFIG, err=e))
     desc = {r.id: r.description for r in tuple(secrets.secret_rules.RULES) + tuple(extra)}
-    shapes, contexts = [], []
-    for s in secrets.doc_scans(doc):
-        for f in secrets.findings(s, extra):
-            item = f"`{secrets.shown(s, f)}` ({desc.get(f.rule, f.rule.replace('context:', 'named by '))})"
-            (shapes if f.how == "shape" else contexts).append(item)
+    shapes = [f"`{secrets.shown(s, f)}` ({desc[f.rule]})" for s in secrets.doc_scans(doc)
+              for f in secrets.findings(s, extra) if f.how == "shape"]
     if shapes:
         return deny(say("secrets_shape", found=", ".join(shapes), way_out=_SECRETS_WAY_OUT))
-    if contexts:
-        return ask(say("secrets_context", found=", ".join(contexts), way_out=_SECRETS_WAY_OUT))
     return None
 
 

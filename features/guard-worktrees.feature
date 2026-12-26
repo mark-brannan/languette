@@ -194,6 +194,7 @@ Feature: guard-worktrees
       Given the working directory is "{TMP}"
       When the agent runs `git checkout some-branch`
       Then the guard denies, naming "worktree add -b <branch> <path> <base>"
+      And the guard denies, naming "(Setting: guard_worktrees_checkout_home.)"
 
     @awk_only
     Scenario Outline: a branch switch in $HOME follows the guard's option and its checkout-home part
@@ -919,6 +920,7 @@ Feature: guard-worktrees
       When the agent calls tool "EnterWorktree" with input `{"path": "{TMP}/repo/.claude/worktrees/theirs"}`
       Then the guard denies, naming "git merge --ff-only <branch>"
       And the guard denies, not naming "git checkout <branch>"
+      And the guard denies, naming "(Setting: guard_worktrees_foreign.)"
 
     # A worktree the session's own `git worktree add` made is its own with no cd
     # in the same command (the add scenarios below), so the advice does not ask for one.

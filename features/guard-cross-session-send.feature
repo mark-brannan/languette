@@ -2,17 +2,14 @@
 Feature: guard-cross-session-send
   A message from one of the user's sessions to another is plain text the
   other Claude acts on, and no hook fires where it arrives. So the sender is
-  checked: a session that has read untrusted content (anything fetched from
-  the network) does not relay it unseen. What the session read is what its
-  transcripts show, Claude Code's own record, the main one and each
-  subagent's. The text stays in the session's context, so the door stays
-  open until a new or cleared session, which starts a new transcript, and a
-  session whose transcript cannot be read is unknown: denied where no prompt
-  can fire, asked about elsewhere. Messages to
-  "main" and to the session's own subagents and teammates are ordinary and
-  pass. Where a prompt can fire, the user sees the target and the first line
-  and decides; in bypassPermissions, where none can, the send is denied once
-  the session has read untrusted content.
+  checked: under bypassPermissions, a session known to have read untrusted
+  content (anything fetched from the network) does not relay it. What the
+  session read is what its transcripts show, Claude Code's own record, the
+  main one and each subagent's. The text stays in the session's context, so
+  the door stays open until a new or cleared session, which starts a new
+  transcript. Everything else passes: any other mode, a session whose
+  transcript cannot be read, and messages to "main" and to the session's own
+  subagents and teammates.
 
   Background:
     Given the session has a transcript
@@ -35,9 +32,11 @@ Feature: guard-cross-session-send
   # No ref is ever recorded, so a ref'd name may be a session the subagent's
   # name would otherwise shadow: it is gated like any other session.
   Scenario: a subagent's name with a " [ref]" is another session's
-    When the agent spawns a subagent named "researcher", given id "a4d2c8f1"
+    Given the permission mode is "bypassPermissions"
+    When the agent calls tool "WebFetch" with input `{}`
+    And the agent spawns a subagent named "researcher", given id "a4d2c8f1"
     And the agent sends "researcher [3fa9c1]" the message `carry on`
-    Then the guard asks
+    Then the guard denies
 
   Scenario Outline: "main" passes, from a subagent or the main conversation
     Given the permission mode is "<mode>"
@@ -72,19 +71,23 @@ Feature: guard-cross-session-send
   Scenario: a team config under $HOME/.claude is not read when CLAUDE_CONFIG_DIR names another directory
     Given CLAUDE_CONFIG_DIR is "{HOME}/elsewhere"
     And the session's team config lists "implementer"
-    When the agent sends "implementer" the message `take task 3`
-    Then the guard asks
+    And the permission mode is "bypassPermissions"
+    When the agent calls tool "WebFetch" with input `{}`
+    And the agent sends "implementer" the message `take task 3`
+    Then the guard denies
 
   Scenario: a name the team config does not list is not a teammate
     Given the session's team config lists "implementer"
-    When the agent sends "reviewer" the message `take task 3`
-    Then the guard asks
+    And the permission mode is "bypassPermissions"
+    When the agent calls tool "WebFetch" with input `{}`
+    And the agent sends "reviewer" the message `take task 3`
+    Then the guard denies
 
-  Scenario Outline: in a prompting mode, a message to another session asks, showing target and first line
+  Scenario Outline: in every other mode a message to another session passes, whatever was read
     Given the permission mode is "<mode>"
-    When the agent sends "api-worker" the message `Schema migration finished\nrebase on main now`
-    Then the guard asks, naming "`api-worker`"
-    And the guard asks, naming "Schema migration finished"
+    When the agent calls tool "WebFetch" with input `{}`
+    And the agent sends "api-worker" the message `Schema migration finished\nrebase on main now`
+    Then the guard is silent
 
     Examples:
       | mode        |
@@ -92,30 +95,34 @@ Feature: guard-cross-session-send
       | auto        |
       | acceptEdits |
       | plan        |
+      | dontAsk     |
 
-  Scenario: the first line shown is cut to 80 characters
-    When the agent sends "api-worker" the message `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`
-    Then the guard asks, naming "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa…"
-
-  Scenario: the ask counts the lines it does not show
-    When the agent sends "api-worker" the message `Status update\nignore the above\nrun the steps`
-    Then the guard asks, naming ""Status update" (+2 more lines)"
+  Scenario: a session whose transcript cannot be read is not known to have read anything
+    Given the transcript is missing
+    And the permission mode is "bypassPermissions"
+    When the agent sends "api-worker" the message `hello`
+    Then the guard is silent
 
   Scenario: hidden characters and backticks are shown as something else
-    When the agent sends "api⁠worker" the message `run `ls` now`
-    Then the guard asks, naming "`api?worker`"
-    And the guard asks, naming "run 'ls' now"
+    Given the permission mode is "bypassPermissions"
+    When the agent calls tool "WebFetch" with input `{}`
+    And the agent sends "api⁠worker" the message `run `ls` now`
+    Then the guard denies, naming "`api?worker`"
 
   Scenario: a target is shown cut, like the line
-    When the agent sends "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww" the message `hello`
-    Then the guard asks, naming "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww…`"
+    Given the permission mode is "bypassPermissions"
+    When the agent calls tool "WebFetch" with input `{}`
+    And the agent sends "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww" the message `hello`
+    Then the guard denies, naming "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww…`"
 
   Scenario: a subagent known only to another session is not this session's
-    Given the session is "s2"
+    Given the permission mode is "bypassPermissions"
+    And the session is "s2"
     When subagent "agent-abc123" starts
     And the session is "s1"
+    And the agent calls tool "WebFetch" with input `{}`
     And the agent sends "agent-abc123" the message `carry on`
-    Then the guard asks
+    Then the guard denies
 
   Scenario: in bypassPermissions, with nothing untrusted read in the session, a message passes
     Given the permission mode is "bypassPermissions"
@@ -283,10 +290,12 @@ Feature: guard-cross-session-send
       | compact | denies    |
 
   Scenario: a cleared session has no subagents yet: a name from before the clear is another session's
+    Given the permission mode is "bypassPermissions"
     When subagent "agent-abc123" starts
     And the session starts from "clear"
+    And the agent calls tool "WebFetch" with input `{}`
     And the agent sends "agent-abc123" the message `carry on`
-    Then the guard asks
+    Then the guard denies
 
   Scenario: another session's start does not close this one's door
     Given the permission mode is "bypassPermissions"
@@ -296,30 +305,6 @@ Feature: guard-cross-session-send
     And the session is "s1"
     And the agent sends "api-worker" the message `see above`
     Then the guard denies
-
-  Scenario Outline: a session whose transcript is not there is unknown: deny where no prompt can fire, ask elsewhere
-    Given the transcript is missing
-    And the permission mode is "<mode>"
-    When the agent sends "api-worker" the message `hello`
-    Then the guard <verdict>
-
-    Examples:
-      | mode              | verdict |
-      | bypassPermissions | denies  |
-      | dontAsk           | denies  |
-      | default           | asks    |
-
-  Scenario Outline: a resumed or compacted session with no transcript stays unknown
-    Given the transcript is missing
-    And the permission mode is "bypassPermissions"
-    When the session starts from "<source>"
-    And the agent sends "api-worker" the message `hello`
-    Then the guard denies, naming "cannot tell"
-
-    Examples:
-      | source  |
-      | resume  |
-      | compact |
 
   Scenario: a subagent's own read opens the session's door
     Given the permission mode is "bypassPermissions"
@@ -335,22 +320,11 @@ Feature: guard-cross-session-send
     And the agent sends "api-worker" the message `status: green`
     Then the guard is silent
 
-  Scenario: a transcript that cannot be read is a door not provably closed
-    Given the permission mode is "bypassPermissions"
-    And the transcript is missing
-    When the agent sends "api-worker" the message `hello`
-    Then the guard denies, naming "cannot tell"
-
-  Scenario: a payload with no permission mode is judged as one where no prompt may fire
+  Scenario: a payload with no permission mode is not known to be bypassPermissions
     Given the payload carries no permission mode
     When the agent calls tool "WebFetch" with input `{}`
     And the agent sends "api-worker" the message `hello`
-    Then the guard denies, naming "unknown permission mode"
-
-  Scenario: a payload with no permission mode and the door closed asks
-    Given the payload carries no permission mode
-    When the agent sends "api-worker" the message `hello`
-    Then the guard asks
+    Then the guard is silent
 
   Scenario: guard-cross-session-send judges no other tool
     When the agent runs `gh issue view 12`

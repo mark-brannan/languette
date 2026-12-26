@@ -18,14 +18,13 @@ anyway is its bypass. glab's `mr merge` has no flag that merges past the
 rules, so the push is GitLab's one door. Not protected, by name or by a wildcard, is open.
 
 Both deny. The user's own terminal never reaches a hook, so the user keeps
-the bypass. When GitHub cannot answer (no gh, signed out, offline, a 10 s
-timeout, an error) or the destination cannot be read (a variable refspec,
-GIT_DIR, a detached HEAD), the guard asks, so the user decides. A refspec
-whose only run-time part is `$NAME` is read when the same command line set
-NAME to a literal earlier, where the push is sure to see it, and is judged
-as if that literal were written in its place. GitHub's
-"upgrade to Pro" answer is not a failure: a private repo on a free plan
-cannot carry rules, so there is nothing to bypass.
+the bypass. Anything less than the forge's own yes passes: GitHub cannot answer (no gh,
+signed out, offline, a 10 s timeout, an error), or the destination cannot be read (a
+variable refspec, GIT_DIR, a detached HEAD). A word whose only run-time part is `$NAME`
+is read when the same command line set NAME to a literal earlier, where the push is sure
+to see it, a push in a loop or a pipeline included, and is judged as if that literal were
+written in its place. GitHub's "upgrade to Pro" answer means a private repo on a free plan,
+which cannot carry rules, so there is nothing to bypass.
 
 The default branch is the remote's HEAD as git last fetched it, and main
 and master beside it: that HEAD is a local ref the agent can move, so it may
@@ -34,7 +33,7 @@ HOME and `-C $NAME/...` read as `-C` takes a literal refspec. A subshell's cd
 ends with it. A cd the shell may undo another way (in a group, as an element
 of a pipeline, in an and-or list that is backgrounded or carries on past
 `||`), a cd an earlier command in its and-or list may skip, and a `popd` leave the
-directory unknown, so the guard asks. Not watched: pushes to
+directory unknown, so the push passes. Not watched: pushes to
 any other branch, tags and deletions (guard-git-work-loss and guard-git-stacked-base
 judge those), remotes on neither forge or behind an ssh host alias, `gh api`
 writes to a ref or a merge endpoint, an alias from the user's own gitconfig
@@ -50,7 +49,7 @@ from urllib.parse import quote
 from languette import scan as sw
 from languette.refs import default_branches, git_asker
 from languette.messages import say
-from languette.verdict import Need, Refuse, ask, deny
+from languette.verdict import Need, deny
 
 
 _EXPORT = frozenset("export declare typeset".split())
@@ -67,11 +66,16 @@ _CLOSE = frozenset("fi done".split())
 _SETS_BLIND = re.compile(r"\$['\"]|\(\(|\$\{!|\[\[|\bIFS\b|(?<![\w./-])(?:eval|source|read|mapfile|readarray|"
                          r"printf|getopts|let|declare|typeset|local|readonly|unset|trap|wait|alias|builtin|"
                          r"command|enable|exec|coproc|function|shopt|set)(?![\w./-])")
-_RESERVED = frozenset("if then else elif fi case esac for select while until do done in ! time { } [[ ]] .".split())
+# Words whose segments _Literals does not follow; the other keywords it reads with _compound.
+_UNFOLLOWED = frozenset("case esac time [[ ]] .".split())
 # Names the shell sets on its own, or will not let a script set.
 _SPECIAL = re.compile(r"\A(?:BASH\w*|COMP\w*|HIST\w*|PWD|OLDPWD|RANDOM|SRANDOM|SECONDS|LINENO|UID|EUID|PPID|"
                       r"GROUPS|SHELLOPTS|PIPESTATUS|FUNCNAME|DIRSTACK|EPOCH\w*|REPLY|OPT\w*|SHLVL|_)\Z")
 HEAD, ALL, IMPLICIT = object(), object(), object()
+
+
+class _Unread(Exception):
+    """A command whose destination cannot be read: it is passed over, and the rest of the line judged."""
 
 
 class _Push:
@@ -80,40 +84,42 @@ class _Push:
 
 
 class _Literals:
-    """The literal values a top-level command line gives its variables, for reading a refspec
+    """The literal values a top-level command line gives its variables, for reading a word
     like `HEAD:$B` after `B=lit;`. Only a plain `NAME=lit` (or `export NAME=lit`) segment
     binds, and only when the push is sure to see it: NAME appears nowhere else in the
-    command, nothing can set it blindly, and only `;`, newlines and `&&` lie between."""
+    command, nothing can set it blindly, and the set is outside every bracket, loop and `if`
+    and starts its and-or list, or `&&` alone leads from it to the push."""
 
     def __init__(self, s, raw):
         self.s, self.raw, self.bind = s, raw, {}
         self.off = bool(_SETS_BLIND.search(raw))
+        depth = len(_lead(raw))                # of brackets and compounds open
         for a, b in s.segments():
+            before = _ops(s.op[a - 1]) if a > 0 else []
+            depth += sum((o in ("(", "{")) - (o in (")", "}")) for o in before)
+            self.off = self.off or "`" in before
             if a > b:
                 continue
+            _, opens, close = _compound(s, a, b)
+            depth += len(opens) - close
             c = sw.seg_cmd(s, a, b)
-            if s.w[a] in _RESERVED or (c is not None and s.w[c] in _RESERVED):
+            if s.w[a] in _UNFOLLOWED or (c is not None and s.w[c] in _UNFOLLOWED):
                 self.off = True
             words = range(a + 1, b + 1) if c == a and s.w[a] == "export" else range(a, b + 1) if c is None else ()
             if words and all(s.k[i] == "w" and sw._ASSIGN.match(s.w[i]) for i in words):
+                after = _ops(s.op[b + 1]) if b + 1 < len(s) else []
+                own = not depth and (not after or after[0] in (";", "&&", "||"))
                 for i in words:
                     name, _, val = s.w[i].partition("=")
                     # whitespace: an unquoted $NAME splits there into more than one refspec
-                    ok = val and not s.live[i] and not sw.UNREADABLE.search(val) and not re.search(r"[~\s]", val)
-                    self.bind[name] = (a, val if ok else None)
+                    ok = own and val and not s.live[i] and not sw.UNREADABLE.search(val) and not re.search(r"[~\s]", val)
+                    self.bind[name] = (a, val if ok else None, not before or before[-1] == ";")
             elif c is not None and s.w[c] == "export":
                 self.off = True
 
-    def _seps(self, lo, hi):
-        """The kinds of separator between word indexes lo and hi, ";" and "&&", or None for any other."""
-        kinds = set()
-        for i in range(lo, hi):
-            if self.s.k[i] == ";":
-                op = re.sub(r"\s", "", self.s.op[i])
-                if op not in ("", ";", "&&"):
-                    return None
-                kinds.add(op or ";")
-        return kinds
+    def _and_only(self, lo, hi):
+        """Whether `&&` is the only operator between word indexes lo and hi."""
+        return all(_ops(self.s.op[i]) == ["&&"] for i in range(lo, hi) if self.s.k[i] == ";")
 
     def word(self, j, start):
         """Word j, in the segment that starts at start, with its one $NAME replaced by NAME's
@@ -123,14 +129,13 @@ class _Literals:
         if self.off or self.s.k[j] != "w" or w.count("$") != 1 or "`" in w or not m:
             return None
         name = m.group(1) or m.group(2)
-        a, val = self.bind.get(name, (None, None))
+        a, val, leads = self.bind.get(name, (None, None, False))
         if val is None or a >= start or _SPECIAL.match(name):
             return None
         reads = len(re.findall(r"\$\{%s\}|\$%s(?![A-Za-z0-9_])" % (name, name), self.raw))
         if len(re.findall(r"(?<![A-Za-z0-9_])%s(?![A-Za-z0-9_])" % name, self.raw)) != reads + 1:
             return None                        # NAME is set, or named, somewhere else as well
-        before, between = self._seps(0, a), self._seps(a, start)
-        if before is None or between is None or not (before <= {";"} or between <= {"&&"}):
+        if not (leads or self._and_only(a, start)):
             return None                        # the push may run when the assignment didn't
         r = w[:m.start()] + val + w[m.end():]
         return None if r.startswith("-") else r  # an option (--all, --delete), not a refspec
@@ -146,6 +151,11 @@ def _resolve(base, target, live, home=None, quoted=True):
     if base is None or live or sw.UNREADABLE.search(target) or target.startswith("~") or target == "-":
         return None
     return os.path.normpath(target if target.startswith("/") else os.path.join(base, target))
+
+
+def _lead(text):
+    """The brackets that lead a text: Scan keeps no separator before the first word."""
+    return re.findall(r"[({]", re.match(r"[\s({]*", text).group())
 
 
 def _ops(op):
@@ -179,7 +189,7 @@ def _push(s, a, b, nested, here, lits=None):
             lit = lits and s.live[j] and lits.word(j, a)
             here = _resolve(here, lit, False) if lit else _resolve(here, v, s.live[j])
     if any(c and (c.startswith("alias.") or "insteadof" in c) for c in call.configs):
-        raise Refuse(say("br_alias"))
+        raise _Unread
     i = call.sub
     if i > b:
         return None
@@ -188,7 +198,7 @@ def _push(s, a, b, nested, here, lits=None):
         return _Push(prog, here, None, [IMPLICIT])    # in every repository, a bare push: vcsh push ignores what follows
     if x != "push":
         if s.live[i] or sw.UNREADABLE.search(x):
-            raise Refuse(say("br_sub_live", x=x))
+            raise _Unread
         return None                            # another subcommand
     remote, pos, all_, tags, dry, dashdash = None, [], False, False, False, False
     i += 1
@@ -203,11 +213,11 @@ def _push(s, a, b, nested, here, lits=None):
         elif _opt(x, "--repo") and "=" not in x and i + 1 <= b:
             remote = s.w[i + 1]
             if s.live[i + 1]:
-                raise Refuse(say("br_remote_live", remote=remote))
+                raise _Unread
         elif _opt(x, "--repo") and "=" in x:
             remote = x.split("=", 1)[1]
             if s.live[i]:
-                raise Refuse(say("br_remote_live", remote=remote))
+                raise _Unread
         elif any(_opt(x, f) for f in _ALL):
             all_ = True
         elif _opt(x, "--tags"):
@@ -226,9 +236,9 @@ def _push(s, a, b, nested, here, lits=None):
         k = pos.pop(0)
         remote = s.w[k]
         if s.live[k]:
-            raise Refuse(say("br_remote_live", remote=remote))
+            raise _Unread
     if remote is not None and sw.UNREADABLE.search(remote):
-        raise Refuse(say("br_remote_live", remote=remote))
+        raise _Unread
     if all_:
         return _Push(prog, here, remote, [ALL], repo)
     if not pos:
@@ -237,7 +247,9 @@ def _push(s, a, b, nested, here, lits=None):
     for j in pos:
         r = (lits and s.live[j] and lits.word(j, a)) or s.w[j]
         if (s.live[j] and r is s.w[j]) or sw.UNREADABLE.search(r):
-            raise Refuse(say("br_refspec_live", refspec=s.w[j]))
+            if r[:1] in ("-", "$", "`", ""):
+                raise _Unread                  # it may be an option: --dry-run, --delete
+            continue                           # one refspec unread; the others still land
         src, _, dst = r.lstrip("+").partition(":")
         if ":" in r and not src:
             continue                           # :branch deletes
@@ -279,14 +291,14 @@ def _admin_merge(s, a, b, nested):
         if admin:
             return True
         if any(dyn):
-            raise Refuse(say("br_merge_live"))
+            raise _Unread
         return False
     if any(dyn):
         if admin:
             return True                        # a live subcommand beside a literal --admin
         # Only a run-time group, or a run-time verb under a literal `pr`, could spell `pr merge`.
         if first and (dyn[first[0]] or (w[first[0]] == "pr" and len(first) > 1 and dyn[first[1]])):
-            raise Refuse(say("br_gh_live"))
+            raise _Unread
     return False
 
 
@@ -323,7 +335,7 @@ def _loops_moved(s, segs):
 
 
 def _walk(doc, cmd, cwd, home=None):
-    """(pushes, whether an admin merge was seen, the first Refuse). A Refuse ends only its own
+    """(pushes, whether an admin merge was seen). An _Unread ends only its own
     command, so an admin merge or a push on PR-only main later in the line still denies.
 
     A cd holds for the commands after it unless the shell may undo it first: a subshell
@@ -333,12 +345,11 @@ def _walk(doc, cmd, cwd, home=None):
     ends, or a backtick follows. The last seven leave the directory unknown. A cd behind
     `then`, `else`, `do` or `!` is seen; past the `else` or `elif` that follows it and past the `fi`
     or `done` that closes it, the directory is unknown, and through a whole loop that holds one, since a later pass starts where it left."""
-    pushes, admin, refused = [], False, None
+    pushes, admin = [], False
     for text, nested in doc.texts():
         s, here, moved = doc.scan(text), cwd, False
         lits = None if nested else _Literals(s, cmd)
-        # Each open bracket: (here, and the and-or list's state) as it opened. Scan keeps no
-        # separator before the first word, so brackets that lead the text are read here. The
+        # Each open bracket: (here, and the and-or list's state) as it opened. The
         # list's state: it held a cd, it held a command, a cd in it may not have run.
         frames, list_cd, list_cmd, cond_cd = [], False, False, False
 
@@ -364,7 +375,7 @@ def _walk(doc, cmd, cwd, home=None):
                         here = None            # the list ends; the cd in it may have been skipped
                     list_cd = list_cmd = cond_cd = False
 
-        ops("".join(re.findall(r"[({]", re.match(r"[\s({]*", text).group())))
+        ops("".join(_lead(text)))
         segs = [_compound(s, a, b) if a <= b else (None, [], False) for a, b in s.segments()]
         loops, kw = _loops_moved(s, segs), []  # kw: each open if or loop, and whether a cd ran in it
         for n, (a, b) in enumerate(s.segments()):
@@ -392,15 +403,14 @@ def _walk(doc, cmd, cwd, home=None):
                 try:
                     admin = admin or _admin_merge(s, a, b, nested)
                     p = _push(s, a, b, nested, here, lits)
-                except Refuse as e:
-                    refused = refused or e
+                except _Unread:
                     p = None
                 if p:
                     pushes.append(p)
             list_cmd = list_cmd or a <= b
             if b + 1 < len(s):
                 ops(s.op[b + 1])
-    return pushes, admin, refused
+    return pushes, admin
 
 
 def _git(p, env, *args):
@@ -477,7 +487,7 @@ def _requires_mr(host, slug, branch):
 
 
 def _judge(p, env):
-    """deny or ask for one push, or None."""
+    """deny for one push, or None: also when git or the forge cannot say."""
     remote, dsts = p.remote, list(p.dsts)
     if IMPLICIT in dsts:
         dsts.remove(IMPLICIT)
@@ -492,9 +502,7 @@ def _judge(p, env):
         dsts.remove(HEAD)
         cur = yield from _git(p, env, "symbolic-ref", "--short", "HEAD")
         if cur is None:
-            if p.prog == "vcsh" and p.repo is None:   # a bare vcsh push spans every repository: no one branch to name
-                return ask(say("ruleset_heads_unknown"))
-            return ask(say("ruleset_head_unknown", prog=p.prog, remote=remote or "<remote>"))
+            return None
         dsts.append(cur)
     if remote is None:
         cur = (yield from _git(p, env, "symbolic-ref", "--short", "HEAD")) or ""
@@ -507,15 +515,12 @@ def _judge(p, env):
                                                                            remote))
     defaults = yield from default_branches(partial(_git, p, env), remote)
     hits = defaults if ALL in dsts else [d for d in dsts if d in defaults]
-    if not hits:
+    if not hits or url is None:
         return None
-    if url is None:
-        return ask(say("ruleset_repo_unknown", branch=hits[0], remote=remote))
     r = sw.remote(url)
     if not r or r.forge not in ("github", "gitlab"):
         return None
     slug, gitlab = r.repo, r.forge == "gitlab"
-    asked = None
     for branch in hits:
         if gitlab:
             got = yield from _requires_mr(r.host, slug, branch)
@@ -525,38 +530,27 @@ def _judge(p, env):
             return deny(say("ruleset_needs_mr", branch=branch, slug=slug))
         if got == "pr":
             return deny(say("ruleset_needs_pr", branch=branch, slug=slug))
-        bq = quote(branch, safe="")
-        if got is None and gitlab:
-            asked = asked or ask(say("ruleset_gitlab_silent", branch=branch, slug=slug, branch_q=bq,
-                                     slug_q=quote(slug, safe="")))
-        elif got is None:
-            asked = asked or ask(say("ruleset_github_silent", branch=branch, slug=slug, branch_q=bq))
-    return asked
+    return None
 
 
 def pushed(doc):
     """The `ruleset-pushes` test: {"pushes": the pushes the command runs, "admin": whether it
-    runs `gh pr merge --admin`, "refused": the first command it could not read, or None}, or
-    None when it holds none of the three."""
+    runs `gh pr merge --admin`}, or None when it holds neither."""
     cmd = doc.text
     if not cmd or not cmd.strip():
         return None
-    pushes, admin, refused = _walk(doc, cmd, doc.payload["cwd"], doc.env.get("HOME"))
-    return {"pushes": pushes, "admin": admin, "refused": refused} if pushes or admin or refused else None
+    pushes, admin = _walk(doc, cmd, doc.payload["cwd"], doc.env.get("HOME"))
+    return {"pushes": pushes, "admin": admin} if pushes or admin else None
 
 
 def branch_rules(doc, guard, found):
     """The `branch-rules` handler: an admin merge is denied; a push that lands on the remote's
-    default branch asks GitHub whether that branch requires a pull
-    request, and is denied when it does; it asks when GitHub or the walk cannot tell."""
+    default branch asks GitHub whether that branch requires a pull request, and is denied
+    when it does. It passes when GitHub or the walk cannot tell."""
     if found["admin"]:
         return deny(say("ruleset_admin"))
-    asked = None
     for p in found["pushes"]:
         v = yield from _judge(p, doc.env)
-        if v and v["permissionDecision"] == "deny":
+        if v:
             return v
-        asked = asked or v
-    if found["refused"]:
-        return ask(say("ruleset_refused", refused=found["refused"]))
-    return asked
+    return None

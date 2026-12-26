@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.0.35](https://github.com/mark-brannan/languette/compare/v0.0.34...v0.0.35) (2026-12-25)
+
+
+### Features
+
+* **doctor:** say when the command and the plugin differ in version ([#489](https://github.com/mark-brannan/languette/issues/489)) ([dbcf3e1](https://github.com/mark-brannan/languette/commit/dbcf3e134cbef946049d673a158d4bc012a383aa)), refs [#475](https://github.com/mark-brannan/languette/issues/475)
+* **world:** one deadline for all of a run's program-backed facts ([#470](https://github.com/mark-brannan/languette/issues/470)) ([1858cc3](https://github.com/mark-brannan/languette/commit/1858cc3efd8be2d71edf1dd090e355f569c8cd36))
+
+
+### Bug Fixes
+
+* **guard-private-terms:** screen the inline-comment MCP tool ([#464](https://github.com/mark-brannan/languette/issues/464)) ([95cc02f](https://github.com/mark-brannan/languette/commit/95cc02f8dcb9f48f67ce63541834d2b620111e16)), refs [#460](https://github.com/mark-brannan/languette/issues/460)
+* **guard-worktrees:** the foreign deny names which self-made worktrees are own ([#467](https://github.com/mark-brannan/languette/issues/467)) ([674d175](https://github.com/mark-brannan/languette/commit/674d1753cfaffcb35cfb2be8656f8d5a2a729a5e))
+* **run:** deny a command the parser refuses under --guard ([#462](https://github.com/mark-brannan/languette/issues/462)) ([dc48c80](https://github.com/mark-brannan/languette/commit/dc48c80df55f4e2dc89b15b523300870b3334af6)), refs [#375](https://github.com/mark-brannan/languette/issues/375)
+
 ## [0.0.34](https://github.com/mark-brannan/languette/compare/v0.0.33...v0.0.34) (2026-12-21)
 
 

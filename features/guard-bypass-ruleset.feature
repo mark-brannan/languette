@@ -3,9 +3,9 @@ Feature: guard-bypass-ruleset
   An agent that runs on the user's credentials can use the user's bypass
   of a branch's rules. A push that lands on the default branch, when GitHub
   says that branch requires a pull request, is denied, and so is
-  `gh pr merge --admin`. When GitHub can't answer, the guard asks. gh is a
-  stub throughout: unless told otherwise it answers that main on o/r has a
-  pull_request rule. The clone's origin is github.com/o/r and its
+  `gh pr merge --admin`. When GitHub can't answer, or the hook can't
+  tell where the push lands, the push passes. gh is a stub throughout:
+  unless told otherwise it answers that main on o/r has a pull_request rule. The clone's origin is github.com/o/r and its
   origin/HEAD is main; the checked-out branch tracks its own name.
 
   Background:
@@ -34,6 +34,8 @@ Feature: guard-bypass-ruleset
       | git push --branch origin                      | an abbreviated --branches          |
       | git push -on origin main                      | -o with an attached value that holds an n |
       | git push origin main && git push origin "$x"  | a clear push, then an unreadable one |
+      | git push origin main HEAD:$b                  | main by name, beside an unreadable refspec |
+      | git push origin main v$VERSION                | the same, beside a run-time tag    |
       | git push -n --no-dry-run origin main          | the last of -n and --no-dry-run wins |
       | git push https://GitHub.com/o/r main          | the host in another case           |
       | git push ssh://git@github.com:22/o/r.git main | a URL with a port                  |
@@ -120,24 +122,52 @@ Feature: guard-bypass-ruleset
       | B=claude/x; git push origin "HEAD:$B"                    | is silent                                 | set, then ;                           |
       | export B=claude/x; git push origin HEAD:${B}             | is silent                                 | exported, read in braces              |
       | B=main; git push origin HEAD:$B                          | denies, naming "requires a pull request"  | main through a variable               |
-      | B=claude/x; B=$(gh pr view 32 --json headRefName -q .headRefName); git push origin HEAD:$B | asks | set again at run time |
-      | (B=claude/x); git push origin HEAD:$B                    | asks                                      | set in a subshell                     |
-      | B=claude/x \| cat; git push origin HEAD:$B               | asks                                      | set in a pipeline                     |
-      | false && B=claude/x; git push origin HEAD:$B             | asks                                      | the set may not run                   |
-      | B=claude/x git push origin HEAD:$B                       | asks                                      | a prefix set, read before it applies  |
-      | B=claude/x; eval "$c"; git push origin HEAD:$B           | asks                                      | eval may set it again                 |
-      | B=claude/x; git push origin HEAD:$B$C                    | asks                                      | a second run-time part                |
+      | B=claude/x; B=$(gh pr view 32 --json headRefName -q .headRefName); git push origin HEAD:$B | is silent | set again at run time |
+      | (B=claude/x); git push origin HEAD:$B                    | is silent                                 | set in a subshell                     |
+      | B=claude/x \| cat; git push origin HEAD:$B               | is silent                                 | set in a pipeline                     |
+      | false && B=claude/x; git push origin HEAD:$B             | is silent                                 | the set may not run                   |
+      | B=claude/x git push origin HEAD:$B                       | is silent                                 | a prefix set, read before it applies  |
+      | B=claude/x; eval "$c"; git push origin HEAD:$B           | is silent                                 | eval may set it again                 |
+      | B=claude/x; git push origin HEAD:$B$C                    | is silent                                 | a second run-time part                |
       | B=claude/x; git push origin HEAD:$'B'                    | is silent                                 | ANSI quoting: the literal B, not a variable |
-      | B=--all; git push origin $B                              | asks                                      | an option, not a refspec              |
-      | B=--mirror && git push origin $B                         | asks                                      | the same, --mirror                    |
+      | B=--all; git push origin $B                              | is silent                                 | an option, not a refspec              |
+      | B=--mirror && git push origin $B                         | is silent                                 | the same, --mirror                    |
       | B=claude/x:main; git push origin $B                      | denies, naming "requires a pull request"  | a whole refspec, landing on main      |
-      | B=claude/x\ HEAD:main; git push origin HEAD:$B           | asks                                      | splits into a second refspec, on main |
-      | B=claude/x\ main && git push origin $B                   | asks                                      | the same, a bare second branch        |
+      | B=claude/x\ HEAD:main; git push origin HEAD:$B           | is silent                                 | splits into a second refspec, on main |
+      | B=claude/x\ main && git push origin $B                   | is silent                                 | the same, a bare second branch        |
 
     @also_guard-git-work-loss
     Examples:
       | command                                                  | verdict                                   | note                                  |
       | B=main && git push -u origin +HEAD:"$B"                  | denies, naming "requires a pull request"  | the same, forced                      |
+
+  # Each of these lands on main, so a deny says the variable was read.
+  Scenario Outline: a directory in a variable is read through a loop, an if, a pipe or a group after it
+    Given a clone of "https://github.com/o/r.git" at "{TMP}/m" on branch "main"
+    When the agent runs `<command>`
+    Then the guard denies, naming "requires a pull request"
+
+    Examples:
+      | command                                                                                     | note                            |
+      | W={TMP}/m; for i in 1 2 3; do git -C $W fetch -q && git -C $W push -q origin HEAD:main && break; done | a retry loop          |
+      | W={TMP}/m; for i in 1 2; do git -C $W push origin HEAD:main 2>&1 \| grep error \|\| break; done | a pipe and an or in the loop |
+      | W={TMP}/m; if true; then git -C $W push origin HEAD; fi                                     | an if                           |
+      | W={TMP}/m; git -C $W push origin HEAD:x \|\| (git -C $W fetch && git -C $W push origin HEAD:main) | a subshell after an or   |
+      | true \| cat; W={TMP}/m; git -C $W push                                                     | a pipe before the set           |
+
+  Scenario Outline: a variable the push may not see is not read
+    Given a clone of "https://github.com/o/r.git" at "{TMP}/m" on branch "main"
+    When the agent runs `<command>`
+    Then the guard is silent
+
+    Examples:
+      | command                                                    | note                          |
+      | if false; then W={TMP}/m; fi; git -C $W push               | set in a branch               |
+      | for W in {TMP}/m; do git -C $W push; done                  | the loop's own variable       |
+      | for i in 1; do W={TMP}/m; done; git -C $W push             | set in a loop                 |
+      | { W={TMP}/m; } \| cat; git -C $W push                      | set in a piped group          |
+      | false && W={TMP}/m; git -C $W push                         | the set may not run           |
+      | W={TMP}/m & git -C $W push                                 | set in the background         |
 
   Scenario: a variable set on an earlier line is read as that literal
     When the agent runs:
@@ -198,26 +228,20 @@ Feature: guard-bypass-ruleset
       | none    |            | is silent | no rule requires a pull request                 |
       | upgrade |            | is silent | a free private repo can carry no rules          |
 
-  Scenario: GitHub not answering asks the user
+  Scenario: GitHub not answering lets the push through
     Given GH_FAIL is "1"
     When the agent runs `git push origin main`
-    Then the guard asks
+    Then the guard is silent
 
-  # bypassPermissions can run with no one at the prompt: the ask text is all the agent reads.
-  Scenario: the ask leaves the run to the user where no one may be there
-    Given GH_FAIL is "1"
-    And the permission mode is "bypassPermissions"
-    When the agent runs `git push origin main`
-    Then the guard asks, naming "No one at the prompt?"
-
-  Scenario Outline: a destination the hook can't read asks
+  Scenario Outline: a destination the hook can't read passes
     When the agent runs `<command>`
-    Then the guard asks
+    Then the guard is silent
 
     Examples:
       | command                           | note                                  |
       | git push origin "$b"              | a variable refspec                    |
       | git push origin HEAD:$target      | a variable destination                |
+      | git push origin main "$x"         | $x may be --dry-run                   |
       | GIT_DIR=/x git push origin main   | another repository, unfound           |
       | p=push; git $p origin main        | a subcommand built at run time        |
       | git push "$BASE/repo" main        | a remote built at run time            |
@@ -243,18 +267,10 @@ Feature: guard-bypass-ruleset
       | gh $p merge 5                     | a gh subcommand built at run time     |
       | gh -R $R api x                    | a run-time repo value may split into a group |
 
-  Scenario: a bare vcsh push asks with a fix it can follow, one repository at a time
-    When the agent runs `vcsh push`
-    Then the guard asks, naming "vcsh <repo> push <remote> <branch>"
-
-  Scenario: a current-branch push the hook can't read names the push's own remote in its fix
-    When the agent runs `cd "$d" && git push upstream`
-    Then the guard asks, naming "git push upstream <branch>"
-
-  Scenario Outline: a cd the shell may undo before the push asks
+  Scenario Outline: a cd the shell may undo before the push leaves it unread, so it passes
     Given a clone of "https://gitlab.com/o/r.git" at "{TMP}/g" on branch "main"
     When the agent runs `<command>`
-    Then the guard asks
+    Then the guard is silent
 
     Examples:
       | command                                   | note                              |
@@ -269,8 +285,8 @@ Feature: guard-bypass-ruleset
     Then the guard denies, naming "requires a pull request"
 
   # The next scenarios start on main in {TMP}/m and move to claude/topic in {TMP}/repo,
-  # so each verdict says where the push was read: silent in {TMP}/repo, a deny in
-  # {TMP}/m, an ask when the directory was lost.
+  # so a deny says the push was read in {TMP}/m, and silence that it was read in
+  # {TMP}/repo or that the directory was lost.
 
   Scenario Outline: a push after a cd the shell keeps is read in the cd's directory
     Given HOME is "{TMP}"
@@ -323,7 +339,7 @@ Feature: guard-bypass-ruleset
     And a clone of "https://github.com/o/r.git" at "{TMP}/repo" on branch "claude/topic"
     And the working directory is "{TMP}/m"
     When the agent runs `<command>`
-    Then the guard asks
+    Then the guard is silent
 
     Examples:
       | command                                                 | note                                     |
@@ -362,7 +378,7 @@ Feature: guard-bypass-ruleset
     And a clone of "https://github.com/o/r.git" at "{TMP}/repo" on branch "claude/topic"
     And the working directory is "{TMP}/repo"
     When the agent runs `<command>`
-    Then the guard asks
+    Then the guard is silent
 
     Examples:
       | command                                                   | note                                  |
@@ -379,7 +395,7 @@ Feature: guard-bypass-ruleset
     And a clone of "https://github.com/o/r.git" at "{TMP}/repo" on branch "claude/topic"
     And the working directory is "{TMP}/m"
     When the agent runs `<command>`
-    Then the guard asks
+    Then the guard is silent
 
     Examples:
       | command                                                              | note                              |

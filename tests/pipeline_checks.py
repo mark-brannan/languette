@@ -5,6 +5,7 @@ with no step of its own. Each run.respond call the scenario makes is watched:
   parsed once   no text is scanned (scan.Scan) twice in a call, and the
                 parser ladder reads the command (scan.parse, every rung)
                 at most once;
+  named denies  every deny a guard gives opens with that guard's name, once;
   pinned I/O    the Needs that start a program (git, pr-list, run) or reach
                 a forge (forge-api), counted per scenario, match
                 tests/io_counts.json, so one more git or network call per
@@ -31,7 +32,7 @@ from pathlib import Path
 
 import pytest
 
-from harness import stand_in
+from harness import GUARD_NAMES, stand_in
 from languette import run, scan
 
 PINS = Path(__file__).resolve().parent / "io_counts.json"
@@ -88,7 +89,9 @@ def pipeline(engine, request, monkeypatch):
 
     def finding(g, doc, world, acts):
         # A replay starts no program (run._Replay refuses those Needs): nothing to pin.
-        return real_finding(g, doc, world if state["replay"] else _Counted(world, io), acts)
+        got = real_finding(g, doc, world if state["replay"] else _Counted(world, io), acts)
+        _named_once(g.NAME, got[0])
+        return got
 
     def own_call(real):
         # A past call a replay judges again is a call of its own: parsed once too.
@@ -137,6 +140,15 @@ def pipeline(engine, request, monkeypatch):
     assert got == want, (f"{key}: programs and forge calls {got}, pinned {want} in {PINS.name}. One more git or "
                          "network call per guard shows here; if it is meant, LANGUETTE_PIN_IO=update pytest "
                          "--full -n 0 tests/test_features.py")
+
+
+def _named_once(guard, finding):
+    if (finding or {}).get("permissionDecision") != "deny":
+        return
+    why = finding["permissionDecisionReason"]
+    rest = why[len(guard) + 2:]
+    assert why.startswith(f"{guard}: ") and not rest.startswith(tuple(f"{g}:" for g in GUARD_NAMES)), (
+        f"a deny opens with its guard's name, once; {guard}'s opens {why[:80]!r}")
 
 
 def _parsed_once(state):
