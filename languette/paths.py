@@ -63,12 +63,14 @@ def word_path(word, cwd, home, live=True, tilde=True, names=None):
     return lexical(cwd + "/" + p) if cwd else None
 
 
-def resolve(word, quoted, cwd, home, moved):
+def resolve(word, quoted, cwd, home, moved, live=True):
     """One word of a command, as the absolute path it names, or Unresolved. A last segment of
-    `*` is everything in the directory before it, so it names that directory."""
+    `*` is everything in the directory before it, so it names that directory. A `quoted` word's
+    glob and brace characters are literal, and so are a `$` and a backtick where it is not `live`.
+    `{}` is what find -exec and xargs put there, quoted or not. A `..` is kept: only the
+    filesystem says what it steps out of when a link stands before it."""
     t = re.sub(r"(\A|/)\*/?\Z", r"\1.", word)
-    # quoted text with a space in it, a variable, a substitution, a glob or a brace expansion
-    if quoted or re.search(r"[$`*?\[{}\t\n\r]", t):
+    if "{}" in t or (live and re.search(r"[$`]", t)) or (not quoted and re.search(r"[*?\[{}\t\n\r]", t)):
         raise Unresolved(word)
     if t == "~" or t.startswith("~/"):
         t = home + t[1:]
@@ -78,12 +80,12 @@ def resolve(word, quoted, cwd, home, moved):
         if moved:
             raise Unresolved(word)
         t = cwd + "/" + t
-    return lexical(t)
+    return "/" + "/".join(s for s in t.split("/") if s not in ("", "."))
 
 
-def resolve_target(word, quoted, cwd, home, moved):
+def resolve_target(word, quoted, cwd, home, moved, live=True):
     """resolve, for a guard that judges a target: `/` and $HOME itself are Barred."""
-    t = resolve(word, quoted, cwd, home, moved)
+    t = resolve(word, quoted, cwd, home, moved, live)
     if t == "/":
         raise Barred(say("rd_root"))
     if t == lexical(home):
@@ -212,10 +214,35 @@ _VALUE_LONG = ("unset", "split-string", "close-from", "group", "host", "prompt",
 
 
 def chdir_wrapper(s, a, b):
-    """A wrapper that runs its command in another directory: `env -C dir`, `sudo -D dir`, `sudo -R dir`.
+    """True for a wrapper that runs its command in another directory (wrapper_dir)."""
+    return wrapper_dir(s, a, b) is not None
+
+
+def _option_dir(s, j, b):
+    """(index of the word, directory as written) the chdir option at word j names, or () when it
+    cannot be read; a chroot's (-R) never is."""
+    x = s.w[j]
+    if x.startswith("--"):
+        if x.startswith("--chr") or x.split("=")[0] in ("--c", "--ch"):
+            return ()
+        d = x.split("=", 1)[1] if "=" in x else None
+    else:
+        m = re.match(r"-[A-Za-z]*?([CDR])(.*)", x, re.S)
+        if m.group(1) == "R":
+            return ()
+        d = m.group(2) or None
+    if d is not None:
+        return () if "~" in d else (j, d)      # the shell leaves an attached ~ alone
+    if j == b or s.k[j + 1] not in ("w", "q"):
+        return ()
+    return j + 1, s.q[j + 1] if s.k[j + 1] == "q" else s.w[j + 1]
+
+
+def wrapper_dir(s, a, b):
+    """The directory a wrapper runs its command in: `env -C dir`, `sudo -D dir`, `sudo -R dir`, as
+    _option_dir gives it; None when no wrapper has the option.
     Only the wrapper's own options are read, up to the command it runs, so that command's own -R is
-    not taken for one. A wrapper option this does not know errs toward True, which only leaves a
-    relative path unresolved."""
+    not taken for one."""
     for i in range(a, b + 1):
         if s.k[i] != "w" or not _CHDIR_WRAP.search(s.w[i]):
             continue
@@ -225,7 +252,7 @@ def chdir_wrapper(s, a, b):
             if s.k[j] != "w":
                 break
             if _CHDIR_OPT.fullmatch(x):
-                return True
+                return _option_dir(s, j, b)
             if x.startswith("--") and len(x) > 2:
                 value = "=" not in x and any(o.startswith(x[2:]) for o in _VALUE_LONG)
             elif x.startswith("-") and len(x) > 1:
@@ -234,7 +261,7 @@ def chdir_wrapper(s, a, b):
                 value = False
             else:
                 break
-    return False
+    return None
 
 
 def moves_directory(scans):
@@ -255,14 +282,6 @@ def find_starts(s, g, b):
     while i <= b and not s.w[i].startswith(("-", "!")):
         i += 1
     return range(lo, i)
-
-
-def judge_segments(judge, scans):
-    """judge.segment on every non-empty segment of every scanned text."""
-    for s, nested in scans:
-        for a, b in s.segments():
-            if a <= b:
-                judge.segment(s, a, b, nested)
 
 
 def parse_targets(doc, name, judge, allow_var):

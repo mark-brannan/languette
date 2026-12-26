@@ -1026,6 +1026,13 @@ Feature: guard-private-terms
       When the agent runs `gh pr comment 3 -R o/r --body "$body"`
       Then the guard warns about "guard-private-terms: allowed, but unchecked"
 
+    @also_guard-github-issues
+    Scenario: a term to redact beside text built at run time is denied, not rewritten in part
+      When the agent runs `gh issue create -R o/r -t "log in {HOME}/x" -b "$(cat notes.md)"`
+      Then the guard denies, naming "part of what is posted cannot be read"
+      When the agent runs `gh issue create -R o/r -t "a log" -b "$(cat notes.md)"`
+      Then the guard warns about "run time"
+
     Scenario: a heredoc inside the body's own $(...) is the text the gate reads
       When the agent runs:
         """

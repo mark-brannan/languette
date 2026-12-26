@@ -54,9 +54,16 @@ Feature: guard-permissions
       | chmod -R 755 dist{,2}           |                                                 |
       | chmod -R 755 {a,b}              | a brace list, no visible target                 |
       | chmod -R 755 ~someone/x         |                                                 |
-      | chmod -R 755 "my dir"           |                                                 |
-      | cd x && chmod -R 755 y          | a relative target after a cd cannot be resolved |
       | xargs chmod -R 755              | xargs hides the target                          |
+
+  Scenario Outline: a quoted literal and a relative target after a literal cd are judged
+    When the agent runs `<command>`
+    Then the guard denies, naming "only the scratchpad"
+
+    Examples:
+      | command                         | note                                            |
+      | chmod -R 755 "my dir"           |                                                 |
+      | cd x && chmod -R 755 y          | a literal cd names where the target is         |
 
   Scenario Outline: chmod 777 is denied outside the agent's own area
     When the agent runs `<command>`
@@ -147,37 +154,37 @@ Feature: guard-permissions
       | {HOME}/project                      | grep -r "chmod -R" docs                     |                                         |
       | {HOME}/project                      | man chmod                                   |                                         |
 
-  Scenario Outline: a wrapper that changes directory is a cd the guard cannot follow, so a relative target passes
+  Scenario Outline: a relative target is judged from the directory a wrapper names
     Given the working directory is "/tmp"
     When the agent runs `<command>`
     Then the guard <verdict>
 
     Examples:
       | command                              | verdict                             | note                                   |
-      | env -C /etc chmod -R 755 .           | is silent                           | GNU env -C                             |
-      | env --chdir=/etc chmod -R 755 .      | is silent                           |                                        |
-      | env -C/etc chmod -R 755 .            | is silent                           | the value attached                     |
-      | env -iC /etc chmod -R 755 .          | is silent                           |                                        |
-      | env --chd=/etc chmod -R 755 .        | is silent                           | a getopt prefix of --chdir             |
+      | env -C /etc chmod -R 755 .           | denies, naming "only the scratchpad" | GNU env -C                             |
+      | env --chdir=/etc chmod -R 755 .      | denies, naming "only the scratchpad" |                                        |
+      | env -C/etc chmod -R 755 .            | denies, naming "only the scratchpad" | the value attached                     |
+      | env -iC /etc chmod -R 755 .          | denies, naming "only the scratchpad" |                                        |
+      | env --chd=/etc chmod -R 755 .        | denies, naming "only the scratchpad" | a getopt prefix of --chdir             |
       | env -C /etc chmod -R 755 /tmp/x      | is silent                           | an absolute target is still judged     |
       | env FOO=1 chmod -R 755 .             | is silent                           | env without a chdir option             |
 
     @also_guard-sudo
     Examples:
       | command                              | verdict                             | note                                   |
-      | sudo -D /etc chmod -R 755 .          | is silent                           | sudo -D                                |
-      | sudo --chdir /etc chown -R me sub    | is silent                           |                                        |
-      | sudo -D/etc chmod -R 755 .           | is silent                           |                                        |
-      | sudo -nD /etc chmod -R 755 .         | is silent                           | a short cluster                        |
+      | sudo -D /etc chmod -R 755 .          | denies, naming "only the scratchpad" | sudo -D                                |
+      | sudo --chdir /etc chown -R me sub    | denies, naming "only the scratchpad" |                                        |
+      | sudo -D/etc chmod -R 755 .           | denies, naming "only the scratchpad" |                                        |
+      | sudo -nD /etc chmod -R 755 .         | denies, naming "only the scratchpad" | a short cluster                        |
       | sudo -R /srv chmod -R 755 .          | is silent                           | sudo -R is a chroot: `.` moves too     |
       | sudo -u root chmod -R 755 .          | is silent                           | -u takes root as its value             |
       | sudo -E chmod -R 755 .               | is silent                           | chmod's own -R is not sudo's           |
       | sudo chmod -R 755 .                  | is silent                           | /tmp is the working directory          |
 
-  Scenario: a relative sweep after a cd is not followed, and passes
+  Scenario: a sweep is judged where it lands, not by the working directory it began in
     Given the working directory is "/tmp"
     When the agent runs `cd ~/project && chmod -R 755 .`
-    Then the guard is silent
+    Then the guard denies, naming "only the scratchpad"
 
   Scenario Outline: a target must be allowed where its symlinks lead, too
     Given the directory "{TMP}/real"

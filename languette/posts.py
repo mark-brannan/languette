@@ -528,10 +528,11 @@ def check(doc):
     if tool != "Bash":
         return allow(say("pt_redacted", guard=NAME, changes=_changes(posted, applied)),
                      _walk(ti, lambda v: terms.redact(v, applied)))
-    new = _rewrite_posted(doc, ti["command"], meta, applied)
+    # Beside text the hook could not read, a rewrite cannot be shown complete.
+    new = None if note else _rewrite_posted(doc, ti["command"], meta, applied)
     if new is None:
         return deny(say("pt_by_hand", guard=NAME, changes=_changes(posted, applied), to_private=TO_PRIVATE))
-    return {**allow(say("pt_redacted", guard=NAME, changes=_changes(posted, applied)), {**ti, "command": new}), **(note or {})}
+    return allow(say("pt_redacted", guard=NAME, changes=_changes(posted, applied)), {**ti, "command": new})
 
 
 def _shell(put):

@@ -418,7 +418,7 @@ def _checkout_home(doc, events, guard):
                 else:
                     lost = True
         elif home:
-            bases, blind, pinned, unpinned = cands, lost, False, False
+            bases, blind, pinned, loose = cands, lost, False, False
             for tk, tv in env_targets + ev[1]:
                 tv = yield from user_word(tv)
                 if tk == "C":
@@ -430,16 +430,16 @@ def _checkout_home(doc, events, guard):
                 # --work-tree says where files land, not which repo: git still finds the repo from the directory.
                 pinned = pinned or tk == "GITDIR"
                 res, miss = yield from _resolve_all(tv, bases, home)
-                # A value that does not resolve (or is relative to a directory that doesn't) pins nothing.
-                unpinned = unpinned or miss or not res or (blind and not _HOMEISH.match(tv))
+                # A value that does not resolve (or is relative to a directory that doesn't) pins nothing:
+                # an unread --git-dir leaves the repo unknown, an unread --work-tree only where files land.
+                loose = loose or miss or not res or (blind and not _HOMEISH.match(tv))
                 for r in res:
                     if (tk == "GITDIR" and (yield from gitdir_is_home(r))) or (tk == "WORKTREE" and r == home):
                         raise (yield from _generic("git", cwd, guard))
             # --git-dir pins where the command resolves; -C moved the bases; --work-tree does neither.
-            if pinned and not unpinned:
-                continue
-            if blind or unpinned:              # not sure means pass
+            if blind or loose:                 # not sure means pass
                 note = say("wt_dir_unclear_note", guard=guard)
+            if pinned or blind:
                 continue
             for d in bases:
                 if (yield from targets_home(d)):

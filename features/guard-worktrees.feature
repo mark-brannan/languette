@@ -329,8 +329,20 @@ Feature: guard-worktrees
         | cwd          | command                                                     |
         | /nonexistent | git --git-dir=rel/.git checkout some-branch                 |
 
-    # Git is how every answer here is found: without it nothing resolves to
-    # $HOME, so the guard denies instead of reading that as "elsewhere".
+    # An unread --work-tree says nothing of the repo: git still finds it from the
+    # directory, so a known directory is judged. An unread --git-dir hides the repo.
+    Scenario Outline: a --work-tree that can't be resolved does not hide a switch in $HOME
+      Given the working directory is "{TMP}"
+      When the agent runs `<command>`
+      Then the guard <verdict>
+
+      Examples:
+        | command                                          | verdict                                         |
+        | git --work-tree="$X" checkout some-branch        | denies, naming "switches the branch every shell" |
+        | git --git-dir="$X" checkout some-branch          | warns about "allowed, but unchecked"             |
+
+    # Git is how every answer here is found: without it nothing is known to be
+    # in $HOME.
     Scenario Outline: with no git on PATH a checkout or switch passes
       Given PATH holds only "sh"
       And CLAUDE_PLUGIN_OPTION_GUARD_WORKTREES_FOREIGN is "false"

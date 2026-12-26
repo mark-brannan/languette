@@ -44,7 +44,7 @@ Feature: guard-recursive-delete
       | rm -rf public                | denies    |                                                 |
       | rm -rf .                     | denies    |                                                 |
       | rm -rf ~                     | denies    | never $HOME itself                              |
-      | cd x && rm -rf y             | is silent | a relative target after a cd cannot be resolved |
+      | cd x && rm -rf y             | denies, naming "only the scratchpad" | a literal cd names where the target is         |
       | timeout 5 rm -r a            | denies    |                                                 |
       | rm -rf node_modules examples | denies    | one target the user's is enough                 |
       | rm --recursive build         | denies    | --recursive spelled out                         |
@@ -114,6 +114,13 @@ Feature: guard-recursive-delete
       | find ~/precious -mindepth 1 -exec rm -rf {} + |                                                |
       | find . -name x -type d -exec rm -rf {} \;     |                                                |
       | find ~/precious -type f \| xargs rm -rf       | rm reached through xargs has no visible target |
+
+  Scenario Outline: rm in a subshell is judged from the directory its cd names
+    When the agent runs `<command>`
+    Then the guard denies, naming "only the scratchpad"
+
+    Examples:
+      | command                                       | note                                           |
       | (cd sub && rm -rf examples)                   | in a subshell                                  |
 
   Scenario Outline: quoting and escapes do not hide a recursive rm
@@ -138,16 +145,50 @@ Feature: guard-recursive-delete
 
     Examples:
       | cwd                                 | command                                | note                                            |
-      | /tmp                                | rm -rf "/home/user/private dir"        | a quoted path with a space, even from /tmp      |
-      | {HOME}/project                      | bash -c "cd ~/proj && rm -rf examples" |                                                 |
       | {HOME}/project                      | ls \| xargs -I{} sh -c 'rm -rf {}'     |                                                 |
       | {HOME}/project                      | rm -rf node_modules{,/../examples}     | a brace expansion glued to an allowed name      |
       | {HOME}/project                      | rm -rf {examples,docs}                 | a brace list, no visible target                 |
+
+  Scenario Outline: a quoted literal, and a target in a nested shell that names its directory, are judged
+    Given the working directory is "<cwd>"
+    When the agent runs `<command>`
+    Then the guard denies, naming "only the scratchpad"
+
+    Examples:
+      | cwd                                 | command                                | note                                            |
+      | /tmp                                | rm -rf "/home/user/private dir"        | a quoted path with a space, even from /tmp      |
+      | {HOME}/project                      | bash -c "cd ~/proj && rm -rf examples" |                                                 |
 
     @also_ask-first @also_deny-always
     Examples:
       | cwd                                 | command                                | note                                            |
       | {HOME}/.local/state/claude-tmpdir/x | rm -rf "my dir"                        | a quoted path with a space, from the scratchpad |
+
+  Scenario Outline: a target the command spells out is judged, and one it leaves to run time passes
+    Given the directory "{TMP}/real"
+    And the symlink "{TMP}/escape" to "{HOME}"
+    And the working directory is "/tmp"
+    When the agent runs `<command>`
+    Then the guard <verdict>
+
+    Examples:
+      | command                                    | verdict   | note                                              |
+      | cd ~/project && rm -rf examples            | denies    | a literal cd is followed                          |
+      | cd "$D" && rm -rf examples                 | is silent | one built at run time is not                      |
+      | cd ~/project && sh -c 'rm -rf examples'    | denies    | a nested shell starts where the cd landed         |
+      | cd "$D" && sh -c 'rm -rf examples'         | is silent |                                                   |
+      | cd {TMP}/real && rm -rf build              | is silent | a literal cd that lands in /tmp                   |
+      | env -C ~/project rm -rf examples           | denies    | env -C is followed too                            |
+      | env -C "$D" rm -rf examples                | is silent |                                                   |
+      | rm -rf "/home/user/private dir"            | denies    | a quoted literal                                  |
+      | rm -rf '/home/user/$x'                     | denies    | a $ in single quotes is a character               |
+      | rm -rf "$D/private dir"                    | is silent | a live $ in the quotes                            |
+      | find . -type d -exec rm -rf '{}' +         | is silent | {} is what find puts there, quoted or not         |
+      | S=/home/user/x; rm -rf $S/y                | denies    | a variable the command set to a path              |
+      | rm -rf $S/y                                | is silent | one it did not set                                |
+      | rm -rf {TMP}/escape/../x                   | denies    | a .. steps out of where the link leads            |
+      | rm -rf {TMP}/real/../x                     | is silent | no link before the ..                             |
+      | rm -rf {TMP}/none/../../../../../etc       | denies    | past a directory that is not there                |
 
   Scenario: a line continuation does not split rm from its target
     When the agent runs:
@@ -170,15 +211,24 @@ Feature: guard-recursive-delete
       | {HOME}/project                      | rm -rf /dist                    | a generated name directly under /                         |
       | /                                   | rm -rf coverage                 | the same, reached from /                                  |
 
-  Scenario Outline: a relative target after a change of directory is not followed, and passes
+  Scenario Outline: a relative target passes after a wrapper that moves to the agent's own area
     Given the working directory is "<cwd>"
     When the agent runs `<command>`
     Then the guard is silent
 
     Examples:
       | cwd                                 | command                         | note                                                      |
-      | /tmp                                | cd ~/project && rm -rf examples | a cd moves the target out of /tmp                         |
       | /tmp                                | env -C /tmp/elsewhere rm -r build | env -C moves the target as a cd does                    |
+
+  Scenario Outline: a relative target after a literal cd is judged where it lands
+    Given the working directory is "<cwd>"
+    When the agent runs `<command>`
+    Then the guard denies, naming "only the scratchpad"
+
+    Examples:
+      | cwd                                 | command                         | note                                                      |
+      | /tmp                                | cd ~/project && rm -rf examples | a cd moves the target out of /tmp                         |
+      | /tmp                                | env -C "$HOME/a b" rm -r x      | so does env -C, with a quoted directory                   |
 
     @also_guard-sudo
     Examples:

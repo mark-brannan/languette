@@ -69,8 +69,8 @@ Feature: guard-disks
       | cd "$D" && cat x > sda                  | is silent                                   | a cd the hook cannot resolve           |
       | cd - && cat x > sda                     | is silent                                   |                                        |
       | popd && cat x > sda                     | is silent                                   |                                        |
-      | env -C /dev dd if=x of=sda              | is silent                                   | env -C changes the directory too       |
-      | env -C/dev dd if=x of=sda               | is silent                                   | the value attached                     |
+      | env -C /dev dd if=x of=sda              | denies, naming "is a device node"           | env -C changes the directory too       |
+      | env -C/dev dd if=x of=sda               | denies, naming "is a device node"           | the value attached                     |
       | cd /dev && cat x > /dev/sda             | denies, naming "writes onto a disk device"  | an absolute path is still judged       |
       | cd /dev && cat x > /tmp/out             | is silent                                   | an absolute path outside /dev          |
       | cd build && echo x > out.log            | is silent                                   | a cd that lands elsewhere              |
@@ -83,8 +83,8 @@ Feature: guard-disks
     @also_guard-sudo
     Examples:
       | command                                 | verdict                                     | note                                   |
-      | sudo -D /dev tee sda                    | is silent                                   | sudo -D                                |
-      | sudo -nD /dev tee sda                   | is silent                                   | a short cluster                        |
+      | sudo -D /dev tee sda                    | denies, naming "writes onto a disk device"  | sudo -D                                |
+      | sudo -nD /dev tee sda                   | denies, naming "writes onto a disk device"  | a short cluster                        |
       | sudo -u root tee sda                    | is silent                                   | -u takes root as its value             |
 
   Scenario Outline: a cd moves only its own shell, and a variable the command set to a path is followed
@@ -151,6 +151,13 @@ Feature: guard-disks
       | shred                                      |                                         |
       | ls \| xargs shred                          |                                         |
       | shred *.txt                                |                                         |
+
+  Scenario Outline: shred is judged from the directory a literal cd names
+    When the agent runs `<command>`
+    Then the guard denies, naming "outside the scratchpad, /tmp and agent worktrees"
+
+    Examples:
+      | command                                    | note                                    |
       | cd x && shred y                            |                                         |
 
   Scenario Outline: the denial names the safe path
