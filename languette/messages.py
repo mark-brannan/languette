@@ -748,6 +748,11 @@ MESSAGES = {
         "thread's PRRT_ id in the command literally, pass run-time values as GraphQL variables "
         "(-f name=value), or run gh alone with an absolute path to the query file. {do}"
     ),
+    "rt_bad_wrapper": (
+        "{guard}: the review_thread_gh_wrappers setting holds `{entry}`, which is not one command=login "
+        "(a command's name, no path and not gh, then the login it acts as; a command once), so the guard "
+        "cannot tell whose reply counts. Fix the setting, or empty it to read gh alone."
+    ),
     "rt_unreadable": (
         "{guard}: this resolves review thread {tid}, and GitHub could not be read to check that a "
         "bot's finding on it was answered ({got}). Approve only if the thread was answered with "

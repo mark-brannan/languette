@@ -277,11 +277,10 @@ Matches, lookup, your own list and a broken file work as for ask-first; `{"cmd":
 
 ## Configuration
 
-Every guard is on by default except `guard-worktrees`,
-`guard-review-threads`, `guard-signed-comments` and `guard-sudo`,
-which are opt-in. Turn one off (or those on) with
-`/plugin configure languette@languette`,
-or at install, by its name with underscores:
+Every guard is on by default except `guard-worktrees`, `guard-review-threads`,
+`guard-signed-comments` and `guard-sudo`, which are opt-in. Turn one off (or
+those on) with `/plugin configure languette@languette`, or at install, by its
+name with underscores:
 
 ```
 claude plugin install languette@languette --config guard_recursive_delete=false
@@ -354,9 +353,10 @@ shows a comment beside what leaves.
 comma-separated, for example `churn-ok,mixed-loops-ok`; empty, the default,
 guards no label.
 
-`review_thread_logins` lists the logins, besides the gh login, whose reply
-lets `guard-review-threads` pass a thread's resolve, comma-separated, for
-example `you,your-app`; empty, the default, counts the gh login alone.
+`review_thread_logins` lists the logins, besides the one the call acts as, whose
+reply lets `guard-review-threads` pass a resolve: `you,your-app`; empty, the
+default, counts that one alone. A resolve through a command that wraps gh is
+judged only if `review_thread_gh_wrappers` gives its login: `my-gh=my-app[bot]`.
 
 `guard-signed-comments` is experimental. On, it denies any comment not posted
 from a bot's account (a GitHub App's, its login ending in `[bot]`), and any

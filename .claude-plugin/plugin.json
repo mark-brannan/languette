@@ -252,7 +252,14 @@
     "review_thread_logins": {
       "type": "string",
       "title": "Review thread reply logins",
-      "description": "Logins, besides the gh login, whose reply lets guard-review-threads pass a resolved review thread: comma-separated, matched case-insensitively, a trailing [bot] ignored. Empty, the default, counts the gh login alone.",
+      "description": "Logins, besides the one the call acts as, whose reply lets guard-review-threads pass a resolved review thread: comma-separated, matched case-insensitively, a trailing [bot] ignored. Empty, the default, counts that one alone.",
+      "default": "",
+      "required": false
+    },
+    "review_thread_gh_wrappers": {
+      "type": "string",
+      "title": "Review thread gh wrappers",
+      "description": "Commands that run gh under another login, each with the login it acts as: comma-separated command=login, for example my-gh=my-app[bot]. guard-review-threads then judges a resolve through that command as it does one through gh, with that login in place of the gh login; it reads the thread through gh and never runs the command. An entry it cannot read denies every resolve until fixed. Empty, the default, reads gh alone.",
       "default": "",
       "required": false
     },

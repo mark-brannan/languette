@@ -308,6 +308,7 @@ rm_malformed: {guard}: LANGUETTE_RM_ALLOW is malformed ({err}). Recursive rm and
 rt_no_reply: {guard}: review thread {tid} has no reply from {viewer} after the bot's last comment, or from a login the review_thread_logins setting lists, so resolving it would close a finding nobody answered. {do}
 rt_no_link: {guard}: the reply on review thread {tid} after the bot's last comment names no commit and no link (a sha of 7 to 40 hex characters, an https:// URL, or owner/repo#n), so the dismissal rests on nothing. {do}
 rt_unknown_thread: {guard}: this graphql call may resolve a review thread, and the guard cannot tell which review thread ({why}), so it cannot check that a bot's finding was answered. Put the query and any thread's PRRT_ id in the command literally, pass run-time values as GraphQL variables (-f name=value), or run gh alone with an absolute path to the query file. {do}
+rt_bad_wrapper: {guard}: the review_thread_gh_wrappers setting holds `{entry}`, which is not one command=login (a command's name, no path and not gh, then the login it acts as; a command once), so the guard cannot tell whose reply counts. Fix the setting, or empty it to read gh alone.
 rt_unreadable: {guard}: this resolves review thread {tid}, and GitHub could not be read to check that a bot's finding on it was answered ({got}). Approve only if the thread was answered with the fix commit or a link to the record the dismissal rests on.
 ```
 
