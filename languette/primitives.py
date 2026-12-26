@@ -291,7 +291,6 @@ class _TargetJudge:
     def scans(self, doc):
         """[(text, scan, nested)] of the command."""
         out = [(t, doc.scan(t), nested) for t, nested in doc.texts(self.prose)]
-        self.moved = paths.moves_directory([(s, nested) for _, s, nested in out])
         self.home_set = any(re.search(r"\bHOME=", t) for t, _, _ in out)
         self.cdpath = bool((doc.env or {}).get("CDPATH")) or any("CDPATH" in t for t, _, _ in out)
         return out
