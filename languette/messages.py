@@ -128,10 +128,6 @@ MESSAGES = {
         "guard-secrets: the command holds what looks like a credential: {found}. "
         "A secret pasted into a command is in the transcript and in anything it writes or posts. {way_out}"
     ),
-    "secrets_context": (
-        "guard-secrets: a value here is named as a credential: {found}. "
-        "If it is a real secret, say no and keep it out of the command. {way_out}"
-    ),
     # A download piped into a shell.
     "pipe_to_shell_way_out": (
         "Download it to a file, read it, then run the file: `curl -fsSLo install.sh <url>`, read "
@@ -146,10 +142,6 @@ MESSAGES = {
         "scratchpad, /tmp or an agent worktree. Anything else in a repo or under $HOME is the user's -- "
         "`git status --short` / `git clean -n` show what is there; `git rm` tracked files by path and "
         "hand the rest to the user."
-    ),
-    "cross_session_ask": (
-        "{guard}: a message to {target}, which may be another of the user's sessions, "
-        "leaves this one: {first_line}"
     ),
     "rd_quoted_space": "a quoted string with whitespace in it is not one path this hook can resolve",
     "rd_glob": "a glob or brace expansion could name anything",
@@ -445,7 +437,7 @@ MESSAGES = {
         "/clear starts this one afresh."
     ),
     "cross_session_deny": (
-        "{guard}: a message to {target} is blocked: {why}, and in "
+        "{guard}: a message to {target} is blocked: this session read untrusted content ({read}), and in "
         "{mode} no prompt can show the user what leaves the "
         "session. {way_out}"
     ),
@@ -453,24 +445,6 @@ MESSAGES = {
         "guard-bypass-ruleset: `gh pr merge --admin` merges past the PR's required reviews and checks on "
         "the user's bypass. Merge without --admin, or with --auto to merge once the checks pass. "
         "Bypassing is the user's to do, from their own terminal."
-    ),
-    "ruleset_head_unknown": (
-        "guard-bypass-ruleset: this {prog} push sends the current branch, and the hook can't "
-        "tell which branch that is (another directory, or a detached HEAD), so it can't check "
-        "whether the push goes around a rule that requires a pull request. Name the branch, "
-        "written out: `{prog} push {remote} <branch>`."
-    ),
-    "ruleset_heads_unknown": (
-        "guard-bypass-ruleset: this vcsh push sends the current branch of every repository, and the "
-        "hook can't tell which branches those are, so it can't check whether a push goes around a "
-        "rule that requires a pull request. Push one repository at a time, its branch written out: "
-        "`vcsh <repo> push <remote> <branch>`."
-    ),
-    "ruleset_repo_unknown": (
-        "guard-bypass-ruleset: this pushes to `{branch}` through remote `{remote}`, in a repository the "
-        "hook can't find (a cd or -C it can't follow, or GIT_DIR), so it can't ask GitHub whether "
-        "`{branch}` requires a pull request. An agent that pushes with your credentials can use "
-        "your bypass. Run it from the repository, or with -C and its path written out."
     ),
     "ruleset_needs_pr": (
         "guard-bypass-ruleset: `{branch}` on {slug} requires a pull request, and this push would go "
@@ -481,22 +455,6 @@ MESSAGES = {
         "guard-bypass-ruleset: `{branch}` on {slug} is a protected branch no role may push to, so it "
         "takes a merge request, and this push would go around it on the user's bypass. Push a branch "
         "and open a merge request. A direct push is the user's to make, from their own terminal."
-    ),
-    "ruleset_gitlab_silent": (
-        "guard-bypass-ruleset: this pushes to `{branch}` on {slug}, and GitLab couldn't say "
-        "whether `{branch}` takes a merge request (glab missing, signed out, offline or "
-        "an error):\n  glab api projects/{slug_q}/protected_branches/{branch_q}\n"
-        "An agent that pushes with your credentials can use your bypass."
-    ),
-    "ruleset_github_silent": (
-        "guard-bypass-ruleset: this pushes to `{branch}` on {slug}, and GitHub couldn't say "
-        "whether `{branch}` requires a pull request (gh missing, signed out, offline or "
-        "an error):\n  gh api repos/{slug}/rules/branches/{branch_q}\n"
-        "An agent that pushes with your credentials can use your bypass."
-    ),
-    "ruleset_refused": (
-        "guard-bypass-ruleset: {refused}, so the hook can't check whether it goes around a rule that "
-        "requires a pull request. An agent that pushes with your credentials can use your bypass."
     ),
     "dup_body_opaque": (
         "{why}, so its text cannot be checked for an issue it closes. Write it literally, in a heredoc in the "
@@ -773,15 +731,6 @@ MESSAGES = {
     "bl_input_stdin": "the --input payload comes from stdin and no heredoc in the command feeds it",
     "bl_heredoc_live": "the heredoc feeding --input is built at run time (an unquoted delimiter and a $ or backtick)",
     "bl_input_file": "the --input file `{src}` {err}",
-    "br_alias": (
-        "a `-c` override of an alias or a URL rewrite can turn any subcommand into a push, or any remote "
-        "into another"
-    ),
-    "br_sub_live": "the subcommand `{x}` is built at run time",
-    "br_remote_live": "the remote `{remote}` is built at run time",
-    "br_refspec_live": "the refspec `{refspec}` is built at run time, so where it lands can't be read",
-    "br_merge_live": "a `gh pr merge` word is built at run time and could be `--admin`",
-    "br_gh_live": "the `gh` subcommand is built at run time and could be `pr merge --admin`",
     "sec_top": "the top level must be {{\"patterns\": [...]}}",
     "sec_not_object": "{where} is not an object",
     "sec_key_empty": "{where}.{key} must be a non-empty string",
