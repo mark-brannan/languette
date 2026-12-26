@@ -93,12 +93,15 @@ class Document:
 
     @property
     def malformed(self):
-        """The refusal, when bash itself refuses the command too, else None: a parser that
-        ran out of time, a limit, or a rung stricter than bash says nothing about the command."""
+        """The refusal, when the command is known to be broken, else None: bash itself refuses it
+        too, or the awk rung did, read only with no bash to ask and refusing only a quote that
+        never closes. A parser that ran out of time, a limit, or a rung stricter than bash says
+        nothing about the command."""
         def read():
             e = self.refusal
-            sure = e is not None and not isinstance(e, (sw.RunFailed, sw.TooBig)) and sw.bash_refuses(self.command)
-            return e if sure else None
+            if e is None or isinstance(e, (sw.RunFailed, sw.TooBig)):
+                return None
+            return e if e.rung == "awk" or sw.bash_refuses(self.command) else None
         return self._kept(("malformed",), read)
 
     def reading(self):

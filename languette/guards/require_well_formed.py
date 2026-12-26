@@ -2,7 +2,8 @@
 anything in it runs.
 
 The parser is languette/ladder.py, read top down: shfmt, `bash -n`, then the awk lexer.
-A refusal from any of them denies only when `bash -n` refuses the command too: a parser
+A refusal denies only when `bash -n` refuses the command too, or, with no bash to ask, when
+the awk lexer finds a quote that never closes: a parser
 that ran out of time, one stricter than bash, and a command over the size, nesting or
 nested-string limit (scan.TooBig, scan.TooMany) pass, since none of those shows the
 command is broken. The deny names the rung that refused and what it found, with the
