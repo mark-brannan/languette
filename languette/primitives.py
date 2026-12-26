@@ -334,7 +334,9 @@ class _RmJudge(_TargetJudge):
             try:
                 t = (paths.resolve if everything else self.resolve)(w, False, d, self.home, False)
             except paths.Forbidden as e:
-                self.blocked(raw, what, str(e))
+                if len(dirs) == 1:
+                    self.blocked(raw, what, str(e))
+                t = paths.resolve(w, False, d, self.home, False)
             except paths.Unresolved:
                 return
             got.append(paths.normalize(t + "/*") if everything else t)
