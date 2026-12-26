@@ -77,6 +77,12 @@ MESSAGES = {
         "require-well-formed: allowed, but no guard checked this command: {err}. Check yourself what it "
         "deletes, pushes and posts."
     ),
+    "too_deep": (
+        "require-well-formed: this command is too big to check: {err}. Nothing ran. "
+        "Every $( ), ( ), {{ }}, backtick, if, case and do adds the depth it stands at, "
+        "and so does every &&, || and | (a chain nests one level per operator). "
+        "Split it into several smaller commands, or nest less"
+    ),
     "unparsed": (
         "require-well-formed: this command does not parse ({rung}: {err}). Nothing ran: "
         "bad input is a deny; fix the syntax and run it again"
