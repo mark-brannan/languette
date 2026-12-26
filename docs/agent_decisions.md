@@ -884,3 +884,6 @@ heading is the UTC stamp, so `agent_decisions.md#<stamp>` links one entry.
 
 ### 20261225t033605z
 - a bad review_thread_gh_wrappers entry denies only a call that resolves a review thread, where a bad signed_comments_signature denies every graphql call the guard reads Undo: move the check above _resolves in languette/thread_resolves.py ([#456](https://github.com/mark-brannan/languette/pull/456))
+
+### 20261226t191416z
+- The doctor marks a malformed allow list whose guard is off as a warning, not a failure The configs row stays a failure when .languette/ cannot be read and an allow list is also refused Undo: revert languette#503 ([#503](https://github.com/mark-brannan/languette/pull/503))
