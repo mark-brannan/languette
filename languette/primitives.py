@@ -256,7 +256,7 @@ class _TargetJudge:
         """`raw`, from the word at idx, with $HOME and what the command itself set filled in."""
         if not s.live[idx]:
             return raw
-        names = {**({} if self.home_set else {"HOME": self.home}), **self.known}
+        names = {**({} if self.home_set or not self.home else {"HOME": self.home}), **self.known}
         return sw.VAR_REF.sub(lambda m: names.get(m.group(1) or m.group(2), m.group(0)), raw)
 
     def name(self, word, raw, what, quoted=False, live=False):
@@ -609,8 +609,8 @@ _DISKS_WAY_OUT = say("disks_way_out")
 
 
 def redirect_targets(text):
-    """The words an unquoted `>`, `>>`, `&>` or `>|` in `text` writes to, quotes
-    removed; a dup like 2>&1 has none. Heredoc bodies are not in `text`."""
+    """(where the operator stands, the word) of each unquoted `>`, `>>`, `&>` or `>|` in `text`,
+    quotes removed; a dup like 2>&1 has none. Heredoc bodies are not in `text`."""
     out, i, L = [], 0, len(text)
     while i < L:
         c = text[i]
@@ -628,6 +628,7 @@ def redirect_targets(text):
             j = text.find("\n", i)
             i = L if j < 0 else j
         elif c == ">":
+            at = i
             i += 1
             while i < L and text[i] in ">|":
                 i += 1
@@ -652,7 +653,7 @@ def redirect_targets(text):
                     word += d
                     i += 1
             if word:
-                out.append(word)
+                out.append((at, word))
         else:
             i += 1
     return out
@@ -736,10 +737,10 @@ class _DiskJudge(_TargetJudge):
 
     def places(self, raw):
         """Where the written path `raw` may land as the filesystem would see it, `..`, `.` and
-        `//` applied: itself, or from the cwd, each directory the segment may run in and each
-        directory in /dev a cd reaches."""
+        `//` applied: itself, or from each directory the segment may run in; where one of
+        those is unknown, from each directory in /dev a cd reaches as well."""
         raw = self.expand(raw)
-        froms = dict.fromkeys([self.cwd, *sorted(self.dirs - {None}), *self.dev])
+        froms = dict.fromkeys([*sorted(self.dirs - {None}), *(self.dev if None in self.dirs else ())])
         return [paths.lexical(p) for p in ([raw] if raw.startswith("/") else [f"{d}/{raw}" for d in froms])]
 
     def is_device(self, raw):
@@ -810,9 +811,15 @@ class _DiskJudge(_TargetJudge):
             self.known = {} if nested else known
             moved.append([d for a, b in s.segments() if a <= b for d in [self.lands_in_dev(s, a, b)] if d])
         for (t, s, nested), dirs in zip(scans, self.tracks(scans, in_shell)):
-            self.known, self.dirs = {} if nested else known, frozenset([self.cwd])
+            self.known = {} if nested else known
             self.dev = [d for ds, (_, _, n) in zip(moved, scans) if nested or in_shell or not n for d in ds]
-            for target in redirect_targets(t):
+            segs = list(s.segments())
+            for at, target in redirect_targets(t):
+                self.dirs = frozenset([self.cwd, None])
+                if self.is_device(target) and self.dev:
+                    # The scan keeps no redirect: the text cut there, with a word put in, ends in its segment.
+                    n = len(list(doc.scan(t[:at] + " x").segments())) - 1
+                    self.dirs = dirs[segs[n][0]] if 0 <= n < len(segs) else self.dirs
                 if self.is_device(target):
                     self.refuse(f"> {target}", "it writes onto a disk device")
             for a, b in s.segments():

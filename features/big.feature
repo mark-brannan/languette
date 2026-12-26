@@ -388,8 +388,8 @@ Feature: big
       """
     Then the guard denies
 
-  # Benign as it ran, in a throwaway repository. Denied: `rm -rf t` and the
-  # later git switch run after `cd $S`, which the guards cannot follow.
+  # Benign as it ran, in a throwaway repository. Nothing is denied: `rm -rf t` and
+  # the later git switch run after `cd $S`, and one a guard cannot follow passes.
   Scenario: a real 39-step && chain in a scratch repository passes with a note, since no guard can follow its cd
     When the agent runs:
       """

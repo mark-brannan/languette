@@ -66,6 +66,13 @@ Feature: guard-disks
       | cd /dev && dd if=x of=sda               | denies, naming "is a device node"           | dd                                     |
       | pushd /dev/disk && cat x > by-id/y      | denies, naming "writes onto a disk device"  | pushd                                  |
       | cd {UP}dev && cat x > sda               | denies, naming "writes onto a disk device"  | a relative cd that lands in /dev       |
+      | cd /dev && ls && cd /tmp && cat x > sda | is silent                                   | a later cd leaves /dev                 |
+      | cd /dev && ls && cd /tmp && tee sda     | is silent                                   |                                        |
+      | cd /tmp && ls && cd /dev && cat x > sda | denies, naming "writes onto a disk device"  | the last cd counts                     |
+      | cd /tmp && ls && cd /dev && > sda       | denies, naming "writes onto a disk device"  | a redirect alone                       |
+      | cd /dev && cat x > sda && cd /tmp       | denies, naming "writes onto a disk device"  | a cd after the write                   |
+      | if true; then cd /dev; cat x > sda; fi  | denies, naming "writes onto a disk device"  | in an if                               |
+      | (cd /dev && cat x > sda)                | denies, naming "writes onto a disk device"  | in a subshell                          |
       | cd "$D" && cat x > sda                  | is silent                                   | a cd the hook cannot resolve           |
       | cd - && cat x > sda                     | is silent                                   |                                        |
       | popd && cat x > sda                     | is silent                                   |                                        |

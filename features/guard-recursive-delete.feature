@@ -87,7 +87,7 @@ Feature: guard-recursive-delete
       | rm -rf dist /tmp/ok "$X"        | is silent                                         | two allowed, then unresolved          |
       | rm -rf dist dist/* node_modules | is silent                                         | allowed, a glob, allowed              |
       | rm -rf dist ${FOO}              | is silent                                         | a braced variable, not a brace        |
-      | rm -rf dist ${FOO:-$(x)}        | is silent                                         | the word is shown whole               |
+      | rm -rf dist ${FOO:-$(x)}        | is silent                                         | a default holding a substitution      |
       | find dist /home -delete         | denies, naming "is none of those"                 | find start paths follow the same rule |
       | rm -rf dist node_modules        | is silent                                         | every target allowed                  |
 
@@ -195,6 +195,23 @@ Feature: guard-recursive-delete
       | rm -rf /tmp/..                             | denies, naming "that is the root of the filesystem" | / spelled with a .. |
       | rm -rf ~/a/b/..                            | denies, naming "{HOME}/a" | judged as ~/a                     |
       | rm -rf {TMP}/real/b/..                     | is silent | judged as {TMP}/real                              |
+
+  Scenario Outline: with $HOME unknown, only what needs it passes
+    Given HOME is "<home>"
+    And XDG_CONFIG_HOME is "{TMP}/config"
+    And the working directory is "/tmp"
+    When the agent runs `<command>`
+    Then the guard <verdict>
+
+    Examples:
+      | home | command           | verdict   | note                                  |
+      |      | rm -rf /etc       | denies    | outside /tmp whatever $HOME is        |
+      | rel  | rm -rf /etc       | denies    | a relative HOME is unknown too        |
+      |      | rm -rf /          | denies    |                                       |
+      |      | rm -rf /tmp/x     | is silent |                                       |
+      |      | rm -rf ~/x        | is silent | ~ cannot be read                      |
+      |      | rm -rf $HOME/x    | is silent | neither can $HOME                     |
+      |      | rm -rf /srv/dist  | is silent | a generated name, maybe under $HOME   |
 
   Scenario: a line continuation does not split rm from its target
     When the agent runs:

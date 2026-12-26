@@ -50,7 +50,7 @@ Feature: guard-permissions
 
     Examples:
       | command                         | note                                            |
-      | chmod -R 755 "$DIR"             | unresolvable word; loud                       |
+      | chmod -R 755 "$DIR"             | an unresolvable word                            |
       | chmod -R 755 dist{,2}           |                                                 |
       | chmod -R 755 {a,b}              | a brace list, no visible target                 |
       | chmod -R 755 ~someone/x         |                                                 |

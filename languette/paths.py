@@ -72,7 +72,7 @@ def resolve(word, quoted, cwd, home, moved, live=True):
     t = re.sub(r"(\A|/)\*/?\Z", r"\1.", word)
     if "{}" in t or (live and re.search(r"[$`]", t)) or (not quoted and re.search(r"[*?\[{}\t\n\r]", t)):
         raise Unresolved(word)
-    if t == "~" or t.startswith("~/"):
+    if home and (t == "~" or t.startswith("~/")):
         t = home + t[1:]
     elif "~" in t:
         raise Unresolved(word)
@@ -88,7 +88,7 @@ def resolve_target(word, quoted, cwd, home, moved, live=True):
     t = resolve(word, quoted, cwd, home, moved, live)
     if lexical(t) == "/":
         raise Barred(say("rd_root"))
-    if lexical(t) == lexical(home):
+    if home and lexical(t) == lexical(home):
         raise Barred(say("rd_home"))
     return t
 
@@ -294,8 +294,8 @@ def parse_targets(doc, name, judge, allow_var):
         return out
     cwd = payload["cwd"]
     home = env.get("HOME", "")
-    if not home.startswith("/"):               # no target can be told from $HOME: not sure, so pass
-        return out
+    if not home.startswith("/"):
+        home = ""                              # unknown: what needs it passes, the rest is judged
     walker = judge(cwd, home)
     try:
         walker.run(doc)
