@@ -5,9 +5,10 @@ registered for its hook event and tool, print one decision.
 
 --guard restricts the run to one guard whatever its option says (hooks/hooks.json
 names none: one run judges every guard wired for the event and tool whose option
-allows it). Fails closed: an unreadable payload is a deny,
-a Bash command bash itself refuses is a deny (require-well-formed, whichever guard
---guard names; the other guards skip it), so is one too big to read, and a guard that raises is a deny
+allows it). Denies only what it knows is harm; the exceptions are an unreadable
+payload, a Bash command bash itself refuses (require-well-formed, whichever guard
+--guard names; the other guards skip it), and one too big to read
+(docs/decisions.md, "Not sure means pass"). A guard that raises is a deny
 naming the guard. No guard matched, or none objected, is exit 0 with no output;
 a deny outranks an ask.
 Standard library only.
