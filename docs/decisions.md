@@ -12,6 +12,9 @@ line is the maintainer's (@mark-brannan) unless it says otherwise.
 - 2026-12-26: "denying everything like that when you are not sure is the
   anti-pattern...I'd rather you fail open some of the time and be sure it isn't
   going to negatively impact my workflow"
+- 2026-12-26, asked whether a command too big to read (over 64 KB, or very
+  deeply nested) should pass with a note or be denied: "deny with a note"
+  ([#498](https://github.com/mark-brannan/languette/pull/498))
 - Why (the agent's reading, not a quote): in the week to 2026-12-26, on one
   machine, languette raised 59 prompts. None was declined, and sessions waited
   about 112 hours on them, nights included.

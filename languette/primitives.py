@@ -293,14 +293,15 @@ class _TargetJudge:
         return out
 
     def tracks(self, scans, in_shell):
-        """Per text of `scans`, {a: the directories its segment a..b may run in} (cd_tracking.cwds).
+        """Per text of `scans`, {a: the directories its segment a..b may run in} (cd_tracking.cwds),
+        a cd taken to have worked: that one failed is not known, so it refuses nothing.
         A nested text starts where the segment that holds it runs; where that is not found, or a
         text between the two moves, it starts nowhere known once the command moves at all. Beside
         a builtin that runs text in the command's own shell, a cd in any text leaves all unknown."""
         def follow(s, starts):
             out = {}
             for start in starts:
-                for a, dirs in cwds(s, start, None if self.home_set else self.home, self.cdpath).items():
+                for a, dirs in cwds(s, start, None if self.home_set else self.home, self.cdpath, landed=True).items():
                     out[a] = out.get(a, frozenset()) | dirs
             return out
 

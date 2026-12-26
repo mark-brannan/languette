@@ -197,7 +197,7 @@ scenarios for a command run in `~/project`, and CI fails if the table drifts:
 <!-- /fixtures-table -->
 
 With `shfmt` 3.6 or later on `PATH`, the `require-well-formed` guard denies a
-command that doesn't parse. Without `shfmt`, it falls back to `bash -n`, then
+command that doesn't parse and that `bash` refuses too. Without `shfmt`, it falls back to `bash -n`, then
 to its own lexer.
 In a replay of 101,671 agent commands, about 1 in 3,000 didn't parse, and
 each [would have broken](features/require-well-formed.feature).
@@ -431,10 +431,10 @@ The contract is written as "[gherkin](https://en.wikipedia.org/wiki/Cucumber_(so
 rule. They're still completely deterministic tests, just easy for non-technical folks to read.
 
 ```gherkin
-Scenario: a target the guard cannot resolve is denied on sight
+Scenario: a target the guard cannot resolve passes
   Given the working directory is "$HOME/project"
   When the agent runs `rm -rf "$DIR"`
-  Then the guard denies, naming "variable or command substitution"
+  Then the guard is silent
 ```
 
 ## Working on it

@@ -295,6 +295,17 @@ def _bash_n(text):
     raise Unparseable(re.sub(r"^(?:\S*bash: )+", "", err[0]) if err else "syntax error")
 
 
+def bash_refuses(text):
+    """bash itself refuses `text`: not a parser that ran out of time, nor one stricter than bash."""
+    try:
+        _bash_n(text)
+    except RunFailed:
+        return False
+    except Unparseable:
+        return True
+    return False
+
+
 def _awk(text):
     """The awk rung's one refusal (docs/decisions.md, "Parser ladder
     refusals"): a quote still open at the end of the text, heredoc bodies
