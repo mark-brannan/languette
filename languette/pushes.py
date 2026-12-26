@@ -247,7 +247,9 @@ def _push(s, a, b, nested, here, lits=None):
     for j in pos:
         r = (lits and s.live[j] and lits.word(j, a)) or s.w[j]
         if (s.live[j] and r is s.w[j]) or sw.UNREADABLE.search(r):
-            raise _Unread
+            if r[:1] in ("-", "$", "`", ""):
+                raise _Unread                  # it may be an option: --dry-run, --delete
+            continue                           # one refspec unread; the others still land
         src, _, dst = r.lstrip("+").partition(":")
         if ":" in r and not src:
             continue                           # :branch deletes

@@ -34,6 +34,8 @@ Feature: guard-bypass-ruleset
       | git push --branch origin                      | an abbreviated --branches          |
       | git push -on origin main                      | -o with an attached value that holds an n |
       | git push origin main && git push origin "$x"  | a clear push, then an unreadable one |
+      | git push origin main HEAD:$b                  | main by name, beside an unreadable refspec |
+      | git push origin main v$VERSION                | the same, beside a run-time tag    |
       | git push -n --no-dry-run origin main          | the last of -n and --no-dry-run wins |
       | git push https://GitHub.com/o/r main          | the host in another case           |
       | git push ssh://git@github.com:22/o/r.git main | a URL with a port                  |
@@ -239,6 +241,7 @@ Feature: guard-bypass-ruleset
       | command                           | note                                  |
       | git push origin "$b"              | a variable refspec                    |
       | git push origin HEAD:$target      | a variable destination                |
+      | git push origin main "$x"         | $x may be --dry-run                   |
       | GIT_DIR=/x git push origin main   | another repository, unfound           |
       | p=push; git $p origin main        | a subcommand built at run time        |
       | git push "$BASE/repo" main        | a remote built at run time            |
