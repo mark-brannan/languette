@@ -111,11 +111,6 @@ def _reaimed(scans):
 _INIT = {"--quiet": 0, "--bare": 0, "--shared": 0, "--template": 1, "--separate-git-dir": 1, "--object-format": 1,
          "--ref-format": 1, "--initial-branch": 1, "-q": 0, "-b": 1}
 _INIT_ELSEWHERE = frozenset(("--bare", "--separate-git-dir"))
-# What may stand before a `git init` in its && list and still leave it known to run: a cd is
-# taken to have worked (cd_tracking.cwds, `landed`), and so are the others.
-_SETUP = frozenset("cd pushd mkdir rm".split())
-# The words that open a compound command, whose body may not run.
-_COMPOUND = frozenset("if then elif else for while until do case select function".split())
 
 
 def _has(t, ch):
@@ -484,25 +479,25 @@ def _step(s, i, here, home):
 
 
 def _git_at(s, a, b, dirs, home):
-    """(the GitCall of segment a..b, the one directory it runs in), or None when the segment is
-    not a plain git call of its own or that directory is not known."""
+    """(the GitCall of segment a..b, the directories it may run in when the segment may stand in
+    `dirs`), or None when the segment is not a plain git call of its own or one of them is not known."""
     g = sw.cmd_index(s, a, b, sw.GIT, False)
-    if g is None or sw.basename(s.w[g]) != "git" or not _own_command(s, a, b, g) or len(dirs[a]) != 1:
+    if g is None or sw.basename(s.w[g]) != "git" or not _own_command(s, a, b, g):
         return None
-    call, (here,) = sw.GitCall(s, a, g, b), dirs[a]
+    call = sw.GitCall(s, a, g, b)
     for kind, _, i in call.places:
         if kind != "C" or i > b:
             return None
-        here = _step(s, i, here, home)
-    return (call, here) if here else None
+        dirs = frozenset(_step(s, i, d, home) for d in dirs)
+    return (call, dirs) if dirs and None not in dirs else None
 
 
-def _init_target(s, a, b, dirs, home):
-    """The directory the `git init` of segment a..b makes a repository with a work tree, or None."""
+def _init_makes(s, a, b, dirs, home):
+    """The directories the `git init` of segment a..b may make a repository with a work tree, or None."""
     at = _git_at(s, a, b, dirs, home)
     if at is None or at[0].verb != "init":
         return None
-    call, here = at
+    call, dirs = at
     named = []
     for i, opt, _ in _getopt([sw.word(s, x) for x in call.args], _INIT, True, ("--", "--end-of-options")):
         if opt is None:
@@ -511,35 +506,24 @@ def _init_target(s, a, b, dirs, home):
             return None
     if len(named) > 1:
         return None
-    return _step(s, named[0], here, home) if named else here
+    return frozenset(_step(s, named[0], d, home) for d in dirs) if named else dirs
 
 
-def _and_list(op):
-    """The separator text `op` is one && and nothing else, line breaks aside."""
-    return op.replace("\n", "") == "&&"
-
-
-def _init_ran(s, segs, i, j):
-    """Whether the `git init` in segs[i] is known to have run when segs[j] does: only && joins
-    them, or its && list stands on its own with nothing before the init that decides whether it
-    runs (_SETUP). After a ||, or inside an `if`, a loop, a function or a ( ), it is not known."""
-    ops = [s.lead] + [s.op[a - 1] for a, _ in segs[1:]]      # ops[k] stands before segs[k]
+def _joined(s, segs, i, j):
+    """Whether segs[j] runs only once segs[i] has worked: nothing but && joins them, and the
+    && list they stand in does not follow a ||."""
+    ops = [s.lead] + [s.op[a - 1].replace("\n", "") for a, _ in segs[1:]]      # ops[k] stands before segs[k]
     k = i
-    while k and _and_list(ops[k]):
-        k -= 1                                               # segs[k] opens the init's && list
-    if "||" in ops[k]:
-        return False
-    if all(map(_and_list, ops[i + 1:j + 1])):
-        return True
-    heads = [None if c is None else s.w[c] for c in (sw.seg_cmd(s, a, b) for a, b in segs[:i])]
-    return (set(ops[k]) <= {";", "\n"} and all(h in _SETUP for h in heads[k:])
-            and not any(h in _COMPOUND for h in heads) and not any(set(op) & set("(){}`") for op in ops[:i]))
+    while k and ops[k] == "&&":
+        k -= 1
+    return "||" not in ops[k] and all(op == "&&" for op in ops[i + 1:j + 1])
 
 
 def _made(doc, s, a, b):
-    """The directory the blanket staging in segment a..b of scan s runs in, when a `git init`
-    earlier in the same text makes that very directory a repository, read from the words alone;
-    else None. What was there before is the disk's to say (_nothing_before_init)."""
+    """For the blanket staging in segment a..b of scan s: (the directories it may run in, whether
+    the `git init` is sure to have made its one directory a repository first), when every cd
+    working puts it in the very directory a `git init` earlier in the text names. Read from the
+    words alone; else None. What is there before is the disk's to say (_only_made_here)."""
     env, cwd = doc.env or {}, doc.payload.get("cwd")
     if not isinstance(cwd, str) or not cwd.startswith("/") or env.get("GIT_DIR") or env.get("GIT_WORK_TREE"):
         return None
@@ -549,28 +533,40 @@ def _made(doc, s, a, b):
         return None
     home = None if any(w.startswith("HOME=") for w in words) else env.get("HOME")
     cdpath = bool(env.get("CDPATH")) or any(w.startswith("CDPATH=") for w in words)
-    dirs = cwds(s, cwd, home, cdpath, landed=True)
-    at = _git_at(s, a, b, dirs, home)
-    if at is None:
+    meant, may = (cwds(s, cwd, home, cdpath, landed=x) for x in (True, False))
+    at, every = (_git_at(s, a, b, dirs[a], home) for dirs in (meant, may))
+    if at is None or every is None or len(at[1]) != 1:
         return None
     segs = [x for x in s.segments() if x[0] <= x[1] and x[0] <= a]
     j = len(segs) - 1
-    ran = any(_init_target(s, *segs[i], dirs, home) == at[1] and _init_ran(s, segs, i, j) for i in range(j))
-    return at[1] if ran else None
+    inits = [i for i in range(j) if _init_makes(s, *segs[i], meant[segs[i][0]], home) == at[1]]
+    if not inits:
+        return None
+    return every[1], every[1] == at[1] and any(
+        _joined(s, segs, i, j) and _init_makes(s, *segs[i], may[segs[i][0]], home) == at[1] for i in inits)
 
 
-def _nothing_before_init(doc, top):
-    """True when `top` holds no .git before the command runs, so its `git init` makes the
-    repository there and does not reopen one, and `top` is neither $HOME nor above it. Any
-    failure to ask is False."""
+def _only_made_here(doc, tops, sure):
+    """True when a blanket staging in any of `tops` can reach only a repository the command
+    itself makes: none is $HOME or above it, and none holds a .git before the command runs, which
+    `git init` would only reopen. Unless the init is `sure` to come first, none is inside a
+    repository either. Any failure to ask is False."""
     home = (doc.env or {}).get("HOME") or ""
     if not home.startswith("/"):
         return False
     try:
-        real, home = (yield Need("physical", top)), (yield Need("physical", home))
-        if not real or (home + "/").startswith(real + "/"):
-            return False
-        return not (yield Need("path", "lexists", os.path.join(top, ".git")))
+        home = yield Need("physical", home)
+        for top in sorted(tops):
+            d = yield Need("physical", top)
+            if not d or (home + "/").startswith(d + "/"):
+                return False
+            while True:
+                if (yield Need("path", "lexists", os.path.join(d, ".git"))):
+                    return False
+                if sure or d == "/":
+                    break
+                d = os.path.dirname(d)
+        return True
     except Exception:  # noqa: BLE001
         return False
 
@@ -619,7 +615,7 @@ def _judge(doc, f):
     whether an `add -A` lands where an agent works, whether the command itself makes the
     repository a blanket staging runs in."""
     if f.get("made") and not isinstance(f.get("refused"), UnreadOption) and (
-            yield from _nothing_before_init(doc, f["made"])):
+            yield from _only_made_here(doc, *f["made"])):
         return
     try:
         if "placed" in f:

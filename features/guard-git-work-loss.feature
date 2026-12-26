@@ -701,8 +701,9 @@ Feature: guard-git-work-loss
       | git --config-env=a=B reset --hard            | attached, which already held  |
 
   # A repository the same command makes with `git init` holds nobody else's work,
-  # so staging all of it passes, in the directory `git init` was run for. It must
-  # be known that the init runs, where it runs, and that no .git was there.
+  # so staging all of it passes, in the directory `git init` was run for, where no
+  # .git was before. Where a cd or the init may have failed and the staging would
+  # still run, it passes only when no repository is there to be staged instead.
   Scenario Outline: blanket staging passes in a repository the same command just made
     Given the directory "{TMP}/new"
     And the working directory is "{TMP}/new"
@@ -739,10 +740,6 @@ Feature: guard-git-work-loss
       | (cd t && git init) && git add -A                     | the subshell's cd ends with it        |
       | git init "$d" && git -C "$d" add -A                  | a directory not known                 |
       | git init ../t && git -C ../t add -A                  | .. may cross a link                   |
-      | cd t && test -f x \|\| git init && git add -A      | the init may not run                  |
-      | test -f x && git init; git add -A                    | the same                              |
-      | if test -f x; then echo; git init; fi; git add -A    | the same, in an if                    |
-      | f() { git init; }; git add -A                        | a function nobody calls               |
       | echo git init && git add -A                          | echo prints                           |
       | git init --bare && git add -A                        | a repository with no work tree        |
       | git init --separate-git-dir g && git add -A          | the repository is elsewhere           |
@@ -762,6 +759,36 @@ Feature: guard-git-work-loss
       | {TMP}/old | git init && git add -A              |                      |
       | {TMP}     | git init old && git -C old add -A   | the same, by its name |
       | {TMP}     | cd old && git init && git commit -am x | the same, commit -a |
+      | {TMP}/old | mkdir t && cd t; git init; git add -A | the cd may be skipped |
+      | {TMP}/old | test -f x && cd t; git init; git add -A | the same         |
+      | {TMP}/old | cd n; git init; git add -A          | the cd may fail      |
+      | {TMP}/old | mkdir t && cd t && git init; git add -A | the same, before the init |
+      | {TMP}/old | cd t && git init \|\| git add -A  | the init failed      |
+
+  Scenario Outline: blanket staging stays denied inside a repository where git init may not run
+    Given a git repository at "{TMP}/old"
+    And the directory "{TMP}/old/sub"
+    And the working directory is "{TMP}/old/sub"
+    When the agent runs `<command>`
+    Then the guard denies
+
+    Examples:
+      | command                                           | note                    |
+      | test -f x \|\| git init && git add -A           | after a \|\|          |
+      | test -f x && git init; git add -A                 | behind a test           |
+      | if test -f x; then echo; git init; fi; git add -A | in an if                |
+      | f() { git init; }; git add -A                     | a function nobody calls |
+
+  Scenario Outline: blanket staging passes in a repository made inside another one
+    Given a git repository at "{TMP}/old"
+    And the working directory is "{TMP}/old"
+    When the agent runs `<command>`
+    Then the guard is silent
+
+    Examples:
+      | command                                   | note                     |
+      | mkdir t && cd t && git init && git add -A | && alone joins them      |
+      | git init t && git -C t add -A             | the same, by its name    |
 
   Scenario Outline: blanket staging stays denied in $HOME, whatever the command makes there
     Given the directory "{TMP}/new"
