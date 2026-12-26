@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.0.37](https://github.com/mark-brannan/languette/compare/v0.0.36...v0.0.37) (2026-12-26)
+
+
+### Bug Fixes
+
+* **doctor:** check the allow lists set in the environment ([#503](https://github.com/mark-brannan/languette/issues/503)) ([a5e7846](https://github.com/mark-brannan/languette/commit/a5e78465673c61fbe24cdaf06cd716ffcd76200a))
+* **doctor:** the doctor's own probes stay out of the decision record ([#501](https://github.com/mark-brannan/languette/issues/501)) ([876f558](https://github.com/mark-brannan/languette/commit/876f558ff6fed1933408e0f9012715e7d5303284))
+* **guard-git-stacked-base:** look up open PRs without GNU timeout ([#491](https://github.com/mark-brannan/languette/issues/491)) ([ffaec05](https://github.com/mark-brannan/languette/commit/ffaec05b88668ea43f269be8e6fb34115717e63e)), refs [#479](https://github.com/mark-brannan/languette/issues/479)
+* **guard-git-work-loss:** staging passes in a repository the same command just made ([#504](https://github.com/mark-brannan/languette/issues/504)) ([81e3264](https://github.com/mark-brannan/languette/commit/81e3264a4fa98ed2c8bc261161dbb65ad7fef084))
+* **guards:** five guards pass what they cannot tell ([#498](https://github.com/mark-brannan/languette/issues/498)) ([db0f08a](https://github.com/mark-brannan/languette/commit/db0f08a6feb72f59082214de7421c45b575f9b32))
+
 ## [0.0.36](https://github.com/mark-brannan/languette/compare/v0.0.35...v0.0.36) (2026-12-26)
 
 
