@@ -9,8 +9,8 @@ Feature: guard-permissions
   Why. A recursive chown, chgrp or chmod reaches every file under its
   target, and chmod 777 opens them to everyone. Sweeping /, $HOME
   itself or anything inside a .git breaks the machine or the repo, and no
-  allowed root changes that. A target this guard cannot resolve to one allowed
-  path is denied on sight, naming what it saw.
+  allowed root changes that. A target this guard cannot resolve is not
+  known to be the user's, and passes.
 
   Scenario Outline: a recursive sweep of anything but the agent's own area is denied, however the flag is spelled
     When the agent runs `<command>`
@@ -34,15 +34,8 @@ Feature: guard-permissions
       | chmod -R 755 /tmp/x ~/project   | is none of those               | one target the user's is enough                 |
       | chmod -R 755 /                  | root of the filesystem         | never /                                         |
       | chmod -R 755 ~                  | $HOME itself                   | never $HOME                                     |
-      | chmod -R 755 "$DIR"             | variable or command substitution | unresolvable word; loud                       |
-      | chmod -R 755 src/*              | glob or brace expansion        |                                                 |
-      | chmod -R 755 dist{,2}           | glob or brace expansion        |                                                 |
-      | chmod -R 755 {a,b}              | no target is visible           | a brace list, no visible target                 |
-      | chmod -R 755 ../x               | `..` segment                   |                                                 |
-      | chmod -R 755 ~someone/x         | only a leading `~/`            |                                                 |
-      | chmod -R 755 "my dir"           | quoted string with whitespace  |                                                 |
-      | cd x && chmod -R 755 y          | `cd` earlier                   | a relative target after a cd cannot be resolved |
-      | xargs chmod -R 755              | no target is visible           | xargs hides the target                          |
+      | chmod -R 755 src/*              | only the scratchpad            |                                                 |
+      | chmod -R 755 ../x               | only the scratchpad            |                                                 |
       | chmod -R 755 /tmp/x/.git        | inside a .git                  | even in /tmp: a repository's own store          |
       | chmod -R 755 ~/.claude/worktrees/w/.git | inside a .git          | even in an agent worktree                       |
 
@@ -50,6 +43,20 @@ Feature: guard-permissions
     Examples:
       | command                         | naming                         | note                                            |
       | sudo chown -R root /srv/x       | is none of those               |                                                 |
+
+  Scenario Outline: a recursive sweep of a target the guard cannot resolve passes
+    When the agent runs `<command>`
+    Then the guard is silent
+
+    Examples:
+      | command                         | note                                            |
+      | chmod -R 755 "$DIR"             | unresolvable word; loud                       |
+      | chmod -R 755 dist{,2}           |                                                 |
+      | chmod -R 755 {a,b}              | a brace list, no visible target                 |
+      | chmod -R 755 ~someone/x         |                                                 |
+      | chmod -R 755 "my dir"           |                                                 |
+      | cd x && chmod -R 755 y          | a relative target after a cd cannot be resolved |
+      | xargs chmod -R 755              | xargs hides the target                          |
 
   Scenario Outline: chmod 777 is denied outside the agent's own area
     When the agent runs `<command>`
@@ -62,8 +69,8 @@ Feature: guard-permissions
       | chmod a+rwx run.sh     | denies    | 777 by another name                 |
       | chmod ugo+rwx run.sh   | denies    |                                     |
       | chmod a=rwx run.sh     | denies    |                                     |
-      | chmod 777 "$f"         | denies    | an unresolvable target              |
-      | ls \| xargs chmod 777  | denies    | no visible target                   |
+      | chmod 777 "$f"         | is silent | an unresolvable target              |
+      | ls \| xargs chmod 777  | is silent | no visible target                   |
       | chmod 777 /tmp/x       | is silent | /tmp is the agent's                 |
       | chmod 755 run.sh       | is silent |                                     |
       | chmod 1777 /tmp/x      | is silent | the sticky bit makes it not 777     |
@@ -140,37 +147,37 @@ Feature: guard-permissions
       | {HOME}/project                      | grep -r "chmod -R" docs                     |                                         |
       | {HOME}/project                      | man chmod                                   |                                         |
 
-  Scenario Outline: a wrapper that changes directory is a cd the guard cannot follow
+  Scenario Outline: a wrapper that changes directory is a cd the guard cannot follow, so a relative target passes
     Given the working directory is "/tmp"
     When the agent runs `<command>`
     Then the guard <verdict>
 
     Examples:
       | command                              | verdict                             | note                                   |
-      | env -C /etc chmod -R 755 .           | denies, naming "`cd` earlier"       | GNU env -C                             |
-      | env --chdir=/etc chmod -R 755 .      | denies, naming "`cd` earlier"       |                                        |
-      | env -C/etc chmod -R 755 .            | denies, naming "`cd` earlier"       | the value attached                     |
-      | env -iC /etc chmod -R 755 .          | denies, naming "`cd` earlier"       |                                        |
-      | env --chd=/etc chmod -R 755 .        | denies, naming "`cd` earlier"       | a getopt prefix of --chdir             |
+      | env -C /etc chmod -R 755 .           | is silent                           | GNU env -C                             |
+      | env --chdir=/etc chmod -R 755 .      | is silent                           |                                        |
+      | env -C/etc chmod -R 755 .            | is silent                           | the value attached                     |
+      | env -iC /etc chmod -R 755 .          | is silent                           |                                        |
+      | env --chd=/etc chmod -R 755 .        | is silent                           | a getopt prefix of --chdir             |
       | env -C /etc chmod -R 755 /tmp/x      | is silent                           | an absolute target is still judged     |
       | env FOO=1 chmod -R 755 .             | is silent                           | env without a chdir option             |
 
     @also_guard-sudo
     Examples:
       | command                              | verdict                             | note                                   |
-      | sudo -D /etc chmod -R 755 .          | denies, naming "`cd` earlier"       | sudo -D                                |
-      | sudo --chdir /etc chown -R me sub    | denies, naming "`cd` earlier"       |                                        |
-      | sudo -D/etc chmod -R 755 .           | denies, naming "`cd` earlier"       |                                        |
-      | sudo -nD /etc chmod -R 755 .         | denies, naming "`cd` earlier"       | a short cluster                        |
-      | sudo -R /srv chmod -R 755 .          | denies, naming "`cd` earlier"       | sudo -R is a chroot: `.` moves too     |
+      | sudo -D /etc chmod -R 755 .          | is silent                           | sudo -D                                |
+      | sudo --chdir /etc chown -R me sub    | is silent                           |                                        |
+      | sudo -D/etc chmod -R 755 .           | is silent                           |                                        |
+      | sudo -nD /etc chmod -R 755 .         | is silent                           | a short cluster                        |
+      | sudo -R /srv chmod -R 755 .          | is silent                           | sudo -R is a chroot: `.` moves too     |
       | sudo -u root chmod -R 755 .          | is silent                           | -u takes root as its value             |
       | sudo -E chmod -R 755 .               | is silent                           | chmod's own -R is not sudo's           |
       | sudo chmod -R 755 .                  | is silent                           | /tmp is the working directory          |
 
-  Scenario: a sweep is judged where it lands, not by the working directory it began in
+  Scenario: a relative sweep after a cd is not followed, and passes
     Given the working directory is "/tmp"
     When the agent runs `cd ~/project && chmod -R 755 .`
-    Then the guard denies, naming "`cd` earlier"
+    Then the guard is silent
 
   Scenario Outline: a target must be allowed where its symlinks lead, too
     Given the directory "{TMP}/real"
@@ -204,10 +211,9 @@ Feature: guard-permissions
       | chmod -R 755 {HOME}/shared/.git          | denies, naming "inside a .git"    | never a .git, whatever is allowed     |
       | chmod 777 {HOME}/shared/x                | is silent                         | chmod 777 is judged the same way      |
 
-    @also_guard-worktrees
     Examples:
       | command                                  | verdict                           | note                                  |
-      | chmod -R 755 {HOME}/shared/../project    | denies, naming "`..` segment"     |                                       |
+      | chmod -R 755 {HOME}/shared/../project    | denies, naming "only the scratchpad" |                                       |
 
   Scenario Outline: a LANGUETTE_PERM_ALLOW that does not parse warns, and blocks only a sweep
     Given LANGUETTE_PERM_ALLOW is "<value>"

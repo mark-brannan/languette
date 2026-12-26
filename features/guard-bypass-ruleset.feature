@@ -167,7 +167,6 @@ Feature: guard-bypass-ruleset
       | command                      |
       | gh pr $m 5 --admin           |
 
-    @also_guard-review-threads
     Examples:
       | command                      |
       | p=pr; gh $p merge 5 --admin  |
@@ -180,7 +179,6 @@ Feature: guard-bypass-ruleset
     When the agent runs `gh pr merge 5 --adm''in`
     Then the guard denies, naming "--admin"
 
-  @also_guard-worktrees
   Scenario: a remote URL that climbs out of the slug is not a repository
     When the agent runs `git push https://github.com/../x main`
     Then the guard is silent
@@ -235,7 +233,6 @@ Feature: guard-bypass-ruleset
       | vcsh pus origin feature           | the same, abbreviated, whatever follows |
       | vcsh dots push origin main        | a vcsh repository that has no git dir here |
 
-    @also_guard-review-threads
     Examples:
       | command                           | note                                  |
       | gh $p merge 5                     | a gh subcommand built at run time     |

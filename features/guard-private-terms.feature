@@ -18,7 +18,7 @@ Feature: guard-private-terms
 
   Hard block. A short list of terms so sensitive that even a redacted post
   could leak a concept or a strategy (a company name, a code name). A hit
-  denies the whole post. Only this half fails closed on text it cannot see.
+  denies the whole post. Text it cannot see passes with a note.
 
   Both files are one format, tab-separated: the find, then an optional put,
   then an optional comment; a first line `find<TAB>put<TAB>comment` (or
@@ -103,10 +103,10 @@ Feature: guard-private-terms
   to a repo in private_repos, and every other command, is untouched. There is
   no warn-and-allow. A cloud session or CI job that needs a list is
   provisioned one, never excused. Once a blocked terms file
-  loads, the hard block is load-bearing and the guard is a gate: a body it
+  loads, a body the guard
   cannot see, or a gh write whose flag shape it does not recognise as
-  carrying text, while a target is not a private repo, is a deny with the fix
-  in the reason.
+  carrying text, while a target is not a private repo, passes with a
+  note that names it.
 
   Background:
     Given the redacted terms file holds the default entries
@@ -206,7 +206,7 @@ Feature: guard-private-terms
       | gh api graphql -f query='mutation { addComment(input:{body:"Wanderlust"}) { clientMutationId } }' |
 
   # A query the command's words do not show cannot be shown to be a read.
-  @also_guard-signed-comments @also_guard-github-issues
+  @also_guard-signed-comments
   Scenario: a graphql call whose query is in a file or a heredoc is judged, its target unknown
     Given CLAUDE_PLUGIN_OPTION_PRIVATE_REPOS is "you/notes"
     And a project directory
@@ -270,11 +270,11 @@ Feature: guard-private-terms
       | glab mr note 4 -R g/p -m "all public"                                       | is silent                  |
 
   @also_guard-github-issues
-  Scenario: a body built at run time that no heredoc feeds cannot be seen, so it is denied
+  Scenario: a body built at run time that no heredoc feeds cannot be seen, and passes with a note
     When the agent runs `gh issue create -R o/r -t t -b "$(date)"`
-    Then the guard denies
+    Then the guard warns about "guard-private-terms: allowed, but unchecked"
 
-  Scenario Outline: an id or number field built at run time carries no text, so it is not refused
+  Scenario Outline: an id or number field built at run time carries no text, so it gets no note
     When the agent runs `<command>`
     Then the guard <verdict>
 
@@ -283,12 +283,12 @@ Feature: guard-private-terms
       | gh api -X POST repos/o/r/issues/76/sub_issues -F sub_issue_id=$id            | is silent |
       | gh api -X POST repos/o/r/issues/76/sub_issues -F sub_issue_id=${id}          | is silent |
       | some-tool note c1 'gh api repos/o/r/issues/1/sub_issues -F sub_issue_id=$id' | is silent |
-      | gh api -X POST repos/o/r/issues/76/sub_issues -F sub_issue_id="$(cat f)"     | denies    |
+      | gh api -X POST repos/o/r/issues/76/sub_issues -F sub_issue_id="$(cat f)"     | warns about "guard-private-terms: allowed, but unchecked" |
 
     @also_guard-signed-comments
     Examples:
       | command                                                                     | verdict   |
-      | gh api repos/o/r/issues/1/comments -f body=$x                               | denies    |
+      | gh api repos/o/r/issues/1/comments -f body=$x                               | warns about "guard-private-terms: allowed, but unchecked" |
 
   Scenario Outline: an MCP tool's text is judged the same as the gh CLI
     When the agent calls MCP tool "<tool>" with input `<input>`
@@ -582,7 +582,7 @@ Feature: guard-private-terms
       | redacted | redacted_terms_file | re:(?:a\|aa)+x    | overlapping alternatives inside a repeat |
 
   # Redaction cannot help with text it cannot read, so it lets the call through;
-  # only the hard block, with terms to protect, fails closed (the Rule below).
+  # only the hard block, with terms to protect, adds a note (the Rule below).
   Scenario Outline: with no blocked terms file, text the guard cannot read passes
     Given CLAUDE_PLUGIN_OPTION_BLOCKED_TERMS_FILE is unset
     When the agent runs `<command>`
@@ -1003,12 +1003,12 @@ Feature: guard-private-terms
       When the agent calls tool "Read" with input `{"file_path": "/x"}`
       Then the guard is silent
 
-    # --- the gate is loud when it cannot see --------------------------------------
+    # --- the guard says when it cannot see --------------------------------------
 
     @also_guard-github-issues
-    Scenario: a body from stdin with no heredoc to read is denied
+    Scenario: a body from stdin with no heredoc to read passes with a note
       When the agent runs `cat notes.md | gh issue create -R o/r -t x -F -`
-      Then the guard denies, naming "stdin"
+      Then the guard warns about "stdin"
 
     @also_guard-github-issues
     Scenario: a body from stdin is read from the heredoc that feeds it
@@ -1021,11 +1021,11 @@ Feature: guard-private-terms
       Then the guard is silent
 
     @also_guard-github-issues @also_guard-signed-comments
-    Scenario: a body built at run time is denied, and says so
+    Scenario: a body built at run time passes with a note that says so
       When the agent runs `gh issue create -R o/r -t x -b "$(cat notes.md)"`
-      Then the guard denies, naming "run time"
+      Then the guard warns about "run time"
       When the agent runs `gh pr comment 3 -R o/r --body "$body"`
-      Then the guard denies
+      Then the guard warns about "guard-private-terms: allowed, but unchecked"
 
     Scenario: a heredoc inside the body's own $(...) is the text the gate reads
       When the agent runs:
@@ -1046,7 +1046,7 @@ Feature: guard-private-terms
       Then the guard denies, naming "Wanderlust"
 
     @also_guard-github-issues @also_guard-signed-comments
-    Scenario: a variable fed by a clean heredoc is read, one fed by anything else is not
+    Scenario: a variable fed by a clean heredoc is read, one fed by anything else passes with a note
       When the agent runs:
         """
         b=$(cat <<EOF
@@ -1062,7 +1062,7 @@ Feature: guard-private-terms
         EOF
         gh issue create -R o/r -t x --body "$(cat notes.md)"
         """
-      Then the guard denies, naming "no heredoc in this command feeds it"
+      Then the guard warns about "guard-private-terms: allowed, but unchecked"
       When the agent runs:
         """
         body=$(cat notes.md); cat <<EOF
@@ -1070,7 +1070,7 @@ Feature: guard-private-terms
         EOF
         gh pr comment 3 -R o/r --body "$body"
         """
-      Then the guard denies
+      Then the guard warns about "guard-private-terms: allowed, but unchecked"
       When the agent runs:
         """
         b=$(cat <<EOF
@@ -1078,7 +1078,7 @@ Feature: guard-private-terms
         EOF
         ); b="$(cat notes.md)"; gh pr comment 3 -R o/r --body "$b"
         """
-      Then the guard denies, naming "run time"
+      Then the guard warns about "run time"
       When the agent runs:
         """
         b=$(cat <<EOF
@@ -1086,7 +1086,7 @@ Feature: guard-private-terms
         EOF
         ); b+=" $(cat notes.md)"; gh pr comment 3 -R o/r --body "$b"
         """
-      Then the guard denies, naming "run time"
+      Then the guard warns about "run time"
 
     Scenario Outline: single quotes make $ and a backtick ordinary characters, double quotes do not
       When the agent runs `<command>`
@@ -1096,7 +1096,7 @@ Feature: guard-private-terms
       Examples:
         | command                                                      | verdict                      |
         | gh pr comment 3 -R o/r -b 'Fixed in `abc123`, see `make-lint`.' | is silent             |
-        | gh pr comment 3 -R o/r -b "Fixed in `git rev-parse HEAD`"    | denies                       |
+        | gh pr comment 3 -R o/r -b "Fixed in `git rev-parse HEAD`"    | warns about "guard-private-terms: allowed, but unchecked" |
         | gh pr comment 3 -R o/r -b 'Fixed on `Wanderlust`.'           | denies, naming "Wanderlust"  |
 
       @also_guard-github-issues
@@ -1104,17 +1104,16 @@ Feature: guard-private-terms
         | command                                                      | verdict                      |
         | gh issue create -R o/r -t x -b 'run $(date) yourself'        | is silent                    |
 
-    # --- fail closed: a flag that looks like it carries text ----------------------
+    # --- a flag that looks like it carries text ----------------------
 
-    Scenario: an unrecognised flag shaped like a body is refused, naming the flag
+    Scenario: an unrecognised flag shaped like a body passes with a note naming the flag
       When the agent runs `gh issue comment 3 -R o/r --response-body-file /tmp/x`
-      Then the guard denies, naming "--response-body-file"
-      And the guard denies, naming "doesn't recognise its shape"
+      Then the guard warns about "--response-body-file"
 
     @also_guard-github-issues
-    Scenario: an unrecognised flag is refused on gh api too
+    Scenario: an unrecognised flag passes with a note on gh api too
       When the agent runs `gh api repos/o/r/issues -f title=x --long-comment-blob=hi`
-      Then the guard denies
+      Then the guard warns about "guard-private-terms: allowed, but unchecked"
 
     Scenario: an unrecognised flag aimed at a private repo is not scanned
       When the agent runs `gh issue comment 3 --repo you/notes --response-body-file /tmp/x`
@@ -1211,14 +1210,14 @@ Feature: guard-private-terms
         | variable                                 | option              |
         | CLAUDE_PLUGIN_OPTION_BLOCKED_TERMS_FILE  | blocked_terms_file  |
         | CLAUDE_PLUGIN_OPTION_REDACTED_TERMS_FILE | redacted_terms_file |
-    @also_guard-github-issues @also_guard-worktrees
+    @also_guard-github-issues
     Scenario: with the option unset the guard needs nothing on PATH
       Given CLAUDE_PLUGIN_OPTION_BLOCKED_TERMS_FILE is unset
       And PATH holds only ""
       When the agent runs `gh issue create -R o/r -t x -b "seen on Wanderlust"`
       Then the guard is silent
 
-    @also_guard-github-issues @also_guard-worktrees
+    @also_guard-github-issues
     Scenario: with the option empty the guard needs nothing on PATH
       Given CLAUDE_PLUGIN_OPTION_BLOCKED_TERMS_FILE is ""
       And PATH holds only ""
@@ -1299,10 +1298,10 @@ Feature: guard-private-terms
       Examples:
         | cwd    | command                                                                     | verdict                     |
         | {PROJ} | gh issue comment 4 -R o/r --body-file ~/pt-term.md                          | denies, naming "Wanderlust" |
-        | {PROJ} | gh issue comment 4 -R o/r --body-file=~/pt-term.md                          | denies, naming "{PROJ}/~/pt-term.md cannot be read" |
-        | {PROJ} | gh issue comment 4 -R o/r -F~/pt-term.md                                    | denies, naming "{PROJ}/~/pt-term.md cannot be read" |
-        | {PROJ} | gh issue comment 4 -R o/r --body-file "~/pt-term.md"                        | denies, naming "{PROJ}/~/pt-term.md cannot be read" |
-        | {PROJ} | gh api repos/o/r/issues/3/comments -F body=@~/pt-term.md                    | denies, naming "{PROJ}/~/pt-term.md cannot be read" |
+        | {PROJ} | gh issue comment 4 -R o/r --body-file=~/pt-term.md                          | warns about "guard-private-terms: allowed, but unchecked" |
+        | {PROJ} | gh issue comment 4 -R o/r -F~/pt-term.md                                    | warns about "guard-private-terms: allowed, but unchecked" |
+        | {PROJ} | gh issue comment 4 -R o/r --body-file "~/pt-term.md"                        | warns about "guard-private-terms: allowed, but unchecked" |
+        | {PROJ} | gh api repos/o/r/issues/3/comments -F body=@~/pt-term.md                    | warns about "guard-private-terms: allowed, but unchecked" |
         | {PROJ} | gh api repos/o/r/issues/3/comments -F body=@{PROJ}/body.md                  | denies, naming "Wanderlust" |
 
       @also_guard-github-issues
@@ -1335,9 +1334,9 @@ Feature: guard-private-terms
         | gh pr comment 4 -R o/r --body-file={PROJ}/Wanderlust/clean.md                   | is silent                   |
 
     @also_guard-github-issues
-    Scenario: a file that is not there is denied, naming it, unless the repo is private
+    Scenario: a file that is not there passes with a note naming it, unless the repo is private
       When the agent runs `gh issue create -R o/r -t x -F {PROJ}/absent.md`
-      Then the guard denies, naming "absent.md"
+      Then the guard warns about "absent.md"
       When the agent runs `gh issue create --repo you/notes -t x -F {PROJ}/absent.md`
       Then the guard is silent
 
@@ -1385,7 +1384,7 @@ Feature: guard-private-terms
         EOF
         gh issue create -R o/r -t x --body-file {PROJ}/absent.md
         """
-      Then the guard denies, naming "absent.md"
+      Then the guard warns about "absent.md"
 
     @also_guard-github-issues
     Scenario: a << inside a heredoc body is text, not a redirect that vouches for a path
@@ -1397,10 +1396,10 @@ Feature: guard-private-terms
         printf 'aboard Wanderlust' > {PROJ}/payload.md
         gh issue create -R o/r -t test --body-file {PROJ}/payload.md
         """
-      Then the guard denies, naming "payload.md"
+      Then the guard warns about "payload.md"
 
     @also_guard-signed-comments
-    Scenario: a file written from a heredoc and then mutated again before the post is denied
+    Scenario: a file written from a heredoc and then mutated again before the post passes with a note
       When the agent runs:
         """
         cat > {PROJ}/mut.md <<'EOF'
@@ -1409,13 +1408,13 @@ Feature: guard-private-terms
         echo 'seen on Wanderlust' >> {PROJ}/mut.md
         gh pr comment 5 -R o/r --body-file {PROJ}/mut.md
         """
-      Then the guard denies, naming "mut.md"
+      Then the guard warns about "mut.md"
 
     # The file on disk is what it held before the command ran, not what it will post.
     @also_guard-signed-comments
     Scenario: a file the command writes by anything but one heredoc is not read as it stood before
       When the agent runs `printf 'seen aboard Wanderlust' > {PROJ}/clean.md && gh issue comment 3 -R o/r -F {PROJ}/clean.md`
-      Then the guard denies, naming "clean.md cannot be read"
+      Then the guard warns about "clean.md cannot be read"
       When the agent runs:
         """
         cat > {PROJ}/body.md <<'EOF'
@@ -1472,10 +1471,10 @@ Feature: guard-private-terms
         | cd - && gh pr comment 3 -R o/r --body-file {PROJ}/clean.md               | is silent                            |
         | cd {PROJ}/proj \| cat; gh pr comment 3 -R o/r -F {PROJ}/clean.md         | is silent                            |
 
-    Scenario Outline: where the shell stands cannot be known, so a relative path is denied
+    Scenario Outline: where the shell stands cannot be known, so a relative path passes with a note
       Given the working directory is "{PROJ}"
       When the agent runs `<command>`
-      Then the guard denies
+      Then the guard warns about "guard-private-terms: allowed, but unchecked"
 
       @also_guard-signed-comments
       Examples:
@@ -1488,10 +1487,10 @@ Feature: guard-private-terms
         | CDPATH=/elsewhere cd proj && gh pr comment 3 -R o/r -F clean.md           |
 
     @also_guard-signed-comments
-    Scenario: pushd then popd leaves the shell somewhere unseen, and the deny names the path as spelled
+    Scenario: pushd then popd leaves the shell somewhere unseen, and the note names the path as spelled
       Given the working directory is "{PROJ}"
       When the agent runs `pushd {PROJ}/proj >/dev/null; popd >/dev/null; gh pr comment 3 -R o/r -F clean.md`
-      Then the guard denies, naming "clean.md cannot be read"
+      Then the guard warns about "clean.md cannot be read"
 
     # A directory literally named $X, or `id`, with a clean decoy in it must not let
     # the spelling stand in for the value the shell will use.
@@ -1502,7 +1501,7 @@ Feature: guard-private-terms
         """
       And the working directory is "{PROJ}"
       When the agent runs `<command>`
-      Then the guard denies, naming "clean.md cannot be read"
+      Then the guard warns about "clean.md cannot be read"
 
       @also_guard-signed-comments
       Examples:
@@ -1526,12 +1525,11 @@ Feature: guard-private-terms
         | cd {PROJ}/proj; (gh pr comment 3 -R o/r -F clean.md)                     | is silent |
         | true; (cd {PROJ}/proj && gh pr comment 3 -R o/r -F clean.md)             | is silent |
         | cd {PROJ}/proj; (cd /); gh pr comment 3 -R o/r -F clean.md               | is silent |
-        | (cd {PROJ}/proj; (cd /)); gh pr comment 3 -R o/r -F clean.md             | denies    |
+        | (cd {PROJ}/proj; (cd /)); gh pr comment 3 -R o/r -F clean.md             | warns about "guard-private-terms: allowed, but unchecked" |
 
     # --- a variable the command assigns before the gh -----------------------------
     # One it never assigned, or a prefix assignment on the gh itself, stays a $ and
-    # is denied. A path inside sh -c is read as spelled: literal and absolute, or
-    # denied.
+    # is not read. A path inside sh -c is read as spelled, when literal and absolute.
 
     Scenario Outline: a variable assigned earlier in the same command fills the path
       Given the working directory is "{PROJ}"
@@ -1574,11 +1572,10 @@ Feature: guard-private-terms
       Then the guard is silent
 
     @also_guard-duplicate-prs
-    Scenario: a variable no command assigned is denied, and the deny says earlier commands are invisible
+    Scenario: a variable no command assigned leaves the path unread, and passes with a note
       Given the working directory is "{PROJ}"
       When the agent runs `gh pr create -R o/r -t x --body-file "$SP/clean.md"`
-      Then the guard denies, naming "$SP/clean.md"
-      And the guard denies, naming "earlier command is invisible"
+      Then the guard warns about "$SP/clean.md"
 
     Scenario Outline: a value the shell would not expand at that point leaves the path unknowable
       Given the working directory is "{PROJ}"
@@ -1591,7 +1588,7 @@ Feature: guard-private-terms
         nothing private here
         """
       When the agent runs `<command>`
-      Then the guard denies
+      Then the guard warns about "guard-private-terms: allowed, but unchecked"
 
       @also_guard-duplicate-prs
       Examples:
@@ -1640,11 +1637,9 @@ Feature: guard-private-terms
         Wanderlust
         """
 
-    Scenario Outline: the message names the flag or field that was flagged
+    Scenario Outline: the note names the flag or field that was not read
       When the agent runs `<command>`
-      Then the guard denies, naming "<named>"
-      And the guard denies, naming "exists before this call"
-      And the guard denies, naming "$(mktemp)"
+      Then the guard warns about "<named>"
 
       @also_guard-github-issues
       Examples:
@@ -1652,7 +1647,7 @@ Feature: guard-private-terms
         | gh issue create -R o/r -t x --body "$body"               | the `--body` value |
         | gh issue create -R o/r -t "$title" -b ok                 | the `-t` value     |
 
-      @also_guard-review-threads @also_guard-github-issues
+      @also_guard-review-threads
       Examples:
         | command                                                                  | named             |
         | gh api graphql -f query="mutation { addComment(body: $(cat f)) { id } }" | the `query` field |
@@ -1705,6 +1700,6 @@ Feature: guard-private-terms
         echo ok > {PROJ}/piped.md
         gh issue create -R o/r -t x --body-file {PROJ}/piped.md
         """
-      Then the guard denies, naming "piped.md"
+      Then the guard warns about "piped.md"
       When the agent runs `gh issue create -R o/r -t x --body-file $TMPDIR/b.md`
-      Then the guard denies
+      Then the guard warns about "guard-private-terms: allowed, but unchecked"

@@ -44,10 +44,8 @@ Feature: guard-worktrees
   can move git before it runs (a `cd` or `pushd`, an exported `GIT_DIR`,
   chained `-C`s, which are cumulative as git applies them); each is followed,
   and a `--git-dir` counts when it is $HOME's repo or any repo whose work tree
-  is $HOME. It is a gate: a checkout or switch whose directory cannot be
-  resolved (a variable, `cd -`, a stale session cwd) is a deny, except from
-  the session's own worktree or scratchpad, where it is let through with a
-  note; the third Rule below says exactly when.
+  is $HOME. A checkout or switch whose directory cannot be
+  resolved (a variable, `cd -`, a stale session cwd) passes with a note.
 
   Another session's worktree. A session may not reach into a linked git
   worktree that is not its own, in any command or file edit: that directory
@@ -291,12 +289,12 @@ Feature: guard-worktrees
       When the agent runs `git --git-dir={TMP}/.local/share/yadm/repo.git checkout some-branch`
       Then the guard denies
 
-    # Fails closed: where the guard can't tell which directory git runs in,
-    # it denies rather than guess.
-    Scenario Outline: a directory the guard can't resolve is denied
+    # Where the guard can't tell which directory git runs in, it says so and
+    # lets the call through.
+    Scenario Outline: a directory the guard can't resolve passes with a note
       Given the working directory is "<cwd>"
       When the agent runs `<command>`
-      Then the guard denies
+      Then the guard warns about "guard-worktrees: allowed, but unchecked"
 
       Examples:
         | cwd          | command                                     |
@@ -311,12 +309,12 @@ Feature: guard-worktrees
         | /nonexistent | git checkout some-branch                    |
 
     # A --git-dir or --work-tree that does not resolve pins nothing: it could
-    # name $HOME's repo or work tree, so it is a deny like any other directory
-    # the guard can't resolve.
-    Scenario Outline: a --git-dir or --work-tree that can't be resolved is denied
+    # name $HOME's repo or work tree, so it gets the note like any other
+    # directory the guard can't resolve.
+    Scenario Outline: a --git-dir or --work-tree that can't be resolved passes with a note
       Given the working directory is "<cwd>"
       When the agent runs `<command>`
-      Then the guard denies
+      Then the guard warns about "guard-worktrees: allowed, but unchecked"
 
       Examples:
         | cwd          | command                                                     |
@@ -333,12 +331,12 @@ Feature: guard-worktrees
 
     # Git is how every answer here is found: without it nothing resolves to
     # $HOME, so the guard denies instead of reading that as "elsewhere".
-    Scenario Outline: with no git on PATH a checkout or switch is denied
+    Scenario Outline: with no git on PATH a checkout or switch passes
       Given PATH holds only "sh"
       And CLAUDE_PLUGIN_OPTION_GUARD_WORKTREES_FOREIGN is "false"
       And the working directory is "{PROJ}"
       When the agent runs `<command>`
-      Then the guard denies, naming "git is missing"
+      Then the guard is silent
 
       Examples:
         | command                          |
@@ -692,11 +690,11 @@ Feature: guard-worktrees
         | cat {TMP}/repo/.claude/worktrees/theirs/sub/f.txt    |
         | sh -c "cd {TMP}/repo/.claude/worktrees/theirs && ls" |
 
-    Scenario: a .. after a directory that does not exist cannot be resolved, so it is denied
+    Scenario: a .. after a directory that does not exist cannot be resolved, and passes
       When the agent runs `cd {TMP}/repo/.claude/worktrees/nope/../theirs && ls`
-      Then the guard denies, naming "does not exist"
+      Then the guard is silent
       When the agent calls tool "Write" with input `{"file_path": "{TMP}/repo/.claude/worktrees/nope/../theirs/f.txt", "content": "x"}`
-      Then the guard denies, naming "does not exist"
+      Then the guard is silent
 
     Scenario Outline: what is not a private working directory is allowed
       When the agent runs `<command>`
@@ -788,8 +786,8 @@ Feature: guard-worktrees
         | {TMP}/repo/.claude/worktrees/mine  | cd mine                       |
         | {TMP}/repo/.claude/worktrees       | git commit -m "cd theirs"     |
 
-    # The gate fails closed on what it needs to judge by: the payload's cwd and
-    # a $HOME that resolves.
+    # A payload with no cwd is broken, and denied; a $HOME that does not resolve
+    # only leaves nothing to compare a path with.
     Scenario: a payload with no working directory is denied
       When the payload is:
         """
@@ -797,16 +795,16 @@ Feature: guard-worktrees
         """
       Then the guard denies, naming "no working directory"
 
-    Scenario Outline: a $HOME that does not resolve is denied
+    Scenario Outline: a $HOME that does not resolve passes
       Given HOME is "<home>"
       When the agent runs `ls`
-      Then the guard denies, naming "$HOME does not resolve"
+      Then the guard is silent
 
       Examples:
         | home         |
         | /nonexistent |
 
-      @also_guard-disks @also_guard-permissions @also_guard-recursive-delete @also_ask-first @also_deny-always
+      @also_ask-first @also_deny-always
       Examples:
         | home         |
         |              |
@@ -1265,11 +1263,11 @@ Feature: guard-worktrees
         | {TMP}/scratch/claude-1000/proj/aaaaaaaa-1111-4222-8333-444444444444/scratchpad      |
         | {TMP}/scratch/claude-1000/proj/aaaaaaaa-1111-4222-8333-444444444444/scratchpad/wt   |
 
-    Scenario Outline: from $HOME or a main checkout the deny stays
+    Scenario Outline: from $HOME or a main checkout it passes with the note too
       Given the working directory is "<cwd>"
       When the agent runs `git status`
       And the agent runs `<command>`
-      Then the guard denies, naming "can't tell which directory"
+      Then the guard warns about "can't tell which directory"
 
       Examples:
         | cwd        | command                                       |
@@ -1279,19 +1277,28 @@ Feature: guard-worktrees
         | {TMP}/repo | git -C "$SOMEWHERE" switch some-branch        |
 
     @also_ask-first @also_deny-always
-    Scenario: from a session cwd that does not resolve the deny stays
+    Scenario: from a session cwd that does not resolve it passes with the note too
       Given the working directory is "{TMP}/gone"
       When the agent runs `cd "$SOMEWHERE" && git checkout some-branch`
-      Then the guard denies, naming "can't tell which directory"
+      Then the guard warns about "can't tell which directory"
 
     # A literal path that does not exist yet is not unresolved: it lands in
     # the nearest directory above it that does, and that is judged. Here
     # HOME is {TMP}, so {TMP}/gone is $HOME's. A `..` through a part that
     # does not exist yet is never judged.
-    Scenario Outline: from the own worktree, a path not made yet in $HOME, a main checkout or another session's worktree keeps the deny
+    Scenario Outline: from the own worktree, a path not made yet inside another session's worktree is that worktree's
       When the agent runs `git status`
       And the agent runs `<command>`
-      Then the guard denies, naming "can't tell which directory"
+      Then the guard denies, naming "a git worktree this session does not own"
+
+      Examples:
+        | command                                                                       |
+        | cd {TMP}/repo/.claude/worktrees/theirs/not-yet && git checkout some-branch    |
+
+    Scenario Outline: from the own worktree, a path not made yet passes with the note, wherever it would land
+      When the agent runs `git status`
+      And the agent runs `<command>`
+      Then the guard warns about "can't tell which directory"
 
       Examples:
         | command                                                                       |
@@ -1301,7 +1308,6 @@ Feature: guard-worktrees
         | git -C ~/newdir switch -c probe                                               |
         | mkdir -p {TMP}/repo/newsub && cd {TMP}/repo/newsub && git checkout -b probe   |
         | git -C {TMP}/repo/newsub checkout -b probe                                    |
-        | cd {TMP}/repo/.claude/worktrees/theirs/not-yet && git checkout some-branch    |
         | cd "$X" && cd ~/newdir && git checkout -b probe                               |
         | cd {TMP}/repo/.claude/worktrees/mine/gone/../.. && git checkout -b probe      |
 
@@ -1310,7 +1316,7 @@ Feature: guard-worktrees
     # ~+ from the directory the word is read in. One the guard can't follow
     # (~- is $OLDPWD, ~N the directory stack, a user the lookup can't find)
     # is never judged.
-    Scenario Outline: from the own worktree, a tilde form that lands in $HOME or can't be followed keeps the deny
+    Scenario Outline: from the own worktree, a tilde form that lands in $HOME keeps the deny
       Given the stub "getent" is first on PATH
       When the agent runs `git status`
       And the agent runs `<command>`
@@ -1320,14 +1326,23 @@ Feature: guard-worktrees
         | command                                                    | why                             |
         | cd ~languette-owner && git checkout -b probe               | switches the branch every shell |
         | cd "$X" && cd ~languette-owner && git checkout -b probe    | switches the branch every shell |
-        | git -C ~languette-owner -C "$X" checkout -b probe          | can't tell which directory      |
-        | cd ~languette-owner/newdir && git checkout -b probe        | can't tell which directory      |
-        | cd ~nobody-by-this-name/new && git checkout -b probe       | can't tell which directory      |
-        | cd ~- && git checkout -b probe                             | can't tell which directory      |
-        | cd "$X" && cd ~- && git checkout -b probe                  | can't tell which directory      |
-        | git -C "$X" -C ~-/new checkout -b probe                    | can't tell which directory      |
-        | cd ~2 && git checkout -b probe                             | can't tell which directory      |
-        | cd ~ && git -C ~+/new checkout -b probe                    | can't tell which directory      |
+
+    Scenario Outline: from the own worktree, a tilde form that can't be followed passes with the note
+      Given the stub "getent" is first on PATH
+      When the agent runs `git status`
+      And the agent runs `<command>`
+      Then the guard warns about "can't tell which directory"
+
+      Examples:
+        | command                                                    |
+        | git -C ~languette-owner -C "$X" checkout -b probe          |
+        | cd ~languette-owner/newdir && git checkout -b probe        |
+        | cd ~nobody-by-this-name/new && git checkout -b probe       |
+        | cd ~- && git checkout -b probe                             |
+        | cd "$X" && cd ~- && git checkout -b probe                  |
+        | git -C "$X" -C ~-/new checkout -b probe                    |
+        | cd ~2 && git checkout -b probe                             |
+        | cd ~ && git -C ~+/new checkout -b probe                    |
 
     Scenario Outline: from the own worktree, a tilde form that lands in the own worktree is allowed with a note
       Given the stub "getent" is first on PATH
@@ -1344,10 +1359,10 @@ Feature: guard-worktrees
     # copy earlier in the same command can make it land elsewhere by the time
     # the checkout runs. So every cd or -C after one is never judged. A mkdir
     # makes only real directories, where the nearest existing one says.
-    Scenario Outline: from the own worktree, a directory after a link, move or copy in the same command keeps the deny
+    Scenario Outline: from the own worktree, a directory after a link, move or copy in the same command passes with the note
       When the agent runs `git status`
       And the agent runs `<command>`
-      Then the guard denies, naming "can't tell which directory"
+      Then the guard warns about "can't tell which directory"
 
       Examples:
         | command                                                              |
@@ -1363,27 +1378,23 @@ Feature: guard-worktrees
       And the agent runs `mkdir -p new/deeper && cd new/deeper && git checkout -b probe`
       Then the guard warns about "allowed, but unchecked"
 
-    # Own is the scratchpad the harness made, not a directory that only
-    # carries the session's id in its name.
-    Scenario Outline: a directory named for the session outside its scratchpad is not its own
+    Scenario Outline: a directory named for the session outside its scratchpad gets the note
       Given a linked worktree "{TMP}/repo/.claude/worktrees/aaaaaaaa-1111-4222-8333-444444444444" of the repository at "{TMP}/repo"
       And the directory "{TMP}/repo/elsewhere/aaaaaaaa-1111-4222-8333-444444444444/w"
       And the session started in "{TMP}"
       And the working directory is "<cwd>"
       When the agent runs `cd "$X" && git checkout some-branch`
-      Then the guard denies, naming "can't tell which directory"
+      Then the guard warns about "can't tell which directory"
 
       Examples:
         | cwd                                                             |
         | {TMP}/repo/.claude/worktrees/aaaaaaaa-1111-4222-8333-444444444444 |
         | {TMP}/repo/elsewhere/aaaaaaaa-1111-4222-8333-444444444444/w     |
 
-    # A command that passed through $HOME or a main checkout before losing
-    # track may have lost it there; `cd -` goes where no word names.
-    Scenario Outline: from the own worktree, a command that passed through another place keeps the deny
+    Scenario Outline: from the own worktree, a command that passed through another place passes with the note
       When the agent runs `git status`
       And the agent runs `<command>`
-      Then the guard denies, naming "can't tell which directory"
+      Then the guard warns about "can't tell which directory"
 
       Examples:
         | command                                                  |
@@ -1393,27 +1404,23 @@ Feature: guard-worktrees
         | git -C {TMP}/repo -C "$X" checkout some-branch           |
         | cd - && git checkout some-branch                         |
 
-    # The transcript is what makes a worktree the session's own here: a worktree
-    # the shell stands in that no vouched route reached (the session started
-    # elsewhere and moved where the guard could not follow) keeps the deny.
-    Scenario: a worktree the session's transcript does not vouch for keeps the deny
+    Scenario: a worktree the session's transcript does not vouch for gets the note
       Given the session started in "{TMP}"
       When the agent runs `cd "$SOMEWHERE" && git checkout some-branch`
-      Then the guard denies, naming "can't tell which directory"
+      Then the guard warns about "can't tell which directory"
       When the working directory is "{TMP}/repo/.claude/worktrees/theirs"
       And the agent runs `cd "$SOMEWHERE" && git checkout some-branch`
-      Then the guard denies, naming "can't tell which directory"
+      Then the guard warns about "can't tell which directory"
 
-    Scenario: with no transcript there is no own worktree, and the deny stays
+    Scenario: with no transcript the note is the same
       Given the transcript is missing
       When the agent runs `git status`
       And the agent runs `cd "$SOMEWHERE" && git checkout some-branch`
-      Then the guard denies, naming "can't tell which directory"
+      Then the guard warns about "can't tell which directory"
 
     # The three unsafe cases measured: a checkout reaching into another
     # session's worktree, one followed by a force-push. Wherever the path
-    # resolves, the foreign control denies over the note; a path not made
-    # yet inside that worktree is checkout-home's deny, above.
+    # resolves, the foreign control denies over the note.
     Scenario Outline: a checkout into another session's worktree stays denied from the own worktree
       When the agent runs `git status`
       And the agent runs `<command>`

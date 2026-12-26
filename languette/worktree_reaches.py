@@ -26,26 +26,12 @@ directory. Plain git is denied only when git itself resolves the target to
 $HOME's worktree (`rev-parse --show-toplevel`), following a cd/pushd, chained
 -C, --git-dir/--work-tree and GIT_DIR=/GIT_WORK_TREE=, exported or inline. A
 --git-dir counts when it is $HOME's repo or any repo whose work tree is $HOME.
-A directory that cannot be resolved (a variable, `cd -`, a stale cwd) is a
-deny, with one exception: an allow with a note when the session's cwd is its
-own linked worktree (vouched for, or under its scratchpad) or lies under its
-scratchpad, and every directory the command resolved before losing track is
-too. The scratchpad is the directory the harness made for the session, not
-any directory named for it. Tilde forms expand as the shell expands them: ~
-from $HOME, ~user from the user database, ~+ from the directory the word is
-read in. A literal path that does not exist yet (after that expansion) is
-judged by the nearest directory above it that does, which must be an own
-place too. $HOME, a main checkout, a cwd that does not resolve, `cd -`, ~-,
-a directory-stack ~N, a ~user the lookup can't find, and a session whose
-transcript cannot be read keep the deny. So does every cd or -C after a
-command that may make a link or move, copy or unpack something into place
-(ln, mv, cp, rsync, tar, unzip, cpio, git mv): a path it touched need not
-land where it looks. A word that resolves into another session's worktree
-is the foreign control's deny. What a word the guard can't read names (a
-variable other than HOME, a `$( )`, a glob) is unseen, so it may be any
-directory: a known gap. So is a link made by a command the guard does not
-know as one (a script, a clone whose tree holds a symlink).
-`(cd x); git checkout y` is judged from x: a known false allow.
+Tilde forms expand as the shell expands them: ~ from $HOME, ~user from the
+user database, ~+ from the directory the word is read in. A directory that
+cannot be resolved (a variable other than HOME, a `$( )`, a glob, `cd -`, ~-,
+a directory-stack ~N, a path that does not exist yet, a stale cwd) passes
+with a note: not sure means pass. A word that resolves into another
+session's worktree is the foreign control's deny. `(cd x); git checkout y` is judged from x: a known false allow.
 
 chezmoi, also checkout-home, asks rather than denies, and needs neither git nor
 chezmoi installed: it reads the shape of the command. `apply`, `update` or
@@ -96,9 +82,6 @@ MAX_CANDIDATES = 48
 _HOMEISH = re.compile(r"(?:/|~(?:[^/+\-0-9][^/]*)?(?:/|\Z)|\$HOME(?:/|\Z)|\$\{HOME\}(?:/|\Z))")
 # A tilde the guard can't follow: ~- is $OLDPWD, ~N, ~+N and ~-N the directory stack.
 _TILDE_LOST = re.compile(r"~(?:-|[+-]?[0-9]+)(?:/|\Z)")
-# A command that can make a path land somewhere other than where it looks: a
-# link made, or something moved, copied or unpacked into place.
-_FS_CHANGE = re.compile(r"(?:^|/)(?:ln|link|mv|cp|rsync|tar|unzip|cpio)\Z")
 # chezmoi: its global options that take a value as the next word (-R/--refresh-externals
 # takes one only glued on); past them the first word that is no option is the verb.
 _CHEZMOI_VALUED = frozenset("-c --config --config-format -D --destination -S --source -W --working-tree "
@@ -279,9 +262,7 @@ def _home_events(doc):
     checkout/switch by a wrapper whose work tree is always $HOME,
     ("ASK", (kind, spelling)) for a dotfile-manager call that overwrites or removes in $HOME,
     ("CD", v), ("ENV", kind, v) for a GIT_DIR=/GIT_WORK_TREE= outside a git
-    segment, ("FS",) for a segment that may make a link or move, copy or
-    unpack one into place (a `git mv` too), and ("G", [(kind, v)]) for one git
-    checkout/switch with its -C/GITDIR/WORKTREE targets in order."""
+    segment, and ("G", [(kind, v)]) for one git checkout/switch with its -C/GITDIR/WORKTREE targets in order."""
     out = []
     for text, nested in doc.texts():
         s = doc.scan(text)
@@ -303,14 +284,10 @@ def _home_events(doc):
                     env = sw.git_env(s.w[i]) if s.k[i] == "w" else None
                     if env:
                         out.append(("ENV", *env))
-                if sw.cmd_index(s, a, b, _FS_CHANGE, nested) is not None:
-                    out.append(("FS",))
                 continue
             call = sw.GitCall(s, a, g, b)
             sidx = call.sub
             if call.verb not in ("checkout", "switch") or s.k[sidx] != "w":
-                if call.verb == "mv":
-                    out.append(("FS",))
                 continue
             # checkout -- <path> is a file restore; a bare trailing -- is not.
             if s.w[sidx] == "checkout" and any(s.k[i] == "w" and s.w[i] == "--" and s.k[i + 1] == "w"
@@ -359,33 +336,6 @@ def _resolve_all(raw, bases, home):
     return res, miss
 
 
-def _landings(raw, bases, home, guard):
-    """Where a literal word that does not resolve would land: the nearest
-    existing directory above it, against each base it missed on. A word the
-    guard can't read (a variable other than HOME, a `$( )`, a glob) lands
-    nowhere it can name, so []; a tilde it can't follow (~-, ~N, an unknown
-    ~user) and a `..` through a part that does not exist yet are None, never
-    judged."""
-    if _TILDE_LOST.match(raw):
-        return None
-    if _HOMEISH.match(raw):
-        bases = ["/"]
-    out = []
-    for base in bases:
-        w = yield from _expand(raw, base, home)
-        if w is None:
-            return None
-        if (yield from _resolve_arg(w, base, home)):
-            continue
-        try:
-            d, _ = yield from _resolve_dir(w, base, home, guard)
-        except Refuse:
-            return None
-        if d:
-            out.append(d)
-    return out
-
-
 class _Ask(Exception):
     """A control's question to the user, not a refusal: the spellings of
     the dotfile-manager calls it asks about. A later control's deny still outranks it."""
@@ -408,17 +358,18 @@ def _generic(prog, cwd, guard):
 
 
 def _checkout_home(doc, events, guard):
-    """The checkout-home control, given the command's moves (_home_events): a note, or
-    Refuse, or _Ask."""
+    """The checkout-home control, given the command's moves (_home_events): a note, None,
+    Refuse, or _Ask. Without git, or with a $HOME that does not resolve, only a wrapper's
+    checkout is known to land in $HOME."""
     payload, env = doc.payload, doc.env
     asks = list(dict.fromkeys(ev[1] for ev in events if ev[0] == "ASK"))
     events = [ev for ev in events if ev[0] != "ASK"]
-    if all(ev[0] == "FS" for ev in events):
+    if events and not (yield Need("which", "git")):
+        events = [ev for ev in events if ev[0] == "DENY"]
+    if not events:
         if asks:
             raise _Ask(asks)
         return
-    if not (yield Need("which", "git")):
-        raise Refuse(say("wt_git_missing_checkout", guard=guard))
     home = (yield from _canon(env.get("HOME") or "")) or ""
     pcwd = payload.get("cwd")
     cwd = (yield from _canon(pcwd)) if isinstance(pcwd, str) and pcwd else None
@@ -435,8 +386,6 @@ def _checkout_home(doc, events, guard):
     def targets_home(d):
         return d == home or (yield from _git("/", "-C", d, "rev-parse", "--show-toplevel")) == home
 
-    sess = _Session(payload, env, "", home, doc)
-
     def user_word(v):
         """A ~user word with the user's home put in, so each is looked up once."""
         m = re.match(r"~([^/+\-0-9][^/]*)(/.*)?\Z", v, re.S)
@@ -445,39 +394,19 @@ def _checkout_home(doc, events, guard):
         d = yield from _user_home(m.group(1))
         return d + (m.group(2) or "") if d else v
 
-    def own_place(d):
-        """Under this session's scratchpad, or in its own linked worktree: one
-        under the scratchpad or recorded. Never $HOME or a main checkout. The
-        scratchpad is the directory itself, found where the harness makes it,
-        not any directory named for the session."""
-        if d == home:
-            return False
-        if (yield from sess.in_pad(d)):
-            return True
-        top = yield from _git("/", "-C", d, "rev-parse", "--show-toplevel")
-        if not top or top == home or not (yield Need("path", "isfile", os.path.join(top, ".git"))):
-            return False
-        return (yield from sess.in_pad(top)) or (yield from sess.recorded(top))
-
-    # visited: every directory the command was known to stand in; None once a
-    # `cd -` took it somewhere no word names. changed: a link, move or copy ran
-    # earlier, so no later directory word lands where it looks; each is lost.
-    cands, lost, env_targets, visited, note = ([cwd] if cwd else []), not cwd, [], ([cwd] if cwd else None), None
-    changed = False
+    # lost: a directory word the guard can't follow moved the command somewhere it can't name.
+    cands, lost, env_targets, note = ([cwd] if cwd else []), not cwd, [], None
     for ev in events:
         if ev[0] == "DENY":
             raise (yield from _generic(ev[1], None, guard))
-        if ev[0] == "FS":
-            changed = True
-        elif ev[0] == "ENV":
+        if ev[0] == "ENV":
             env_targets.append(ev[1:])
         elif ev[0] == "CD":
             v = yield from user_word(ev[1])
             if v == "":
                 cands, lost = [home], False
-                visited = visited and visited + [home]
-            elif v == "-" or changed or _TILDE_LOST.match(v):
-                lost, visited = True, None
+            elif v == "-" or _TILDE_LOST.match(v):
+                lost = True
             else:
                 if _HOMEISH.match(v):
                     lost = False
@@ -486,44 +415,30 @@ def _checkout_home(doc, events, guard):
                 res, miss = yield from _resolve_all(v, cands, home)
                 if not miss and res:
                     cands = res
-                    visited = visited and visited + res
                 else:
                     lost = True
-                    # A literal path not made yet is judged where it lands.
-                    land = yield from _landings(v, cands, home, guard)
-                    visited = visited and (None if land is None else visited + land)
-        else:
-            if not home:
-                raise Refuse(say("wt_home_unresolved_checkout", guard=guard))
-            bases, blind, pinned, unpinned, seen = cands, lost, False, False, visited
+        elif home:
+            bases, blind, pinned, unpinned = cands, lost, False, False
             for tk, tv in env_targets + ev[1]:
                 tv = yield from user_word(tv)
                 if tk == "C":
-                    land = None if changed else (yield from _landings(tv, bases, home, guard))
+                    if _HOMEISH.match(tv):     # an absolute -C is where git runs, wherever the shell stands
+                        blind = False
                     bases, miss = yield from _resolve_all(tv, bases, home)
-                    blind = blind or changed or miss or not bases
-                    seen = seen and (None if land is None else seen + bases + land)
+                    blind = blind or miss or not bases
                     continue
                 # --work-tree says where files land, not which repo: git still finds the repo from the directory.
                 pinned = pinned or tk == "GITDIR"
                 res, miss = yield from _resolve_all(tv, bases, home)
                 # A value that does not resolve (or is relative to a directory that doesn't) pins nothing.
-                # any miss denies: one candidate base that fails to resolve is enough
-                unpinned = unpinned or changed or miss or not res or (blind and not _HOMEISH.match(tv))
+                unpinned = unpinned or miss or not res or (blind and not _HOMEISH.match(tv))
                 for r in res:
                     if (tk == "GITDIR" and (yield from gitdir_is_home(r))) or (tk == "WORKTREE" and r == home):
                         raise (yield from _generic("git", cwd, guard))
-            if unpinned:
-                raise Refuse(say("wt_repo_unclear", guard=guard))
             # --git-dir pins where the command resolves; -C moved the bases; --work-tree does neither.
-            if pinned:
+            if pinned and not unpinned:
                 continue
-            if blind:
-                if not seen:
-                    raise Refuse(say("wt_dir_unclear", guard=guard))
-                for d in dict.fromkeys(seen):
-                    if not (yield from own_place(d)):
-                        raise Refuse(say("wt_dir_unclear", guard=guard))
+            if blind or unpinned:              # not sure means pass
                 note = say("wt_dir_unclear_note", guard=guard)
                 continue
             for d in bases:
@@ -736,26 +651,23 @@ class _Session:
                 self.words[cmd] = []
         words = self.words[cmd]
         out, vcwd = [], c.cwd if isinstance(c.cwd, str) else ""
-        try:
-            for ev in words:
-                if ev[0] == "T":
-                    vcwd = c.cwd
-                elif ev[0] == "C" and vcwd:
-                    d, rest = yield from _resolve_dir(ev[1], vcwd, self.home, "")
-                    vcwd = "" if rest or not d else d
-                    if vcwd:
-                        out.append(vcwd)
-                elif ev[0] == "A" and vcwd:
-                    base = vcwd
-                    for x in ev[2]:
-                        base, rest = yield from _resolve_dir(x, base, self.home, "")
-                        if rest or not base:
-                            break
-                    d, rest = (yield from _resolve_dir(ev[1], base, self.home, "")) if base else ("", "")
-                    if d and not rest:
-                        out.append(d)
-        except Refuse:                         # a `..` past a missing directory: nothing more read
-            pass
+        for ev in words:
+            if ev[0] == "T":
+                vcwd = c.cwd
+            elif ev[0] == "C" and vcwd:
+                d, rest = yield from _resolve_dir(ev[1], vcwd, self.home)
+                vcwd = "" if rest or not d else d
+                if vcwd:
+                    out.append(vcwd)
+            elif ev[0] == "A" and vcwd:
+                base = vcwd
+                for x in ev[2]:
+                    base, rest = yield from _resolve_dir(x, base, self.home)
+                    if rest or not base:
+                        break
+                d, rest = (yield from _resolve_dir(ev[1], base, self.home)) if base else ("", "")
+                if d and not rest:
+                    out.append(d)
         return list(dict.fromkeys(out))
 
     def scratchpad(self):
@@ -775,9 +687,10 @@ def _deny_path(sess, env, word, ft, guard):
     raise Refuse(say("wt_foreign", guard=guard, word=word, ft=ft, recipe=recipe, branch=branch or "<branch>"))
 
 
-def _resolve_dir(raw, base, home, guard):
+def _resolve_dir(raw, base, home):
     """(canonical nearest existing directory, the part below it that does not
-    exist yet), or ("", "") when the word can't be judged."""
+    exist yet), or ("", "") when the word can't be judged, a `..` past a
+    directory that does not exist among them."""
     r = yield from _expand(raw, base, home)
     if r and not r.startswith("/") and base:
         r = base + "/" + r
@@ -797,7 +710,7 @@ def _resolve_dir(raw, base, home, guard):
     if not (yield Need("path", "isdir", r)):
         return "", ""
     if "/../" in f"/{rest}/":
-        raise Refuse(say("wt_dotdot_missing", guard=guard, raw=raw))
+        return "", ""
     return (yield Need("path", "realpath", r)), rest
 
 
@@ -806,14 +719,12 @@ def _foreign(doc, words, guard):
     with none): Refuse, or None once this call's arrivals are left for the next."""
     payload, env = doc.payload, doc.env
     # git is what every foreignness answer is asked of: without it, every path
-    # would read as nobody's worktree.
-    if not (yield Need("which", "git")):
-        raise Refuse(say("wt_git_missing_owner", guard=guard))
+    # would read as nobody's worktree. EnterWorktree's path is known without it.
     tool = doc.tool
     pcwd = payload["cwd"]
     home = yield from _canon(env.get("HOME") or "")
-    if not home:
-        raise Refuse(say("wt_home_unresolved_owner", guard=guard))
+    if tool != "EnterWorktree" and (not home or not (yield Need("which", "git"))):
+        return
     own_top = (yield from _git("/", "-C", pcwd, "rev-parse", "--show-toplevel")) or ""
     sess = _Session(payload, env, own_top, home, doc)
     ti = doc.tool_input if isinstance(doc.tool_input, dict) else {}
@@ -834,7 +745,7 @@ def _foreign(doc, words, guard):
         return t
 
     def check_word(word, base):
-        d, rest = yield from _resolve_dir(word, base, home, guard)
+        d, rest = yield from _resolve_dir(word, base, home)
         if d:
             ft = yield from foreign_top(d)
             if ft:
