@@ -533,7 +533,8 @@ def _init_ran(s, segs, i, j):
         return True
     heads = [None if c is None else s.w[c] for c in (sw.seg_cmd(s, a, b) for a, b in segs[:i])]
     return (set(ops[k]) <= {";", "\n"} and all(h in _SETUP for h in heads[k:])
-            and not any(h in _COMPOUND for h in heads) and not any(set(op) & set("(){}`") for op in ops[:i]))
+            and not any(h in _COMPOUND for h in heads) and not any(set(op) & set("(){}`") for op in ops[:i])
+            and not any(re.search(r"(?<![&|])&(?!&)", op) for op in ops[i + 1:j + 1]))
 
 
 def _made(doc, s, a, b):
