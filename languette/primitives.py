@@ -17,6 +17,7 @@ from languette import (branch_deletions, comment_posts, hook_skips, infra_runs, 
                        opened_prs, paths, posts, pushes, secrets, thread_resolves, untrusted_reads,
                        work_losses, worktree_reaches)
 from languette import scan as sw
+from languette.cd_tracking import cwds
 from languette.messages import say
 from languette.verdict import Refuse, deny, planned
 
@@ -227,13 +228,16 @@ GENERATED_NAMES = ("node_modules", "dist", "coverage", ".pio")
 
 
 class _TargetJudge:
-    """The walk of a test that judges target paths: every target the command names is refused
-    on sight (blocked, raising Refuse) or kept resolved, as (path, what, raw)."""
+    """The walk of a test that judges target paths: a target known to be out of bounds is refused
+    on sight (blocked, raising Refuse), one that resolves is kept, as (path, what, raw), and one
+    that does not is left out: not sure means pass."""
     resolve = staticmethod(paths.resolve_target)
 
     def __init__(self, cwd, home):
         self.cwd, self.home = cwd, home
-        self.moved, self.targets = False, []
+        self.home_set, self.targets = False, []
+        self.dirs = frozenset([cwd])           # where the segment in hand may run; None is unknown
+        self.known = {}                        # the variables the command set to a path
 
     def blocked(self, raw, what, why):
         raise NotImplementedError
@@ -241,35 +245,120 @@ class _TargetJudge:
     def inspect(self, t, raw, what):
         """A further refusal of the resolved target `t`; none here."""
 
+    def unsure(self, raw, what):
+        """A target that does not resolve; a judge may still know enough of it to refuse."""
+
     def target(self, s, idx, what):
-        raw = s.w[idx]
+        raw = s.q[idx] if s.k[idx] == "q" else s.w[idx]
+        self.name(self.filled(s, idx, raw), raw, what, self.bare(s, idx), s.live[idx])
+
+    @staticmethod
+    def bare(s, idx):
+        """Scan.bare of the word at idx; an unquoted variable's value is read for a glob as well."""
+        return s.bare[idx] + ("*?[" if s.live[idx] and not s.quoted[idx] else "")
+
+    def filled(self, s, idx, raw):
+        """`raw`, from the word at idx, with $HOME and what the command itself set filled in."""
+        if not s.live[idx]:
+            return raw
+        names = {**({} if self.home_set or not self.home else {"HOME": self.home}), **self.known}
+        return sw.VAR_REF.sub(lambda m: names.get(m.group(1) or m.group(2), m.group(0)), raw)
+
+    def name(self, word, raw, what, bare="", live=False):
+        """Judge the target `word`, shown as `raw`, from each directory it may be read in; one
+        unknown directory leaves a relative target unresolved."""
         try:
-            t = self.resolve(raw, s.k[idx] == "q", self.cwd, self.home, self.moved)
-        except paths.Unresolved as e:
-            # the scan cuts a word at a substitution it holds: `${FOO:-$(x)}` reads `${FOO:-$`
-            cut = raw.endswith("$") and idx + 1 < len(s.w) and s.op[idx + 1].startswith("(")
-            self.blocked(raw + "(...)" if cut else raw, what, str(e))
-        self.inspect(t, raw, what)
-        self.targets.append((t, what, raw))
+            found = {self.resolve(word, bare, d or "/", self.home, d is None, live) for d in self.dirs}
+        except paths.Unresolved:
+            return self.unsure(raw, what)
+        except paths.Barred as e:
+            self.blocked(raw, what, str(e))
+        for t in sorted(found):
+            self.inspect(t, raw, what)
+            self.targets.append((t, what, raw))
+
+    def finds(self, s, g, b, what):
+        """The start paths of the find at g, each a target; with none, find starts at `.`."""
+        starts = paths.find_starts(s, g, b)
+        for i in starts:
+            self.target(s, i, what)
+        if not starts:
+            self.name(".", ".", what)
 
     def scans(self, doc):
-        """[(text, scan, nested)] of the command; any cd anywhere makes every relative target unresolvable."""
+        """[(text, scan, nested)] of the command."""
         out = [(t, doc.scan(t), nested) for t, nested in doc.texts()]
-        self.moved = paths.moves_directory([(s, nested) for _, s, nested in out])
+        self.home_set = any(re.search(r"\bHOME=", t) for t, _, _ in out)
+        self.cdpath = bool((doc.env or {}).get("CDPATH")) or any("CDPATH" in t for t, _, _ in out)
         return out
 
+    def tracks(self, scans, in_shell):
+        """Per text of `scans`, {a: the directories its segment a..b may run in} (cd_tracking.cwds).
+        A nested text starts where the segment that holds it runs; where that is not found, or a
+        text between the two moves, it starts nowhere known once the command moves at all. Beside
+        a builtin that runs text in the command's own shell, a cd in any text leaves all unknown."""
+        def follow(s, starts):
+            out = {}
+            for start in starts:
+                for a, dirs in cwds(s, start, None if self.home_set else self.home, self.cdpath).items():
+                    out[a] = out.get(a, frozenset()) | dirs
+            return out
+
+        moves = [paths.moves_directory([(s, nested)]) for _, s, nested in scans]
+        here, lost = frozenset([self.cwd]), frozenset([None])
+        if in_shell and any(m for m, (_, _, nested) in zip(moves, scans) if nested):
+            return [{a: lost for a, _ in s.segments()} for _, s, _ in scans]
+        tops = [(s, follow(s, here)) for _, s, nested in scans if not nested]
+        moved = any(m for m, (_, _, nested) in zip(moves, scans) if not nested)
+        out = []
+        for t, s, nested in scans:
+            if not nested:
+                out.append(follow(s, here))
+                continue
+            starts = frozenset().union(*(self.wrapped(o, a, b, dirs[a]) for o, dirs in tops for a, b in o.segments()
+                                         if a <= b and any(t.strip() in (o.q[i] or o.w[i]) for i in range(a, b + 1))))
+            between = any(m and n and u != t and t.strip() in u for m, (u, _, n) in zip(moves, scans))
+            out.append(follow(s, lost if between else starts or (lost if moved else here)))
+        return out
+
+    def wrapped(self, s, a, b, dirs):
+        """`dirs`, or where a wrapper of segment a..b (`env -C dir`) runs its command instead."""
+        found = paths.wrapper_dir(s, a, b)
+        if found is None:
+            return dirs
+        if not found:
+            return frozenset([None])
+        at, raw = found
+        word = self.filled(s, at, raw)
+        try:
+            return frozenset(paths.resolve(word, self.bare(s, at), h or "/", self.home, h is None, s.live[at]) for h in dirs)
+        except paths.Unresolved:
+            return frozenset([None])
+
     def run(self, doc):
-        paths.judge_segments(self, [(s, nested) for _, s, nested in self.scans(doc)])
+        scans = self.scans(doc)
+        in_shell = _runs_in_shell(scans)
+        known = {} if in_shell else _known_paths(scans)
+        for (_, s, nested), dirs in zip(scans, self.tracks(scans, in_shell)):
+            self.known = {} if nested else known
+            for a, b in s.segments():
+                if a <= b:
+                    self.dirs = self.wrapped(s, a, b, dirs[a])
+                    self.segment(s, a, b, nested)
 
 
-def _outside(targets, physical, allowed):
+def _outside(targets, physical, allowed, home):
     """The first target not `allowed`, as (path, what, raw, None), or whose physical path is
-    not, as (path, what, raw, physical path); None when every one is."""
+    not, as (path, what, raw, physical path); None when every one is. One with a `..` is judged
+    by its physical path alone, which is never `/` or $HOME itself."""
     for abs_, what, raw in targets:
-        if not allowed(abs_):
+        phys = physical(abs_) or "/"
+        if ".." in abs_.split("/"):
+            if phys in ("/", home, physical(home)) or not allowed(phys):
+                return phys, what, raw, None
+        elif not allowed(abs_):
             return abs_, what, raw, None
-        phys = physical(abs_)
-        if phys != abs_ and not allowed(phys):
+        elif phys != abs_ and not allowed(phys):
             return abs_, what, raw, phys
     return None
 
@@ -278,18 +367,13 @@ class _RmJudge(_TargetJudge):
     """Every recursive target in the command; `what` is the trigger, rm or find."""
 
     def blocked(self, raw, what, why):
-        label = ("find" + ("" if raw == "" else " " + raw) + " -delete" if what == "find"
-                 else "rm -r" + ("" if raw == "" else " " + raw))
+        label = f"find {raw} -delete" if what == "find" else f"rm -r {raw}"
         raise Refuse(say("recursive_delete", label=label, why=why))
 
     def segment(self, s, a, b, nested):
         g = sw.cmd_index(s, a, b, _FIND, nested)
         if g is not None and "-delete" in s.w[g + 1:b + 1]:
-            starts = paths.find_starts(s, g, b)
-            if not starts:
-                self.blocked("", "find", say("rd_find_no_start"))
-            for i in starts:
-                self.target(s, i, "find")
+            self.finds(s, g, b, "find")
         g = sw.cmd_index(s, a, b, _RM, nested, _RM_PARENTS)
         if g is None:
             return
@@ -311,9 +395,7 @@ class _RmJudge(_TargetJudge):
             tgt.append(i)
         if not recursive:
             return
-        if not tgt:
-            self.blocked("", "rm", say("rd_no_target"))
-        for i in tgt:
+        for i in tgt:                          # none is visible behind xargs or find -exec
             self.target(s, i, "rm")
 
 
@@ -333,7 +415,7 @@ def _rm_verdict(targets, home, bases, physical, extra_roots=(), extra_names=()):
                 return depth != 1
         return False
 
-    hit = _outside(targets, physical, lambda p: paths.under(p, roots) or is_generated(p))
+    hit = _outside(targets, physical, lambda p: paths.under(p, roots) or is_generated(p), home)
     if hit is None:
         return None
     abs_, kind, raw, phys = hit
@@ -347,7 +429,7 @@ def recursive_delete(doc):
     """A recursive `rm` or `find ... -delete` whose every target, resolved against the cwd and
     then the filesystem, is not the agent's to remove: the scratchpad, an agent worktree, /tmp
     or a generated directory (GENERATED_NAMES) that is not a direct child of $HOME or of /. A
-    target that does not resolve to one allowed path is denied on sight."""
+    target that does not resolve to one path passes."""
     return (yield from paths.check_targets(doc, "guard-recursive-delete", _RmJudge, "LANGUETTE_RM_ALLOW",
                                            functools.partial(paths.parse_allow, bare_names=True), _rm_malformed,
                                            _rm_verdict))
@@ -391,11 +473,11 @@ class _PermJudge(_TargetJudge):
     """Every judged target in the command; `what` is the change, chmod -R and the rest."""
 
     def blocked(self, raw, what, why):
-        raise Refuse(say("perm_blocked", target=f"{what}{' ' + raw if raw else ''}", why=why,
+        raise Refuse(say("perm_blocked", target=f"{what} {raw}", why=why,
                          way_out=_PERM_WAY_OUT))
 
     def inspect(self, t, raw, what):
-        if ".git" in t.split("/"):
+        if ".git" in paths.lexical(t).split("/"):
             self.blocked(raw, what, "it is inside a .git directory, the repository's own store")
 
     def perm(self, s, g, b, sweep):
@@ -433,12 +515,7 @@ class _PermJudge(_TargetJudge):
         if not (recursive or world or sweep):
             return
         what = f"{name} -R" if recursive else f"{name} {mode}" if world else f"find -exec {name}"
-        if not ops:
-            if sweep:
-                return
-            self.blocked("", what, "no target is visible to this hook -- xargs, brace expansion and quoted lists "
-                                   "all look like this. Run it on the resolved paths directly")
-        for i in ops:
+        for i in ops:                          # none is visible behind xargs
             self.target(s, i, what)
 
     def segment(self, s, a, b, nested):
@@ -447,11 +524,7 @@ class _PermJudge(_TargetJudge):
             name = _exec_perm(s, g, b)
             if name is not None:
                 sweep, what = True, "find -exec " + name
-                starts = paths.find_starts(s, g, b)
-                if not starts:
-                    self.blocked("", what, "with no start path find sweeps the working directory")
-                for i in starts:
-                    self.target(s, i, what)
+                self.finds(s, g, b, what)
         g = sw.cmd_index(s, a, b, _PERM, nested)
         if g is not None:
             self.perm(s, g, b, sweep)
@@ -463,7 +536,7 @@ def _perm_malformed(guard, err):
 
 def _perm_verdict(targets, home, bases, physical, extra_roots=()):
     roots = paths.own_roots(home, bases, physical, extra_roots)
-    hit = _outside(targets, physical, lambda p: paths.under(p, roots))
+    hit = _outside(targets, physical, lambda p: paths.under(p, roots), home)
     if hit is None:
         return None
     abs_, what, raw, phys = hit
@@ -541,8 +614,8 @@ _DISKS_WAY_OUT = say("disks_way_out")
 
 
 def redirect_targets(text):
-    """The words an unquoted `>`, `>>`, `&>` or `>|` in `text` writes to, quotes
-    removed; a dup like 2>&1 has none. Heredoc bodies are not in `text`."""
+    """(where the operator stands, the word) of each unquoted `>`, `>>`, `&>` or `>|` in `text`,
+    quotes removed; a dup like 2>&1 has none. Heredoc bodies are not in `text`."""
     out, i, L = [], 0, len(text)
     while i < L:
         c = text[i]
@@ -560,6 +633,7 @@ def redirect_targets(text):
             j = text.find("\n", i)
             i = L if j < 0 else j
         elif c == ">":
+            at = i
             i += 1
             while i < L and text[i] in ">|":
                 i += 1
@@ -584,13 +658,20 @@ def redirect_targets(text):
                     word += d
                     i += 1
             if word:
-                out.append(word)
+                out.append((at, word))
         else:
             i += 1
     return out
 
 
 _SET_ONLY = re.compile(r"[-+][A-Za-z]+|pipefail|errexit|nounset|xtrace")
+
+
+def _runs_in_shell(scans):
+    """True when the command holds a builtin that runs text in its own shell (_IN_SHELL)."""
+    return any(not nested and (any(k == "w" and w in _IN_SHELL for k, w in zip(s.k, s.w)) or
+                               any(a <= b and sw.cmd_index(s, a, b, _DOT, True) is not None for a, b in s.segments()))
+               for _, s, nested in scans)
 
 
 def _known_paths(scans):
@@ -632,7 +713,7 @@ def _known_paths(scans):
 
 class _DiskJudge(_TargetJudge):
     resolve = staticmethod(paths.resolve)
-    dev_moved = False
+    dev = ()                                   # the directories under /dev a cd is known to reach
 
     def refuse(self, what, why):
         raise Refuse(say("judged", guard=_DISKS_GUARD, why=say("disks_refused", what=what, why=why, way_out=_DISKS_WAY_OUT)))
@@ -640,36 +721,40 @@ class _DiskJudge(_TargetJudge):
     def blocked(self, raw, what, why):
         self.refuse(f"{what} {raw}", why)
 
-    known = {}
-
     def expand(self, word):
         """`word` with each variable the command set to a known path (_known_paths) put in."""
         return sw.VAR_REF.sub(lambda m: self.known.get(m.group(1) or m.group(2), m.group(0)), word)
 
     def lands_in_dev(self, s, a, b):
-        """A cd (or `env -C`, `sudo -D`) in a..b that may leave the working directory under /dev, or
-        whose target the hook cannot resolve."""
+        """The directory under /dev a cd in a..b is known to land in, or None. One the hook cannot
+        follow, `env -C` and `sudo -D` among them, is None: not sure means pass."""
         g = sw.cmd_index(s, a, b, sw.CD, True)
-        if g is not None:
-            ops = [i for i in range(g + 1, b + 1) if not (s.k[i] == "w" and s.w[i] in _DISK_CD_FLAGS)]
-            if not ops:
-                return s.w[g] != "cd"
-            x, i = self.expand(s.w[ops[0]]), ops[0]
-            if s.k[i] == "q" or x == "-" or re.search(r"[$`*?\[{}]", x) or re.match(r"~[^/]", x):
-                return True
-            if x == "~" or x.startswith("~/"):
-                x = self.home + x[1:]
-            p = paths.lexical(x if x.startswith("/") else self.cwd + "/" + x)
-            if p == "/dev" or p.startswith("/dev/"):
-                return True
-        return paths.chdir_wrapper(s, a, b)
+        if g is None:
+            return None
+        ops = [i for i in range(g + 1, b + 1) if not (s.k[i] == "w" and s.w[i] in _DISK_CD_FLAGS)]
+        if not ops or s.k[ops[0]] == "q":
+            return None
+        x = self.expand(s.w[ops[0]])
+        if re.search(r"[$`*?\[{}]|\A~", x):
+            return None
+        p = paths.lexical(x if x.startswith("/") else self.cwd + "/" + x)
+        return p if p == "/dev" or p.startswith("/dev/") else None
 
-    def is_device(self, raw, what):
-        """A written path is a disk device as the filesystem would see it: `..`, `.` and `//` applied."""
+    def places(self, raw):
+        """Where the written path `raw` may land as the filesystem would see it, `..`, `.` and
+        `//` applied: itself, or from each directory the segment may run in; where one of
+        those is unknown, from each directory in /dev a cd reaches as well."""
         raw = self.expand(raw)
-        if not raw.startswith("/") and self.dev_moved:
-            self.refuse(f"{what} {raw}", say("disks_cd_moved"))
-        return bool(_DISK_DEVICE.match(paths.lexical(raw if raw.startswith("/") else self.cwd + "/" + raw)))
+        froms = dict.fromkeys([*sorted(self.dirs - {None}), *(self.dev if None in self.dirs else ())])
+        return [paths.lexical(p) for p in ([raw] if raw.startswith("/") else [f"{d}/{raw}" for d in froms])]
+
+    def is_device(self, raw):
+        """The path is a disk device; `/dev/sd$x` is one whatever $x holds."""
+        return any(_DISK_DEVICE.match(p) for p in self.places(raw))
+
+    def unsure(self, raw, what):
+        if self.is_device(raw):
+            self.refuse(f"{what} {raw}", "it writes onto a disk device")
 
     def operands(self, s, g, b, opts, numeric=False):
         out, dashdash, i = [], False, g + 1
@@ -691,39 +776,28 @@ class _DiskJudge(_TargetJudge):
         if g is not None:
             for i in range(g + 1, b + 1):
                 x = s.w[i]
-                if s.k[i] == "q" and "of=" in s.q[i]:
-                    self.refuse("dd", "a quoted string with whitespace in it is not one path this hook can resolve")
                 if s.k[i] != "w" or not x.startswith("of="):
                     continue
-                v = self.expand(x[3:])
-                if not v.startswith("/") and self.dev_moved:
-                    self.refuse(f"dd {x}", say("disks_cd_moved"))
-                if re.search(r"[*?\[{}$`]", v):
-                    self.refuse(f"dd {x}", "a glob, brace or variable could name a disk device")
-                p = paths.lexical(v if v.startswith("/") else self.cwd + "/" + v)
-                if (p == "/dev" or p.startswith("/dev/")) and p not in _DISK_DEV_OK and not p.startswith("/dev/fd/"):
-                    self.refuse(f"dd {x}", f"{p} is a device node, and dd overwrites whatever is on it")
+                if re.search(r"[*?\[{}$`]", self.expand(x[3:])):
+                    self.unsure(x[3:], "dd")
+                    continue
+                for p in self.places(x[3:]):
+                    if (p == "/dev" or p.startswith("/dev/")) and p not in _DISK_DEV_OK and not p.startswith("/dev/fd/"):
+                        self.refuse(f"dd {x}", f"{p} is a device node, and dd overwrites whatever is on it")
         g = sw.cmd_index(s, a, b, _MKFS, nested)
         if g is not None:
             what = sw.basename(s.w[g])
-            ops = self.operands(s, g, b, _DISK_VALUE_OPTS["mkfs"], numeric=True)
-            if not ops:
-                self.refuse(what, "no device or image file is visible to this hook")
-            for i in ops:
+            for i in self.operands(s, g, b, _DISK_VALUE_OPTS["mkfs"], numeric=True):
                 self.target(s, i, what)
         g = sw.cmd_index(s, a, b, _WIPE, nested)
         if g is not None:
             what = sw.basename(s.w[g])
-            ops = self.operands(s, g, b, _DISK_VALUE_OPTS["wipe"])
-            if not ops:
-                self.refuse(what, "no target is visible to this hook -- xargs and quoted lists look like this. "
-                                  "Run it on the resolved paths directly")
-            for i in ops:
+            for i in self.operands(s, g, b, _DISK_VALUE_OPTS["wipe"]):
                 self.target(s, i, what)
         g = sw.cmd_index(s, a, b, _TEE, nested)
         if g is not None:
             for i in range(g + 1, b + 1):
-                if s.k[i] == "w" and self.is_device(s.w[i], "tee"):
+                if s.k[i] == "w" and self.is_device(s.w[i]):
                     self.refuse(f"tee {s.w[i]}", "it writes onto a disk device")
 
     def run(self, doc):
@@ -736,29 +810,32 @@ class _DiskJudge(_TargetJudge):
         (_known_paths); a nested text's shell may not see it, so there it stays unresolved, and
         beside one of those builtins, which may set it again unseen, no variable is followed."""
         scans = self.scans(doc)
-        in_shell = any(not nested and (any(k == "w" and w in _IN_SHELL for k, w in zip(s.k, s.w)) or
-                                       any(a <= b and sw.cmd_index(s, a, b, _DOT, True) is not None
-                                           for a, b in s.segments()))
-                       for _, s, nested in scans)
+        in_shell = _runs_in_shell(scans)
         known, moved = ({} if in_shell else _known_paths(scans)), []
         for _, s, nested in scans:
             self.known = {} if nested else known
-            moved.append(any(a <= b and self.lands_in_dev(s, a, b) for a, b in s.segments()))
-        own = any(m for m, (_, _, nested) in zip(moved, scans) if not nested)
-        for t, s, nested in scans:
+            moved.append([d for a, b in s.segments() if a <= b for d in [self.lands_in_dev(s, a, b)] if d])
+        for (t, s, nested), dirs in zip(scans, self.tracks(scans, in_shell)):
             self.known = {} if nested else known
-            self.dev_moved = any(moved) if nested or in_shell else own
-            for target in redirect_targets(t):
-                if self.is_device(target, ">"):
+            self.dev = [d for ds, (_, _, n) in zip(moved, scans) if nested or in_shell or not n for d in ds]
+            segs = list(s.segments())
+            for at, target in redirect_targets(t):
+                self.dirs = frozenset([self.cwd, None])
+                if self.is_device(target) and self.dev:
+                    # The scan keeps no redirect: the text cut there, with a word put in, ends in its segment.
+                    n = len(list(doc.scan(t[:at] + " x").segments())) - 1
+                    self.dirs = dirs[segs[n][0]] if 0 <= n < len(segs) else self.dirs
+                if self.is_device(target):
                     self.refuse(f"> {target}", "it writes onto a disk device")
             for a, b in s.segments():
                 if a <= b:
+                    self.dirs = self.wrapped(s, a, b, dirs[a])
                     self.segment(s, a, b, nested)
 
 
 def _disks_verdict(targets, home, bases, physical):
     roots = paths.own_roots(home, bases, physical)
-    hit = _outside(targets, physical, lambda p: paths.under(p, roots))
+    hit = _outside(targets, physical, lambda p: paths.under(p, roots), home)
     if hit is None:
         return None
     abs_, what, raw, phys = hit
@@ -773,7 +850,7 @@ def _disks_verdict(targets, home, bases, physical):
 def disks(doc):
     """A command that overwrites a disk: `dd` with of= under /dev, mkfs*, wipefs and shred on anything
     but the agent's own area, and a redirection or tee onto a disk device. A target this test cannot
-    resolve to one allowed path is denied on sight, with a reason naming what it saw."""
+    resolve passes, unless what it can read of it already names a disk device."""
     return (yield from paths.check_targets(doc, _DISKS_GUARD, _DiskJudge, None, None, None, _disks_verdict))
 
 

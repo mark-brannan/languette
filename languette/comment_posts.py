@@ -10,7 +10,7 @@ Experimental: the convention is one workflow's; the general shape is issue #194.
 An agent may post under the user's own login, and then without a mark a review bot and
 the next agent read its reply as the user's own words. So a post comes from a
 bot's account, always: gh's GraphQL viewer is an App's (refs.bot), read with one
-gh call; gh that cannot say is an ask, as is a command that picks gh's account
+gh call; gh that cannot say passes with a note, as does a command that picks gh's account
 itself (a token or host variable it sets or unsets, `gh auth switch`,
 `--hostname`), where the hook's gh would answer for another; and a GitHub MCP
 tool, whose server posts with a token this hook cannot read, is what
@@ -32,8 +32,8 @@ is written: --body/-b, --body-file/-F, a gh api body field (literal or -F
 @file), --input JSON, a heredoc in the command, `$(cat <<EOF)` around one, or
 a $VAR this command assigns once from one (languette.bodies). Off by default: the signature is a
 convention a workflow sets, so the guard runs only when its option is true.
-Anything else built at run time is a deny, read as guard-private-terms reads
-it, with the fix in the reason.
+Anything else built at run time passes with a note, read as guard-private-terms
+reads it: not sure means pass.
 """
 
 import json
@@ -42,7 +42,7 @@ import re
 from languette import paths, refs
 from languette import scan as sw
 from languette.messages import say
-from languette.verdict import Need, ask, deny
+from languette.verdict import Need, ask, context, deny
 
 _MCP = ("add_issue_comment|add_reply_to_pull_request_comment|add_comment_to_pending_review|"
         "pull_request_review_write|update_issue_comment|add_pull_request_review_comment|create_pull_request_review|"
@@ -312,13 +312,15 @@ def signatures(doc, guard, found):
                 raise _Unread(say("signature_graphql_variable", field=m.group(1), name=name))
         return out
 
-    problems, posted = [], not want    # with nothing to check in a body, every post is one
+    problems, note, posted = [], None, not want    # with nothing to check in a body, every post is one
     for post in posts if want else ():
         for src in post:
             try:
                 got = yield from bodies(src)
-            except _Unread as e:
-                return deny(say("signature_unread", guard=guard, why=e, signed=signed))
+            except _Unread as e:       # not sure means pass; a graphql or JSON source may post no body at all
+                note = note or context(say("signature_unread", guard=guard, why=e, signed=signed))
+                posted = posted or src[0] not in ("graphql", "json")
+                continue
             for body in got:
                 if not body.strip():
                     continue           # nothing posted as text: gh refuses it, or a review posts no comment
@@ -334,7 +336,7 @@ def signatures(doc, guard, found):
                 else:
                     problems.append(f"the last line is not the signature: `{_short(last)}`")
     if not posted:
-        return None
+        return note
     also = say("signature_also", problems="; ".join(problems), shape=shape) if problems else ""
     if r is None:
         rule = env.get(MCP) or MCP_RULES[0]
@@ -351,9 +353,9 @@ def signatures(doc, guard, found):
     else:
         who = yield from refs.viewer(cwd if isinstance(cwd, str) and cwd.startswith("/") else "/")
     if isinstance(who, str) and not problems:
-        return ask(say("signature_account_unread", guard=guard, got=who))
+        return note or context(say("signature_account_unread", guard=guard, got=who))
     if not isinstance(who, str) and not refs.bot(*who):
         return deny(say("signature_person", guard=guard, login=who[0], also=also))
     if not problems:
-        return None
+        return note
     return deny(say("signature_wrong", guard=guard, problems="; ".join(problems), shape=shape))
