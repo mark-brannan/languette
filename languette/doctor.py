@@ -291,7 +291,9 @@ def check(cwd):
                 not_run[guard] = "the plugin is disabled, so its hooks do not run; the probe did not run"
             elif not is_on(found.get(key, "="), options.get(key)):
                 not_run[guard] = f"{guard} is off, so `{sent}` would go through; the probe did not run"
-        env = {**base_env, "CLAUDE_PLUGIN_ROOT": root, **host.option_env(options)}
+        # The probes are the doctor's own calls, not the user's: they stay out of the decision record.
+        unrecorded = {**options, "record_decisions": False, "record_raw_commands": False}
+        env = {**base_env, "CLAUDE_PLUGIN_ROOT": root, **host.option_env(unrecorded)}
     elif hand:
         names = ", ".join(host.tilde(p) for p in hand)
         count = len({m for hs in hand.values() for h in hs for m in re.findall(r"--guard ([\w-]+)", h["command"])})
