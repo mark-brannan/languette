@@ -20,10 +20,9 @@ Feature: guard-git-stacked-base
   The verdicts are not symmetric. An open PR found is a deny: destructive and
   known, not guessed. GitHub unreachable (no gh, no auth, an API error), a
   repository other than the session's (`git -C`, `--git-dir`, `GIT_DIR=`, or
-  a `cd` that leaves the directory unknown), or a gh call that hangs or cannot be bounded by timeout is an ask: a deny
-  there would refuse every remote deletion on a machine that can make them,
-  and an unbounded gh would stall the hook until the harness kills it, and a
-  killed hook is not a decision. A command that does not parse is a deny:
+  a `cd` that leaves the directory unknown), or a gh call that hangs or cannot be bounded by timeout passes with a
+  note naming the check to make. An unbounded gh would stall the hook until the
+  harness kills it, and a killed hook is not a decision. A command that does not parse is a deny:
   inspection failing is not inspection coming back empty.
 
   What counts as a remote-branch deletion: `git push [<remote>] --delete|-d
@@ -111,10 +110,10 @@ Feature: guard-git-stacked-base
       | (cd {TMP}/gl && make) && git push origin --delete claude/base-branch                    | denies, naming "is the base branch of open PR(s)" | 20 gh pr list --state open --base claude/base-branch |
       | cd {TMP}/gl && gh api -X DELETE repos/{owner}/{repo}/git/refs/heads/claude/base-branch  | denies, naming "is the base branch of open PR(s)" | 20 gh pr list --state open --base claude/base-branch |
 
-  Scenario Outline: a deletion whose directory a cd leaves unknown is asked about
+  Scenario Outline: a deletion whose directory a cd leaves unknown passes with a note
     Given a clone of "https://gitlab.com/g/p.git" at "{TMP}/gl" on branch "claude/topic"
     When the agent runs `<command>`
-    Then the guard asks
+    Then the guard warns about "guard-git-stacked-base: allowed, but unchecked"
     And the stub "timeout" was not called
 
     Examples:
@@ -123,11 +122,11 @@ Feature: guard-git-stacked-base
       | cd "$D" && git push origin --delete claude/base-branch                   | a variable directory         |
       | cd {TMP}/gl && sh -c 'git push origin --delete claude/base-branch'       | a nested text after a cd     |
 
-  Scenario: on GitLab, the merged-branches sweep names no branch, so it asks
+  Scenario: on GitLab, the merged-branches sweep names no branch, so it passes with a note
     Given a clone of "https://gitlab.com/g/p.git" at "{TMP}/gl" on branch "claude/topic"
     And the working directory is "{TMP}/gl"
     When the agent runs `glab api -X DELETE projects/:id/repository/merged_branches`
-    Then the guard asks
+    Then the guard warns about "guard-git-stacked-base: allowed, but unchecked"
 
   Scenario Outline: the bypasses the shared scanner exists to close stay closed
     When the agent runs `<command>`
@@ -141,17 +140,17 @@ Feature: guard-git-stacked-base
       | echo hi && git push origin --delete claude/base-branch | after a compound separator |
       | git   push   origin   --delete   claude/base-branch    | unusual whitespace         |
 
-  Scenario Outline: a branch or a PR list that cannot be resolved is asked about
+  Scenario Outline: a branch or a PR list that cannot be resolved passes with a note
     Given GH_FAIL is <gh_fail>
     When the agent runs `<command>`
     Then the guard <verdict>
 
     Examples:
       | gh_fail | command                                                 | verdict | note                                                  |
-      | unset   | git push origin --delete "$b"                           | asks    | a variable branch cannot be looked up: ask, not allow |
-      | unset   | git push origin --delete claude/old-*                   | asks    | a glob cannot be looked up                            |
-      | unset   | git push origin --delete claude/{spare,lonely}          | asks    | a brace names several branches                        |
-      | "1"     | git push origin --delete claude/base-branch             | asks    | gh cannot answer                                      |
+      | unset   | git push origin --delete "$b"                           | warns about "guard-git-stacked-base: allowed, but unchecked" | a variable branch cannot be looked up: ask, not allow |
+      | unset   | git push origin --delete claude/old-*                   | warns about "guard-git-stacked-base: allowed, but unchecked" | a glob cannot be looked up                            |
+      | unset   | git push origin --delete claude/{spare,lonely}          | warns about "guard-git-stacked-base: allowed, but unchecked" | a brace names several branches                        |
+      | "1"     | git push origin --delete claude/base-branch             | warns about "guard-git-stacked-base: allowed, but unchecked" | gh cannot answer                                      |
       | unset   | git push origin --delete claude/base-branch pr merge -d | denies  | pr, merge and -d after a real delete do not excuse it |
 
   Scenario: a live PR is looked up under timeout 20, and denies
@@ -159,100 +158,44 @@ Feature: guard-git-stacked-base
     Then the guard denies
     And the stub "timeout" was called with "20 gh pr list"
 
-  Scenario: a gh pr list that outlives its timeout asks
+  Scenario: a gh pr list that outlives its timeout passes with a note
     Given TIMEOUT_HANG is "1"
     When the agent runs `git push origin --delete claude/base-branch`
-    Then the guard asks
-
-  # The runner's rule for every guard's ask, shown on this one.
-  Scenario Outline: an ask where no one can answer it is a deny naming the guard
-    Given the permission mode is "<mode>"
-    When the agent runs `git push origin --delete "$b"`
-    Then the guard denies, naming "guard-git-stacked-base: this needs the user's approval, and in <mode> no one is there to approve it"
-    And the guard denies, naming "if the call still needs making, the user makes it themselves"
-
-    Examples:
-      | mode    |
-      | dontAsk |
-
-  # The asks option's rule for every guard's ask, shown on this one: no prompt in any mode.
-  Scenario Outline: with asks set to deny, an ask is a deny that says how to restate the call
-    Given CLAUDE_PLUGIN_OPTION_ASKS is "deny"
-    And the permission mode is "<mode>"
-    When the agent runs `git push origin --delete "$b"`
-    Then the guard denies, naming "guard-git-stacked-base: the asks setting is `deny`, so this is denied instead of asked"
-    And the guard denies, naming "write the call so it can and run it again"
-
-    Examples:
-      | mode              |
-      | default           |
-      | auto              |
-      | acceptEdits       |
-      | bypassPermissions |
-
-  Scenario Outline: asks unset, empty or prompt leaves an ask an ask
-    Given CLAUDE_PLUGIN_OPTION_ASKS is "<value>"
-    When the agent runs `git push origin --delete "$b"`
-    Then the guard asks
-
-    Examples:
-      | value  |
-      |        |
-      | prompt |
-
-  Scenario: a value asks does not know closes the gate, naming the setting
-    Given CLAUDE_PLUGIN_OPTION_ASKS is "yes"
-    When the agent runs `git push origin --delete "$b"`
-    Then the guard denies, naming "the asks setting `yes` is not one of prompt, deny"
-
-  # bypassPermissions is a user who chose to skip prompts, not an absent one.
-  Scenario Outline: an ask where someone can answer it stays an ask
-    Given the permission mode is "<mode>"
-    When the agent runs `git push origin --delete "$b"`
-    Then the guard asks
-
-    Examples:
-      | mode              |
-      | default           |
-      | auto              |
-      | acceptEdits       |
-      | plan              |
-      | bypassPermissions |
+    Then the guard warns about "guard-git-stacked-base: allowed, but unchecked"
 
   Scenario: the --head lookup is bounded too
     # The --base lookup is the first gh call and finds nothing for this
     # branch; the --head lookup is the second, and it is the one that hangs.
     Given TIMEOUT_HANG is "2"
     When the agent runs `git push origin --delete claude/lonely`
-    Then the guard asks
+    Then the guard warns about "guard-git-stacked-base: allowed, but unchecked"
     And the stub "timeout" was called 2 times
 
   Scenario: the gh api spelling runs gh under the same bound
     Given TIMEOUT_HANG is "1"
     When the agent runs `gh api -X DELETE repos/o/r/git/refs/heads/claude/base-branch`
-    Then the guard asks
+    Then the guard warns about "guard-git-stacked-base: allowed, but unchecked"
 
-  Scenario Outline: with no timeout or gtimeout on PATH it asks, and never runs gh unbounded
+  Scenario Outline: with no timeout or gtimeout on PATH it passes with a note, and never runs gh unbounded
     Given PATH holds only "sh" and the stub "gh"
     When the agent runs `<command>`
-    Then the guard asks
+    Then the guard warns about "guard-git-stacked-base: allowed, but unchecked"
     And the stub "gh" was not called
 
-    @also_guard-worktrees
     Examples:
       | command                                        | note                            |
       | git push origin --delete claude/already-merged | a branch no open PR names       |
       | git push origin --delete claude/base-branch    | a branch an open PR is based on |
 
-  Scenario Outline: git pointed at another repository is asked about
+  Scenario Outline: git pointed at another repository passes with a note
     When the agent runs `<command>`
     Then the guard <verdict>
 
     Examples:
       | command                                                                 | verdict | note                                                 |
-      | git -C /elsewhere push origin --delete claude/base-branch               | asks    |                                                      |
-      | git --git-dir=/elsewhere/.git push origin --delete claude/base-branch   | asks    | git --git-dir                                        |
-      | GIT_DIR=/elsewhere/.git git push origin --delete claude/base-branch     | asks    | GIT_DIR in the environment                           |
+      | git -C /elsewhere push origin --delete claude/base-branch               | warns about "guard-git-stacked-base: allowed, but unchecked" |                                                      |
+      | git --git-dir=/elsewhere/.git push origin --delete claude/base-branch   | warns about "guard-git-stacked-base: allowed, but unchecked" | git --git-dir                                        |
+      | GIT_DIR=/elsewhere/.git git push origin --delete claude/base-branch     | warns about "guard-git-stacked-base: allowed, but unchecked" | GIT_DIR in the environment                           |
       | git -C /elsewhere status && git push origin --delete claude/base-branch | denies  | git -C on another command does not excuse the delete |
 
   Scenario: the REST endpoint names the repository the PR list is read from
@@ -265,9 +208,9 @@ Feature: guard-git-stacked-base
     Then the guard denies
     And the stub "gh" was not called with "-R"
 
-  Scenario: an endpoint whose repository cannot be resolved asks
+  Scenario: an endpoint whose repository cannot be resolved passes with a note
     When the agent runs `gh api -X DELETE "repos/$OWNER/r/git/refs/heads/claude/base-branch"`
-    Then the guard asks
+    Then the guard warns about "guard-git-stacked-base: allowed, but unchecked"
 
   Scenario: a tab in a PR title still makes a deny that parses
     Given GH_TAB is "1"

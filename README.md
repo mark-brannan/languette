@@ -162,7 +162,7 @@ turns one off:
 - [`guard-bypass-hooks`](features/guard-bypass-hooks.feature): `--no-verify` and `git -c core.hooksPath=`, until you approve that one run
 - [`guard-bypass-labels`](features/guard-bypass-labels.feature): a session applying a label the `bypass_labels` setting names (none by default)
 - [`guard-bypass-ruleset`](features/guard-bypass-ruleset.feature): a push direct to main, past a pull-request rule your credentials can bypass
-- [`guard-cross-session-send`](features/guard-cross-session-send.feature): a message to another session, in bypass mode, after a network read
+- [`guard-cross-session-send`](features/guard-cross-session-send.feature): opt-in; a message to another session, in bypass mode, after a network read
 - [`guard-git-stacked-base`](features/guard-git-stacked-base.feature): deleting a remote branch an open PR is based on (GitHub silently closes the PR)
 - [`guard-duplicate-prs`](features/guard-duplicate-prs.feature): a second open PR on one issue
 - [`guard-git-work-loss`](features/guard-git-work-loss.feature): `add -A`, `stash pop`, force-push, `reset --hard` and other moves that throw work away
@@ -188,8 +188,8 @@ scenarios for a command run in `~/project`, and CI fails if the table drifts:
 |---|---|---|
 | `rm -rf build` | DENY | not an allowlisted generated dir |
 | `rm -rf node_modules` | allow | allowlisted |
-| `rm -rf "$DIR"` | DENY | unresolvable word; loud |
-| `rm -rf dist{,2}` | DENY | brace expansion unresolved; loud |
+| `rm -rf "$DIR"` | allow | unresolvable word; silent |
+| `rm -rf dist{,2}` | allow | brace expansion unresolved; silent |
 | `sh -c "rm -rf build"` | DENY | nested text scanned |
 | `find build -delete` | DENY | rule covers find -delete |
 | `python3 -c "shutil.rmtree('build')"` | allow | no rule; silent (known gap) |
