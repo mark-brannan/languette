@@ -138,7 +138,8 @@ class Document:
     def heredoc_bodies(self, text=None):
         return [body for body, _ in self._heredocs(text)[1]]
 
-    def texts(self, prose=sw.PROSE, text=None):
+    def texts(self, prose=sw.PROSE, text=None, runs=None):
         """scan.texts_of_command `text`, the command when None: [(text, nested)]."""
         src = _source(self._text if text is None else text)
-        return self._kept(("texts", src, prose), lambda: tuple(sw.texts_of_command(src, prose, read=self.scan)))
+        return self._kept(("texts", src, prose, runs),
+                          lambda: tuple(sw.texts_of_command(src, prose, read=self.scan, runs=runs)))
