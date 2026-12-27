@@ -77,6 +77,7 @@ Feature: scanner
     Examples:
       | command                                          | texts                                                                       | note                                          |
       | timeout 60 grep -rn "rm -rf x" .                 | ["0:timeout 60 grep -rn \"rm -rf x\" .\\n"]                                | past timeout and its duration                 |
+      | timeout 1.5 grep -rn "rm -rf x" .                | ["0:timeout 1.5 grep -rn \"rm -rf x\" .\\n"]                               | a fraction of a second                        |
       | ls \| xargs -I {} grep -c 'rm -rf x' {}          | ["0:ls \| xargs -I {} grep -c 'rm -rf x' {}\\n"]                            | past xargs and its option's value             |
       | if ! grep -q "rm -rf x" f; then ls; fi           | ["0:if ! grep -q \"rm -rf x\" f; then ls; fi\\n"]                          | past shell keywords                           |
       | timeout 60 grep "rm -rf x" f \| sh               | ["0:timeout 60 grep \"rm -rf x\" f \| sh\\n", "1:rm -rf x"]                | piped into a shell                            |

@@ -10,7 +10,7 @@ from functools import lru_cache
 from . import lexer                            # lexer.Scan, so a stand-in for it reaches these calls too
 from .quoting import strip_heredocs, _ASSIGN, _heredocs
 from .lexicon import (basename, EXEC, GIT, LOOP, PASSES_ON, PM, PROSE, RUN, SHELL, TEST_NAMES, WRAP,
-                      _JS_NAMES)
+                      JS_NAMES)
 from .ladder import TooMany
 from .git_calls import git_wrapper
 from .lexer import seg_cmd
@@ -75,6 +75,12 @@ def writes(b, heredoc_only, appends=False):
     return out if appends else [p for p, _ in out]
 
 
+# A wrapper's bare number, as `timeout` takes it. Only _is_data reads a fraction: a guard that looks for
+# its command behind `timeout 1.5` still finds none.
+_COUNT = re.compile(r"[0-9]+[smhd]?")
+_DURATION = re.compile(r"[0-9]*\.?[0-9]+[smhd]?")
+
+
 @lru_cache(maxsize=None)
 def _any_of(words):
     return re.compile(r"\A(?:" + "|".join(map(re.escape, sorted(words))) + r")\Z")
@@ -83,7 +89,7 @@ def _any_of(words):
 def _is_data(s, a, b, prose):
     """Is segment a..b led by a prose consumer, past any wrapper (`timeout 60 grep`, `xargs grep`),
     with no executor among the words from it on?"""
-    c = cmd_index(s, a, b, _any_of(prose), True, wraps=PASSES_ON)
+    c = cmd_index(s, a, b, _any_of(prose), True, wraps=PASSES_ON, number=_DURATION)
     return c is not None and not any(s.k[j] == "w" and s.w[j] in EXEC for j in range(c, b + 1))
 
 
@@ -99,7 +105,7 @@ def _test_name(s, a, j):
         names = TEST_NAMES.get(w)
         if w in PM:
             sub = r + 2 if s.w[r + 1] in RUN else r + 1
-            names = _JS_NAMES if sub < j and re.match(r"test(?::|\Z)", s.w[sub]) else None
+            names = JS_NAMES if sub < j and re.match(r"test(?::|\Z)", s.w[sub]) else None
         if names:
             return s.k[j - 1] == "w" and s.w[j - 1] in names
     return False
@@ -200,12 +206,12 @@ def _repo_word(s, a, i):
     return i > a and s.k[i - 1] == "w" and GIT.search(s.w[i - 1]) is not None and git_wrapper(s.w[i - 1])[1].repo
 
 
-def cmd_index(s, a, b, cmd, nested, parents=None, prose=PROSE, wraps=WRAP):
+def cmd_index(s, a, b, cmd, nested, parents=None, prose=PROSE, wraps=WRAP, number=_COUNT):
     """Index in a..b of the word that is the command `cmd` (a compiled regex)
     describes, or None. Top level: any word counts unless the word before it
     matches `parents` or is a wrapper's repository name, or the segment is led by a prose consumer and no segment
     is a shell. Nested: only the command position, past assignments, the wrappers
-    and shell keywords in `wraps`, and the wrappers' options."""
+    and shell keywords in `wraps`, and the wrappers' options and `number`."""
     if not nested:
         c = seg_cmd(s, a, b)
         for i in range(a, b + 1):
@@ -230,7 +236,7 @@ def cmd_index(s, a, b, cmd, nested, parents=None, prose=PROSE, wraps=WRAP):
         if s.w[i] in wraps:
             wrap = s.w[i]
             continue
-        if wrap and (s.w[i].startswith("-") or re.fullmatch(r"[0-9]*\.?[0-9]+[smhd]?", s.w[i])):
+        if wrap and (s.w[i].startswith("-") or number.fullmatch(s.w[i])):
             skip = s.w[i] in _WRAP_VALUED.get(wrap, ())
             continue
         return None
