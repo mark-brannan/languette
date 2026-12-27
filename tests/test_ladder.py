@@ -121,27 +121,29 @@ def test_a_crashing_shfmt_drops_to_awk_and_denies_nothing(tmp_path, monkeypatch,
 @pytest.mark.parametrize("stall, why", [("exec sleep 5", "shfmt took over 0.2 s"),
                                          ("kill -9 $$", "shfmt was killed by signal 9")])
 @pytest.mark.parametrize("probe", [False, True])
-def test_a_shfmt_run_that_fails_passes_with_a_note_and_never_passes_down(tmp_path, monkeypatch, stall, why, probe):
+def test_a_shfmt_run_that_fails_passes_and_the_guards_read_on_awk(tmp_path, monkeypatch, stall, why, probe):
     stand_in(monkeypatch, "SHFMT_TIMEOUT", 0.2)
     body = f"{stall}\n" if probe else f'[ "$1" = --version ] && echo v3.12.0 && exit 0\n{stall}\n'
     fake_shfmt(tmp_path, monkeypatch, body)
-    v = verdict("ls", guard="require-well-formed")
-    assert "permissionDecision" not in v and why in v["additionalContext"]
-    with pytest.raises(scan.Unparseable):      # a failed run is not cached as a pass
+    assert verdict("ls", guard=None) is None
+    assert verdict("rm -rf ~", guard=None)["permissionDecision"] == "deny"
+    with pytest.raises(scan.RunFailed) as e:   # a failed run is not cached as a pass
         scan.check("ls")
-    with pytest.raises(scan.RunFailed):        # nor read by awk inside a guard
-        scan.Scan("ls")
+    assert why in str(e.value)
 
 
-def test_a_shfmt_that_stalls_once_leaves_the_whole_run_unchecked(tmp_path, monkeypatch):
-    """run.py reads require-well-formed's verdict once: a second parse that
-    finishes in time must not hide the note the first one earned."""
+def test_a_shfmt_that_stalls_is_waited_for_once_per_call(tmp_path, monkeypatch):
     stand_in(monkeypatch, "SHFMT_TIMEOUT", 0.2)
     fake_shfmt(tmp_path, monkeypatch, '[ "$1" = --version ] && echo v3.12.0 && exit 0\n'
-               f'[ -e {tmp_path}/stalled ] || {{ touch {tmp_path}/stalled; exec sleep 5; }}\n'
-               'echo \'{"Type": "File", "Stmts": []}\'\n')
-    v = verdict("ls", guard=None)
-    assert "permissionDecision" not in v and "shfmt took over 0.2 s" in v["additionalContext"]
+               f'echo x >> {tmp_path}/stalls; exec sleep 5\n')
+    v = verdict("eval 'true x' 'true y'; rm -rf ~", guard=None)
+    assert v["permissionDecision"] == "deny"
+    assert (tmp_path / "stalls").read_text() == "x\n"
+
+
+def test_a_command_over_a_limit_passes_with_require_well_formed_off():
+    env = {"HOME": os.environ["HOME"], "CLAUDE_PLUGIN_OPTION_REQUIRE_WELL_FORMED": "false"}
+    assert not run.respond(payload("true; " * 12000), env)
 
 
 def test_a_bash_n_past_its_timeout_reads_nothing(tmp_path, monkeypatch):

@@ -174,12 +174,12 @@ turns one off:
 
 ## The promise
 
-**When a guard can't tell what a command it covers will do, it denies and
-says why. When no rule covers a command, it says nothing.**
+**When a guard knows a command does the harm it covers, or the command itself is
+broken, it denies and says why. When it can't tell what a well-formed command will do,
+it lets it run, and may note what it couldn't check. When no rule covers a command, it says nothing.**
 
-A variable where a path should be, a brace expansion, a quote it can't
-resolve: each is a deny that names what the guard saw. The second half is a
-limit, not a bug. A guard reads shell text; it does not open scripts or read
+A variable where a path should be, a brace expansion, a `cd` it can't follow:
+each passes. That is a limit, not a bug. A guard reads shell text; it does not open scripts or read
 other languages. These are real verdicts, generated from the guards'
 scenarios for a command run in `~/project`, and CI fails if the table drifts:
 
@@ -208,7 +208,7 @@ A command over 64 KB, or nested too deeply to parse quickly, is denied unread.
 ## Not a sandbox
 
 Languette checks commands before they run. It can't see what a script does
-once it starts.
+once it starts. The guards assume good intent. They're for [Homer Simpson](docs/design/who-the-guards-are-for.md): good-natured but clumsy, naive, often self-centered, and always trusted with due caution. Contrast with Montgomery Burns, where we would assume bad intent; zero trust.
 
 A [sandbox](https://code.claude.com/docs/en/sandboxing) limits what any
 program can reach. It doesn't judge commands, so one that deletes your
@@ -431,10 +431,10 @@ The contract is written as "[gherkin](https://en.wikipedia.org/wiki/Cucumber_(so
 rule. They're still completely deterministic tests, just easy for non-technical folks to read.
 
 ```gherkin
-Scenario: a target the guard cannot resolve is denied on sight
+Scenario: a target the guard cannot resolve passes
   Given the working directory is "$HOME/project"
   When the agent runs `rm -rf "$DIR"`
-  Then the guard denies, naming "variable or command substitution"
+  Then the guard is silent
 ```
 
 ## Working on it

@@ -7,9 +7,9 @@ GitHub retargets a stacked PR only when its base disappears because the base
 PR merged; deleted any other way, every PR on it closes, silently. So this
 fires on remote-branch deletion only (`git push [<remote>] --delete|-d <ref>`,
 `git push <remote> :<ref>`, `gh api -X DELETE .../git/refs/heads/<ref>`), and
-asks GitHub, through `gh pr list` under `timeout 20`, whether an open PR names
-the branch. `gh pr merge --delete-branch` names no branch and never fires;
-local `git branch -d/-D` takes nothing from a PR.
+asks GitHub, through `gh pr list`, whether an open PR names the branch.
+`gh pr merge --delete-branch` names no branch and never fires; local
+`git branch -d/-D` takes nothing from a PR.
 
 GitLab retargets open merge requests only when their target is deleted as part
 of its merge, so the same holds there: `glab api -X DELETE
@@ -19,7 +19,6 @@ request whose target or source is the branch.
 
   an open PR found                -> deny
   gh absent, failing or timed out -> pass, with a note
-  no timeout or gtimeout          -> pass, with a note; gh is never run unbounded
   a branch named by a variable or a glob, or git pointed at another
   repository (-C, --git-dir, GIT_DIR=)  -> pass, with a note
 
@@ -41,7 +40,6 @@ from languette.verdict import Need, context, deny
 _REPO = re.compile(r"(?:^|/)repos/[^/]+/[^/]+/")
 _SHORT_O = re.compile(r"-[^o=-]*o\Z")   # -o, or a cluster ending in it (-fo): the value is the next word
 _SHORT_D = re.compile(r"-[^o=-]*d")     # -d, or a cluster holding it (-qd, -do): what follows an o is its value
-TIMEOUT = 20
 LIST = "  gh pr list --state open --json number,baseRefName,headRefName"
 # Each forge's client, a row (docs/design/forges.md): how it lists open PRs on a branch,
 # by (its flag, the field it answers in) for the base side, then the head side.
@@ -188,8 +186,8 @@ def deleted(doc):
 
 
 def open_prs(doc, guard, found):
-    """The `open-prs` handler: asks the forge, through its client's PR list under a timeout
-    (`gh pr list`, `glab mr list`), whether an open PR names a deleted branch as its base or
+    """The `open-prs` handler: asks the forge, through its client's PR list (`gh pr list`,
+    `glab mr list`; world bounds it), whether an open PR names a deleted branch as its base or
     its head; passes with a note when it cannot tell. git's deletion is on the forge of the
     remote where it runs, GitHub's unless that remote is a GitLab one; a deletion a cd moved is
     looked up there."""
@@ -214,20 +212,11 @@ def open_prs(doc, guard, found):
         if not (yield Need("which", _LISTS[forge]["cli"])):
             notes.append(say("sb_no_gh", guard=guard, cli=_LISTS[forge]["cli"]))
             deleted = [d for d in deleted if d[2] != forge]
-    bound = None
-    for t in ("timeout", "gtimeout") if deleted else ():       # GNU coreutils' name, then Homebrew's
-        if (yield Need("which", t)):
-            bound = t
-            break
-    if deleted and not bound:
-        lists = [_LISTS[f]["list"] for f in dict.fromkeys(f for _, _, f in deleted)]
-        notes.append(say("sb_no_timeout", guard=guard, list="\n".join(lists)))
-        deleted = []
     for repo, b, forge in dict.fromkeys(deleted):
         row = _LISTS[forge]
         key, sigil = row["number"]
         for (side, field), base in zip(row["sides"], (True, False)):
-            argv = [bound, str(TIMEOUT), row["cli"], *row["argv"]]
+            argv = [row["cli"], *row["argv"]]
             argv += [side, b] if repo == "-" or repo.startswith("/") else ["-R", repo, side, b]
             out = yield Need("pr-list", where(repo), *argv, *row["json"])
             if not out:
