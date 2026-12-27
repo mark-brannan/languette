@@ -16,7 +16,7 @@ import pytest
 from hamcrest import assert_that, contains_string, equal_to, has_item, is_not
 from pytest_bdd import given, parsers, then, when
 
-from harness import FakeHome, fixture_text, hooks_json
+from harness import FakeHome, RUN_PY, fixture_text, hooks_json
 from languette import terms
 from languette.doctor import FORGES
 from paths import ROOT
@@ -199,11 +199,10 @@ def _other_probed(guard):
 
 
 def _real_hook_for(guard):
-    """The plugin's one PreToolUse hook, narrowed to `guard` alone: a copy wired per guard."""
-    [h] = [h for e in hooks_json()["PreToolUse"] for h in e["hooks"]]
-    run_py = 'python3 -I "${CLAUDE_PLUGIN_ROOT}/languette/run.py"'
-    assert h["command"].count(run_py) == 1
-    return {**h, "command": h["command"].replace(run_py, f"{run_py} --guard {guard}")}
+    """The plugin's PreToolUse hook for Bash, narrowed to `guard` alone: a copy wired per guard."""
+    [h] = [h for e in hooks_json()["PreToolUse"] if e["matcher"] == "Bash" for h in e["hooks"]]
+    assert h["command"].count(RUN_PY) == 1
+    return {**h, "command": h["command"].replace(RUN_PY, f"{RUN_PY} --guard {guard}")}
 
 
 @given(parsers.re(r'languette "(?P<version>\w+)" is installed at user scope from a copy without a '

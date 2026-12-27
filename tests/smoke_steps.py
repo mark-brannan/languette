@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 from pytest_bdd import given, parsers, scenarios, then, when
-from harness import hooks_json_event_command
+from harness import hooks_json_command
 from paths import ROOT
 
 sys.path.insert(0, str(ROOT))
@@ -44,9 +44,9 @@ def known_gap(request):
 
 
 def hook_command():
-    """The PreToolUse command, read from hooks.json, never copied: the one command that
-    runs require-well-formed with every other guard wired for the call."""
-    return hooks_json_event_command("PreToolUse")
+    """The PreToolUse command for Bash, read from hooks.json, never copied: the one command
+    that runs require-well-formed with every other guard wired for the call."""
+    return hooks_json_command("PreToolUse", "Bash")
 
 
 def python_for(var):
