@@ -75,6 +75,10 @@ EXEC = frozenset("sh bash zsh dash ksh ash busybox eval exec xargs su ssh sudo d
 _FIND_EXECS = frozenset("-exec -execdir -ok -okdir".split())
 _FIND_WRAPPERS = frozenset("sudo doas env nice nohup time command exec ionice xargs stdbuf timeout".split())
 SHELL = frozenset("sh bash zsh dash ksh ash eval source .".split())
+# Words that mark a segment whose quoted string is run as code: beside EXEC, the builtin,
+# lockers, pagers and terminals that hand it to a shell, and shells and interpreters EXEC lacks.
+RUNS_TEXT = EXEC | frozenset("trap flock runuser sg man tmux screen csh tcsh mksh fish pwsh "
+                             "php lua deno bun osascript $SHELL ${SHELL}".split())
 WRAP = frozenset("sudo env command exec time nice nohup timeout doas builtin "
                  "if then else elif while until do !".split())
 
