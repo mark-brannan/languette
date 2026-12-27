@@ -18,7 +18,7 @@ from languette import (branch_deletions, comment_posts, hook_skips, infra_runs, 
                        work_losses, worktree_reaches)
 from languette import scan as sw
 from languette.cd_tracking import cwds
-from languette.lexicon import EXEC, RUNS_TEXT
+from languette.lexicon import RUNS_TEXT
 from languette.messages import say
 from languette.verdict import Refuse, deny, planned
 
@@ -370,11 +370,19 @@ def _outside(targets, physical, allowed, home):
 def _runs_quoted(s, a, b):
     """Is segment a..b known to run its quoted string? It holds a word that runs text (a shell,
     `eval`, `python3`), wherever it stands (`then sh -c`, `find -exec sh -c`) and however its
-    path is spelled; or something in the text is piped into a shell (`{ ...; } | sudo sh`)."""
-    def words(x, y):
-        return [s.w[i] for i in range(x, y + 1) if s.k[i] == "w"]
-    return (any(sw.basename(w) in RUNS_TEXT or _INTERP.search(w) for w in words(a, b))
-            or any(sw.basename(w) in EXEC & sw.SHELL for x, y in s.segments() if x - 1 in s.pipes for w in words(x, y)))
+    path is spelled; something in the text is piped into a shell (`{ ...; } | sudo sh`); or a
+    shell reads the substitution it is in (`eval $(...)`, `bash <(...)`)."""
+    if any(s.k[i] == "w" and (sw.basename(s.w[i]) in RUNS_TEXT or _INTERP.search(s.w[i])) for i in range(a, b + 1)):
+        return True
+    return any(_shell_word(s, x, y) for x, y in s.segments()
+               if x - 1 in s.pipes or (y + 2 == a and s.op[a - 1].startswith(_FED)))
+
+
+def _shell_word(s, a, b):
+    """Does segment a..b hold a shell's name? `.` and `source` count only as its command: in `grep x .` it is a path."""
+    c = sw.seg_cmd(s, a, b)
+    return any(s.k[i] == "w" and sw.basename(s.w[i]) in sw.SHELL and (i == c or s.w[i] not in (".", "source"))
+               for i in range(a, b + 1))
 
 
 class _RmJudge(_TargetJudge):

@@ -390,6 +390,8 @@ Feature: guard-recursive-delete
       | {HOME}/project     | trap "rm -rf ~" EXIT                                 | denies    | trap runs its string                            |
       | {HOME}/project     | man -P 'rm -rf ~' ls                                 | denies    | man runs its -P pager                           |
       | {HOME}/project     | { mytool "rm -rf examples"; true; } \| env sh        | denies    | a group piped into a shell                      |
+      | {HOME}/project     | eval $(echo "rm -rf ~")                              | denies    | eval reads what the substitution prints         |
+      | {HOME}/project     | bash <(echo "rm -rf ~")                              | denies    | a shell reads the substitution as a file        |
       | {HOME}/project     | echo "rm -rf examples" \| grep sh                    | is silent | sh is what grep looks for                       |
       | {HOME}/project     | x=$(curl -d "rm -rf ~" http://x)                     | is silent | quoted prose inside a substitution              |
       | {HOME}/project     | bash build.sh; curl -d "rm -rf ~" http://x           | is silent | the shell runs something else                   |
