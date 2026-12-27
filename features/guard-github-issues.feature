@@ -29,7 +29,7 @@ Feature: guard-github-issues
   deleteIssue, on github.com's endpoint or an Enterprise server's; the MCP create_issue, transfer_issue, delete_issue, and
   issue_write with method create, on a forge's server alone: one whose name
   names a forge, or a call that names an owner and a repo, or a GitLab project
-  by its path or with an issue_iid. The command is read through the shell
+  by its path or with an issue_iid (zereight/gitlab-mcp's schemas.ts). The command is read through the shell
   scanner, so `sh -c`, `eval` and `xargs` bodies are seen; a script file is
   not.
 
