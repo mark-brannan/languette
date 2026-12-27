@@ -174,12 +174,14 @@ turns one off:
 
 ## The promise
 
-**When a guard can't tell what a command it covers will do, it denies and
-says why. When no rule covers a command, it says nothing.**
+**When a guard knows a command does the harm it covers, it denies and says
+why. When it isn't sure, it lets the command run, and may note what it
+couldn't check. When no rule covers a command, it says nothing.**
 
-A variable where a path should be, a brace expansion, a quote it can't
-resolve: each is a deny that names what the guard saw. The second half is a
-limit, not a bug. A guard reads shell text; it does not open scripts or read
+A variable where a path should be, a brace expansion, a `cd` it can't follow:
+each passes. A command too big to read (over 64 KB, or very deeply nested) is
+still denied, with a note on splitting it, and so is a call whose guard
+crashes. Passing is a limit, not a bug. A guard reads shell text; it does not open scripts or read
 other languages. These are real verdicts, generated from the guards'
 scenarios for a command run in `~/project`, and CI fails if the table drifts:
 
