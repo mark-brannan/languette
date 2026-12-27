@@ -158,12 +158,26 @@ def drive(r, world, acts):
 
 
 def _finding(g, doc, world, acts):
-    """(g's finding on `doc`, whether it crashed). A crash is languette's bug and says nothing
-    about the call, so it is a note, never a deny (docs/decisions.md, "Not sure means pass")."""
+    """(g's finding on `doc`, the exception it crashed with or False). A crash is languette's
+    bug and says nothing about the call, so it is a note; but with the syntax check gone no
+    one can tell a broken command, so that one's crash denies (docs/decisions.md, "Not sure
+    means pass")."""
     try:
         return named(g.NAME, drive(g.check(doc), world, acts)), False
     except Exception as e:  # noqa: BLE001
-        return context(say("guard_crashed", guards=g.NAME, kind=type(e).__name__, err=e)), True
+        kind = type(e).__name__
+        if g is require_well_formed:
+            return deny(say("syntax_check_crashed", kind=kind, err=e)), e
+        return context(say("guard_crashed", guards=g.NAME, kind=kind, err=e)), e
+
+
+def _crash_notes(findings):
+    """One note for all the guards that crashed with the same error and let the call by."""
+    same = {}
+    for name, r, e in findings:
+        if e and "permissionDecision" not in r:
+            same.setdefault((type(e).__name__, str(e)), []).append(name)
+    return [say("guard_crashed", guards=", ".join(names), kind=kind, err=err) for (kind, err), names in same.items()]
 
 
 def respond(stdin_text, env, only=None):
@@ -246,8 +260,8 @@ def _respond(payload, env, only):
         try:
             refused = doc.refusal
             its_own = _on(require_well_formed, env) and (isinstance(refused, TooBig) or doc.malformed)
-        except Exception:  # noqa: BLE001 -- require-well-formed's own check reports the crash
-            refused = its_own = None
+        except Exception:  # noqa: BLE001 -- require-well-formed's own check meets the crash, and denies
+            refused, its_own = None, _on(require_well_formed, env)
         if its_own:
             guards = [require_well_formed]
         elif isinstance(refused, TooBig):      # with require-well-formed off, no guard can read it
@@ -256,19 +270,18 @@ def _respond(payload, env, only):
     world.wants_of = _past_wants(world, env)
     world.door_of = _past_door(world, env)
     world.door_tools = issue_writes.TOOLS
-    findings, acts, unchecked, crashes = [], [], [], {}
+    findings, acts, unchecked = [], [], []
     for g in guards:
         before = world.timeouts
         r, crashed = _finding(g, doc, world, acts)
         findings.append((g.NAME, r, crashed))
-        if crashed:                            # one note for every guard that crashed the same way
-            crashes.setdefault(r["additionalContext"][len(g.NAME):], []).append(g.NAME)
-        elif world.timeouts > before and not (r or {}).get("permissionDecision"):
+        if not crashed and world.timeouts > before and not (r or {}).get("permissionDecision"):
             unchecked.append(g.NAME)           # a fact timed out, and the guard did not object
     judged = (world, payload, findings, acts, doc)
-    checked = [f for f in findings if not f[2]]
-    fields = _spend(world, event, checked, verdict(event, checked, doc.mode, lambda: doc.chained, env.get(ASKS)))
-    notes = [", ".join(names) + said for said, names in crashes.items()]
+    # A crash's note goes in _crash_notes, joined with its like, not in the verdict's own.
+    said = [(n, r, e) for n, r, e in findings if not e or "permissionDecision" in r]
+    fields = _spend(world, event, said, verdict(event, said, doc.mode, lambda: doc.chained, env.get(ASKS)))
+    notes = _crash_notes(findings)
     if unchecked:
         notes.append(say("lookup_timed_out", guards=", ".join(unchecked)))
     if notes and event == "PreToolUse" and (fields or {}).get("permissionDecision") != "deny":

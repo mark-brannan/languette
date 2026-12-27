@@ -75,6 +75,11 @@ MESSAGES = {
         "{guards}: crashed ({kind}: {err}), so this call was not checked for what it guards against. The bug is in "
         "languette, not in the call, which may go ahead. Check yourself what it changes."
     ),
+    "syntax_check_crashed": (
+        "require-well-formed: crashed ({kind}: {err}), so nothing can tell whether this command is broken, and it did "
+        "not run. The bug is in languette, so rewriting the command will not help. Tell the user, who can turn this "
+        "check off until it is fixed: languette config require_well_formed=false"
+    ),
     "user_config_nowhere": "neither $HOME nor $XDG_CONFIG_HOME is set, so the user's {name} cannot be looked for: a gate that cannot look fails closed",
     "not_read": (
         "require-well-formed: allowed, but no guard checked this command: {err}. Check yourself what it "
@@ -87,8 +92,8 @@ MESSAGES = {
         "Split it into several smaller commands, or nest less"
     ),
     "unparsed": (
-        "require-well-formed: this command does not parse ({rung}: {err}). Nothing ran: "
-        "bad input is a deny; fix the syntax and run it again"
+        "require-well-formed: are you sure? This command looks broken ({rung}: {err}). Nothing ran. "
+        "If part of it is meant as plain text, quote or escape it; otherwise fix it and run it again"
     ),
     # A command that needs the user's approval for each run, found in a loop or not checkable.
     "loop": (

@@ -47,7 +47,8 @@ one. A warn, as sent:
 **Who may change a decision:** the user only, through configuration the
 agent cannot write (the user tier in [guard rules](guard-rules.md)); the repo
 tier adds denies, the rest open there. An unparsable command's deny is never
-downgraded. A crashed guard denies nothing.
+downgraded. A crashed guard denies nothing, bar
+require-well-formed.
 
 The configuration's shape is open (#87): a `tell:` field per rule, defaulting
 by decision as the table does and with `warn` naming allow-and-tell-both, is

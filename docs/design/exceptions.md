@@ -65,7 +65,8 @@ have is false: a guard maps `Unavailable` to its own fail-closed finding.
 The runner wraps each guard's run in one `except Exception` and turns what
 escapes into a note naming the guard, to the agent and the user; the other
 guards still judge the call. A crash is languette's bug and says nothing
-about the command, so it passes. A second catch-all, inside a guard, can only
+about the command, so it passes. One guard's crash denies:
+require-well-formed's, since no one is then left to tell a broken command. A second catch-all, inside a guard, can only
 say the same note in other words or swallow the bug. Guards that do not load
 and a payload that cannot be read still deny: there no guard judges at all.
 

@@ -424,8 +424,8 @@ for beyond the command, it declares:
 | `guard-cross-session-send` | `session_id`, `permission_mode`, the transcripts for reads and own subagents, the agent-team config |
 | `guard-worktrees` | `$HOME`; git, for the repo's top level and where each path lands; the transcript, for the worktrees reached |
 
-A guard that crashes lets the call through with a note naming it; the runner
-holds that rule, so no guard has to.
+A guard that crashes lets the call through with a note naming it, except the
+syntax check, `require-well-formed`: its crash denies. The runner holds that rule.
 
 The contract is written as "[gherkin](https://en.wikipedia.org/wiki/Cucumber_(software)#Gherkin_language)" scenarios, in the words a person uses to state the
 rule. They're still completely deterministic tests, just easy for non-technical folks to read.

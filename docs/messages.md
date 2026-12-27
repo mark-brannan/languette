@@ -414,6 +414,12 @@ switched: {why} (Setting: {switch}.)
 symlink_out: `{what} {raw}` is blocked: {abs_} resolves through a symlink to {phys}, which is not the scratchpad, /tmp or an agent worktree. {way_out}
 ```
 
+## syntax
+
+```
+syntax_check_crashed: require-well-formed: crashed ({kind}: {err}), so nothing can tell whether this command is broken, and it did not run. The bug is in languette, so rewriting the command will not help. Tell the user, who can turn this check off until it is fixed: languette config require_well_formed=false
+```
+
 ## too
 
 ```
@@ -442,7 +448,7 @@ unknown_guard: languette: no guard is named {name}, so this hook checks nothing.
 ## unparsed
 
 ```
-unparsed: require-well-formed: this command does not parse ({rung}: {err}). Nothing ran: bad input is a deny; fix the syntax and run it again
+unparsed: require-well-formed: are you sure? This command looks broken ({rung}: {err}). Nothing ran. If part of it is meant as plain text, quote or escape it; otherwise fix it and run it again
 ```
 
 ## unreadable

@@ -38,6 +38,10 @@ line is the maintainer's (@mark-brannan) unless it says otherwise.
   reading: that covers a guard that raises while judging. A languette that can't
   start (no `python3`, `run.py` missing or not loading) still denies; that was
   not asked.
+- 2026-12-27, so that the line above is not "another reversal of unparsable
+  refusals": "We assume good intent but also say \"are you sure?  this looks
+  problematic for ___ reasons\"". Asked whether to refuse when the syntax check
+  itself crashes, and to word the refusal that way: "Refuse and reword".
 - Why (the agent's reading, not a quote): in the week to 2026-12-26, on one
   machine, languette raised 59 prompts. None was declined, and sessions waited
   about 112 hours on them, nights included.

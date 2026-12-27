@@ -69,32 +69,46 @@ def test_with_require_well_formed_off_the_other_guards_read_an_unparseable_comma
     assert v["permissionDecision"] == "deny"
 
 
-@pytest.mark.parametrize("option", [None, "false"])
-@pytest.mark.parametrize("guard", ["require-well-formed", "guard-recursive-delete"])
-def test_a_parser_crash_passes_with_a_note(monkeypatch, guard, option):
-    def boom(text, words=False):
-        raise RuntimeError("boom")
+def boom(*args, **kwargs):
+    raise RuntimeError("boom")
+
+
+OFF = {"CLAUDE_PLUGIN_OPTION_REQUIRE_WELL_FORMED": "false"}
+
+
+@pytest.mark.parametrize("command", ["echo hi", "echo 'unclosed"])
+@pytest.mark.parametrize("only", [None, "require-well-formed", "guard-recursive-delete"])
+def test_a_parser_crash_is_a_deny_since_no_one_can_tell_a_broken_command(monkeypatch, only, command):
     stand_in(monkeypatch, "parse", boom)
-    env = {"HOME": os.environ["HOME"], **({"CLAUDE_PLUGIN_OPTION_REQUIRE_WELL_FORMED": option} if option else {})}
-    out = run.respond(payload("echo hi"), env, only=guard)
-    v = json.loads(out)
+    v = json.loads(run.respond(payload(command), {"HOME": os.environ["HOME"]}, only=only))["hookSpecificOutput"]
+    assert v["permissionDecision"] == "deny"
+    assert v["permissionDecisionReason"].startswith("require-well-formed: crashed (RuntimeError: boom)")
+
+
+@pytest.mark.parametrize("command", ["echo hi", "echo 'unclosed"])
+def test_the_syntax_checks_own_crash_is_a_deny(monkeypatch, command):
+    monkeypatch.setattr(run.GUARD["require-well-formed"], "check", boom)
+    v = json.loads(run.respond(payload(command), {"HOME": os.environ["HOME"]}))["hookSpecificOutput"]
+    assert v["permissionDecision"] == "deny" and "RuntimeError: boom" in v["permissionDecisionReason"]
+
+
+def test_with_the_syntax_check_off_guards_that_crash_the_same_way_share_one_note(monkeypatch):
+    stand_in(monkeypatch, "parse", boom)
+    v = json.loads(run.respond(payload("echo hi"), {"HOME": os.environ["HOME"], **OFF}))
     note = v["hookSpecificOutput"]["additionalContext"]
-    assert "permissionDecision" not in v["hookSpecificOutput"]
-    assert note.startswith(f"{guard}: crashed (RuntimeError: boom)") and v["systemMessage"] == note
-
-
-def test_guards_that_crash_the_same_way_share_one_note(monkeypatch):
-    def boom(text, words=False):
-        raise RuntimeError("boom")
-    stand_in(monkeypatch, "parse", boom)
-    note = json.loads(run.respond(payload("echo hi"), {"HOME": os.environ["HOME"]}))["systemMessage"]
+    assert "permissionDecision" not in v["hookSpecificOutput"] and v["systemMessage"] == note
     assert note.count("crashed (RuntimeError: boom)") == 1
     assert "guard-recursive-delete" in note and "guard-git-work-loss" in note
 
 
+@needs_shfmt
+def test_another_guards_crash_never_lets_a_broken_command_by(monkeypatch):
+    monkeypatch.setattr(run.GUARD["guard-secrets"], "check", boom)
+    v = json.loads(run.respond(payload('git commit -m "the `|| echo 99` fallback"'), {"HOME": os.environ["HOME"]}))
+    assert "are you sure? This command looks broken (shfmt: 1:" in v["hookSpecificOutput"]["permissionDecisionReason"]
+
+
 def test_a_crashed_guard_never_hides_another_guards_deny(monkeypatch):
-    def boom(doc):
-        raise RuntimeError("boom")
     monkeypatch.setattr(run.GUARD["guard-secrets"], "check", boom)
     env = {"HOME": os.environ["HOME"]}
     v = json.loads(run.respond(payload("rm -rf /"), env))["hookSpecificOutput"]
