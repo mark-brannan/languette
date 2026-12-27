@@ -199,8 +199,8 @@ def cmd_index(s, a, b, cmd, nested, parents=None, prose=PROSE):
     describes, or None. Top level: any word counts unless the word before it
     matches `parents` or is a wrapper's repository name, or the segment is led by a prose consumer and no segment
     is a shell. Nested: only the command position, past assignments, wrappers
-    with their options, and shell keywords. For GIT alone, where no such word
-    is, a git alias's name counts too (_alias_index)."""
+    with their options, and shell keywords. For GIT alone, a git alias's name
+    counts too (_alias_index)."""
     g = _word_index(s, a, b, cmd, nested, parents, prose)
     if cmd is not GIT:
         return g

@@ -211,6 +211,9 @@ Feature: guard-git-work-loss
       | dotfiles reset --hard      | denies    | the bare-repo alias       |
       | dotfiles git reset --hard  | denies    | a real git outranks the alias's name |
       | config yadm reset --hard   | denies    | so does a real wrapper    |
+      | config clean -fd ~/.config/git | denies | an operand that names git hides no alias |
+      | config push --force origin git | denies | nor a branch named git    |
+      | config reset --hard git    | denies    | nor a ref named git       |
       | time -p config reset --hard | denies   | an alias expands past a keyword's option |
       | time X=1 config reset --hard | denies  | and past an assignment    |
       | eval config reset --hard   | denies    | eval parses its words again |

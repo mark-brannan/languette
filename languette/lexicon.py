@@ -13,9 +13,10 @@ from collections import namedtuple
 # alias: a name a shell alias gives git, not a program: the bare-repository setup
 # (`alias config='git --git-dir=$HOME/.cfg --work-tree=$HOME'`), under the names its
 # common write-ups use. The user's shell files are not read, so the name is a guess:
-# it counts only where the current shell expands an alias (texts.cmd_index), behind
-# any real wrapper's word, is never run by a guard, and never makes what follows it
-# read as prose. GIT matches no alias, so a pattern of anyone else's meets none either.
+# it counts only where the current shell expands an alias (texts.cmd_index), ahead of
+# a later wrapper's word unless that word comes straight after it, is never run by a
+# guard, and never makes what follows it read as prose. GIT matches no alias, so a
+# pattern of anyone else's meets none either.
 Wrapper = namedtuple("Wrapper", "home repo alias", defaults=(False,))
 GIT_WRAPPERS = {"git": Wrapper(False, False), "yadm": Wrapper(True, False), "vcsh": Wrapper(True, True),
                 "config": Wrapper(True, False, True), "dotfiles": Wrapper(True, False, True)}
