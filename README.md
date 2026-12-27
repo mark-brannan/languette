@@ -180,7 +180,7 @@ it lets it run, and may note what it couldn't check. When no rule covers a comma
 
 A variable where a path should be, a brace expansion, a `cd` it can't follow:
 each passes. That is a limit, not a bug. A guard reads shell text; it does not open scripts or read
-other languages. A guard that crashes passes, with a note. These are real verdicts, generated from the guards'
+other languages. These are real verdicts, generated from the guards'
 scenarios for a command run in `~/project`, and CI fails if the table drifts:
 
 <!-- fixtures-table -->
