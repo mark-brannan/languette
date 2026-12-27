@@ -9,7 +9,7 @@ A finding must not turn on which exception a library happened to raise.
 When it does, a change far from a guard rewords or flips its verdict: a
 directory at ask-first's config path once read "unreadable" and now reads
 "not JSON", though ask-first never changed. So no exception carries meaning
-across a step's edge, and one place turns a failure into a deny.
+across a step's edge, and one place turns a crash into a note or a deny.
 
 ## The rule
 
