@@ -35,8 +35,9 @@ cannot read.
 
 Issue trackers name their tools as forges do (`create_issue`), so a tool's name
 alone picks no row. A call is to a forge when its server's name names one, or
-when its input names a repository by `owner` and `repo`, whatever the server is
-called. Any other server's issue or comment is not judged.
+when its input names a repository as a forge's tools do, whatever the server is
+called: by `owner` and `repo`, or by GitLab's `project_id` when that is a path
+or comes with an `issue_iid`. A bare `project_id` may be a tracker's. Any other server's issue or comment is not judged.
 
 ## The world asks the forge's client
 

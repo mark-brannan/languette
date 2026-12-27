@@ -44,6 +44,10 @@ def test_a_remote_names_its_forge_by_host(url, want):
     ("mcp__work__create_issue", {"owner": "o", "repo": "r"}, True),
     ("mcp__work__create_issue", {"owner": "o"}, False),
     ("mcp__work__create_issue", {"owner": "", "repo": "r"}, False),
+    ("mcp__work__create_issue", {"project_id": "g/p"}, True),
+    ("mcp__work__create_issue", {"project_id": "g%2Fp"}, True),
+    ("mcp__work__delete_issue", {"project_id": 42, "issue_iid": 7}, True),
+    ("mcp__work__create_issue", {"project_id": 42}, False),
     ("mcp__linear__create_issue", {"team": "ENG"}, False),
     ("mcp__linear__create_github_issue", {}, False),    # the tool's name is not the server's
     ("Bash", {"owner": "o", "repo": "r"}, False),

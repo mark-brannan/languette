@@ -28,7 +28,8 @@ Feature: guard-github-issues
   `gh api` POST to repos/o/r/issues; a graphql createIssue, transferIssue or
   deleteIssue, on github.com's endpoint or an Enterprise server's; the MCP create_issue, transfer_issue, delete_issue, and
   issue_write with method create, on a forge's server alone: one whose name
-  names a forge, or a call that names an owner and a repo. The command is read through the shell
+  names a forge, or a call that names an owner and a repo, or a GitLab project
+  by its path or with an issue_iid. The command is read through the shell
   scanner, so `sh -c`, `eval` and `xargs` bodies are seen; a script file is
   not.
 
@@ -207,6 +208,9 @@ Feature: guard-github-issues
       | mcp__work__issue_write              | {"method":"create","owner":"o","repo":"r","title":"t"} | denies |
       | mcp__claude_ai_GitHub__create_issue | {"title":"t"}                          | denies    |
       | mcp__gitlab__create_issue           | {"project_id":"g/p","title":"t"}       | denies    |
+      | mcp__work__create_issue             | {"project_id":"g/p","title":"t"}       | denies    |
+      | mcp__work__delete_issue             | {"project_id":"42","issue_iid":7}      | denies    |
+      | mcp__work__create_issue             | {"project_id":"42","title":"t"}        | is silent |
 
   Scenario: the human's turn opens the door; the first write spends it
     When the human speaks, opening the door

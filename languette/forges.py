@@ -4,6 +4,7 @@ fields, and the forge and repo a git remote's URL names (docs/design/forges.md).
 
 import re
 from collections import namedtuple
+from urllib.parse import unquote
 
 from .quoting import UNREADABLE
 from .lexer import word
@@ -76,14 +77,18 @@ _SERVER = re.compile("|".join(sorted({n for k, row in FORGES.items()
 
 def mcp_forge(tool, tool_input):
     """Whether an MCP call is to a forge's server: the server's name names a forge, or the
-    input names a repo as GitHub's and Forgejo's tools do, by owner and repo, whatever the
-    server is called. An issue tracker's create_issue (Linear, Jira) has neither."""
+    input names a repo as a forge's tools do, whatever the server is called: by owner and
+    repo (GitHub, Forgejo), or by a project_id that is a path or comes with an issue_iid
+    (GitLab). A tracker's create_issue (Linear, Jira) has none, and may have a bare project_id."""
     if not isinstance(tool, str) or not tool.startswith("mcp__"):
         return False
     if _SERVER.search(tool[len("mcp__"):].rpartition("__")[0]):
         return True
     ti = tool_input if isinstance(tool_input, dict) else {}
-    return all(isinstance(ti.get(k), str) and ti[k] for k in ("owner", "repo"))
+    if all(isinstance(ti.get(k), str) and ti[k] for k in ("owner", "repo")):
+        return True
+    project = ti.get("project_id")
+    return bool(project) and ("issue_iid" in ti or isinstance(project, str) and "/" in unquote(project))
 
 
 def remote(url):
