@@ -899,3 +899,6 @@ heading is the UTC stamp, so `agent_decisions.md#<stamp>` links one entry.
 
 ### 20261227t192827z
 - an unknown program's quoted text piped into fish, python3 or a process substitution passes Undo: count fish, python3 and tee >(sh) as shells in _runs_quoted ([#469](https://github.com/mark-brannan/languette/pull/469))
+
+### 20261227t213539z
+- hooks.json: with record_decisions on, a call no enabled guard reads still starts python for the record only, and can deny nothing Undo: drop the RECORD_DECISIONS test from the three new hooks.json entries ([#512](https://github.com/mark-brannan/languette/pull/512))
