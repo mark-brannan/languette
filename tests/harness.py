@@ -4,7 +4,6 @@ environment, a scenario's Ctx, and the hooks.json lookups."""
 import json
 import os
 import random
-import re
 import shutil
 import socket
 import string
@@ -16,7 +15,7 @@ from pathlib import Path
 from paths import ROOT
 
 sys.path.insert(0, str(ROOT))
-from languette import run, scan, verdict  # noqa: E402
+from languette import host, run, scan, verdict  # noqa: E402
 from hamcrest import assert_that, equal_to, has_length
 from matchers import Verdict
 
@@ -421,19 +420,9 @@ def hooks_json():
 RUN_PY = 'python3 -I "${CLAUDE_PLUGIN_ROOT}/languette/run.py"'
 
 
-def matches(matcher, tool):
-    """Whether Claude Code runs an entry with `matcher` for `tool`: a list of exact names
-    when it holds nothing but names, else an unanchored regex; no matcher is every call."""
-    if not matcher:
-        return True
-    if re.fullmatch(r"[\w\-\s,|]+", matcher):
-        return tool in re.split(r"\s*[|,]\s*", matcher)
-    return bool(re.search(matcher, tool or ""))
-
-
 def hooks_json_command(event, tool=None):
     """The one command hooks/hooks.json runs for `event` and `tool`, None when it runs none."""
-    commands = [h["command"] for e in hooks_json()[event] if matches(e.get("matcher"), tool) for h in e["hooks"]]
+    commands = [h["command"] for e in hooks_json()[event] if host.matches(e.get("matcher"), tool) for h in e["hooks"]]
     assert len(commands) <= 1, f"{len(commands)} hooks run for one {tool} call"
     return commands[0] if commands else None
 
