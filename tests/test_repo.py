@@ -407,6 +407,24 @@ def test_the_doctor_times_terms_over_a_file_the_wheel_ships():
     assert_that(doctor.SAMPLE.is_file() and _packaged(doctor.SAMPLE), is_(True))
 
 
+def test_the_terms_defaults_are_read_from_a_zipped_package(tmp_path):
+    """publish.yml ships the package as languette.pyz, where a data file has no path to open."""
+    import subprocess
+    import zipfile
+    pyz = tmp_path / "languette.pyz"
+    with zipfile.ZipFile(pyz, "w") as z:
+        for f in (ROOT / "languette").rglob("*"):
+            if f.is_file() and f.suffix != ".pyc":
+                z.write(f, f.relative_to(ROOT).as_posix())
+        z.writestr("__main__.py", "import sys\nfrom languette.__main__ import main\nsys.exit(main())\n")
+    done = subprocess.run([sys.executable, str(pyz), "doctor", "--init-redacted-terms"], cwd=tmp_path,
+                          env={"HOME": str(tmp_path), "PATH": os.environ["PATH"]}, capture_output=True, text=True)
+    assert_that((done.returncode, done.stderr), equal_to((0, "")))
+    from languette import terms
+    written = (tmp_path / ".config" / "languette" / "redacted-terms.tsv").read_text(encoding="utf-8")
+    assert_that(written, equal_to(terms.initial(terms.defaults(terms.shipped_text()))))
+
+
 def test_the_devcontainer_feature_installs_this_release():
     # Every packaging rung pins to a release (docs/design/install.md); release-please bumps all three.
     version = re.search(r'^version = "([^"]+)"', (ROOT / "pyproject.toml").read_text(), re.M)[1]
