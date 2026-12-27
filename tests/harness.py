@@ -4,6 +4,7 @@ environment, a scenario's Ctx, and the hooks.json lookups."""
 import json
 import os
 import random
+import re
 import shutil
 import socket
 import string
@@ -97,8 +98,9 @@ class Ctx:
         self.proj = self.tmp = self.stub_log = self.bare = self.cache = None
         self.project_env = True
         self.stubs = ()                        # names of the tests/stubs first on PATH, and only those
-        self.hook = None                       # a hooks.json command, for wiring
-        self.wired = None                      # the guard a wiring row is about: the one command runs them all
+        self.hook = None                       # the event whose hooks.json commands run, for wiring
+        self.wired = None                      # the guard a wiring row is about: a command runs every guard
+        self.only = None                       # the guard the hooks.json command is narrowed to
         self.arg = None                        # the hook event, as Claude Code names it, for the guard to read
         self.session = "s1"                    # session_id in the payload, for guard-github-issues; None leaves it out
         self.agent = None                      # agent_id in the payload: a subagent's call, for guard-worktrees
@@ -345,7 +347,14 @@ class Ctx:
         env["TMPDIR"] = self.doordir()
         assert self.hook, "test setup: the hook engine runs a hooks.json command"
         env["CLAUDE_PLUGIN_ROOT"] = str(ROOT)
-        argv = ["sh", "-c", self.hook]
+        command = hooks_json_command(self.hook, json.loads(stdin).get("tool_name"))
+        if command is None:                    # no entry matches the tool: Claude Code runs nothing
+            self.verdict = Verdict("")
+            return
+        if self.only:
+            assert RUN_PY in command, command
+            command = command.replace(RUN_PY, f"{RUN_PY} --guard {self.only}")
+        argv = ["sh", "-c", command]
         env.update(self.scenario_env())
         try:
             r = subprocess.run(argv, input=stdin, env=env, cwd=self.process_dir, capture_output=True, text=True,
@@ -409,17 +418,24 @@ def hooks_json():
     return json.loads((ROOT / "hooks/hooks.json").read_text())["hooks"]
 
 
-def hooks_json_event_command(event):
-    """The one command hooks/hooks.json runs for `event`."""
-    [command] = [h["command"] for e in hooks_json()[event] for h in e["hooks"]]
-    return command
+RUN_PY = 'python3 -I "${CLAUDE_PLUGIN_ROOT}/languette/run.py"'
 
 
-def hooks_json_commands():
-    """guard name -> the PreToolUse command in hooks/hooks.json that judges it: the one
-    command, which names no guard and runs every guard wired for the call."""
-    command = hooks_json_event_command("PreToolUse")
-    return {g.NAME: command for ev, _, gs in run.GUARDS for g in gs if ev == "PreToolUse"}
+def matches(matcher, tool):
+    """Whether Claude Code runs an entry with `matcher` for `tool`: a list of exact names
+    when it holds nothing but names, else an unanchored regex; no matcher is every call."""
+    if not matcher:
+        return True
+    if re.fullmatch(r"[\w\-\s,|]+", matcher):
+        return tool in re.split(r"\s*[|,]\s*", matcher)
+    return bool(re.search(matcher, tool or ""))
+
+
+def hooks_json_command(event, tool=None):
+    """The one command hooks/hooks.json runs for `event` and `tool`, None when it runs none."""
+    commands = [h["command"] for e in hooks_json()[event] if matches(e.get("matcher"), tool) for h in e["hooks"]]
+    assert len(commands) <= 1, f"{len(commands)} hooks run for one {tool} call"
+    return commands[0] if commands else None
 
 
 class FakeHome:
