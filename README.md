@@ -14,15 +14,15 @@ The critical execution path is [deterministic](https://en.wikipedia.org/wiki/Det
 
 **You!** *...assuming you are a real human being.* A big AI
 vendor's safeguards are its product decision, changed on a whim.  We don't have to trust them blindly.
-Languette is a guard you can read, test, and understand for yourself: **trust,
-but verify**. Any vendor that wants to adopt it is welcome to, under the
-terms of the AGPL.
+Languette is a guard you can read, test, and understand for yourself: **trust, but verify**. Any vendor that wants to adopt it is welcome to, under the terms of the AGPL.
 
 ### What's with the name?
 
 *Languette* is French for "little tongue". On a halberd the languette (or 'langet')
 is the strip of iron that runs down the shaft from the head, so a stray blow can't cut through
 the pole. These guards are that strip: protecting your work, strengthening your tools, and holding back specific agentic hazards that could ruin your day.
+
+The guards are for [Homer Simpson](docs/design/who-the-guards-are-for.md): good-natured, clumsy, trusted *cautiously*. Not Montgomery Burns, and not Ned Flanders.
 
 It's also a play on words: Shell is a little language, and languette listens for the
 few words in a shell command that can do damage. When it hears one, it tells the errant agent
