@@ -399,7 +399,9 @@ def test_the_terms_defaults_are_read_from_a_zipped_package(tmp_path):
     done = subprocess.run([sys.executable, str(pyz), "doctor", "--init-redacted-terms"], cwd=tmp_path,
                           env={"HOME": str(tmp_path), "PATH": os.environ["PATH"]}, capture_output=True, text=True)
     assert_that((done.returncode, done.stderr), equal_to((0, "")))
-    assert_that(done.stdout, contains_string("defaults"))
+    from languette import terms
+    written = (tmp_path / ".config" / "languette" / "redacted-terms.tsv").read_text(encoding="utf-8")
+    assert_that(written, equal_to(terms.initial(terms.defaults(terms.shipped_text()))))
 
 
 def test_the_devcontainer_feature_installs_this_release():
