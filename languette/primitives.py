@@ -367,22 +367,30 @@ def _outside(targets, physical, allowed, home):
     return None
 
 
+_SHELL_CMD = re.compile(r"(?:^|/)(?:" + "|".join(map(re.escape, sorted(sw.SHELL))) + r")\Z")
+_BLOCK_ENDS = ("done", "fi", "esac")
+
+
 def _runs_quoted(s, a, b):
     """Is segment a..b known to run its quoted string? It holds a word that runs text (a shell,
     `eval`, `python3`), wherever it stands (`then sh -c`, `find -exec sh -c`) and however its
-    path is spelled; something in the text is piped into a shell (`{ ...; } | sudo sh`); or a
-    shell reads the substitution it is in (`eval $(...)`, `bash <(...)`)."""
+    path is spelled; its output, or that of a group or loop before it closes, is piped into a
+    shell (`{ ...; } | sudo sh`); or a shell reads the substitution it is in (`bash <(...)`)."""
     if any(s.k[i] == "w" and (sw.basename(s.w[i]) in RUNS_TEXT or _INTERP.search(s.w[i])) for i in range(a, b + 1)):
         return True
-    return any(_shell_word(s, x, y) for x, y in s.segments()
-               if x - 1 in s.pipes or (y + 2 == a and s.op[a - 1].startswith(_FED)))
+    return any(sw.cmd_index(s, x, y, _SHELL_CMD, True) is not None for x, y in s.segments()
+               if (x > b and _piped_from(s, b, x)) or (y + 2 == a and s.op[a - 1].startswith(_FED)))
 
 
-def _shell_word(s, a, b):
-    """Does segment a..b hold a shell's name? `.` and `source` count only as its command: in `grep x .` it is a path."""
-    c = sw.seg_cmd(s, a, b)
-    return any(s.k[i] == "w" and sw.basename(s.w[i]) in sw.SHELL and (i == c or s.w[i] not in (".", "source"))
-               for i in range(a, b + 1))
+def _piped_from(s, b, x):
+    """Does the pipeline into the segment at x begin with the segment ending at b, or with a group or loop?"""
+    before = {y + 1: v for v, y in s.segments()}   # separator -> where the segment it ends starts
+    p = x - 1
+    while p in s.pipes:
+        if p == b + 1 or s.op[p].strip(";\n ").startswith((")", "}")) or s.w[p - 1] in _BLOCK_ENDS:
+            return True
+        p = before.get(p, 0) - 1
+    return False
 
 
 class _RmJudge(_TargetJudge):
