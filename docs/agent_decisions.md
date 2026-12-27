@@ -902,3 +902,6 @@ heading is the UTC stamp, so `agent_decisions.md#<stamp>` links one entry.
 
 ### 20261227t213539z
 - hooks.json: with record_decisions on, a call no enabled guard reads still starts python for the record only, and can deny nothing Undo: drop the RECORD_DECISIONS test from the three new hooks.json entries ([#512](https://github.com/mark-brannan/languette/pull/512))
+
+### 20261227t215626z
+- hooks.json: with python3 or run.py missing, a call no enabled guard reads passes rather than denies Undo: revert PR 512 ([#512](https://github.com/mark-brannan/languette/pull/512))
