@@ -68,8 +68,8 @@ Feature: guard-worktrees
   on a clean tree. If `--ff-only` fails the histories have
   diverged: report it and stop. Worktree hygiene is the user's, not a
   session's. `EnterWorktree(path=...)` gets a warning too: the tool enters
-  an existing worktree with no ownership check, and `name=...` plus a
-  fast-forward merge does as well.
+  an existing worktree with no ownership check; `name=...` plus a
+  fast-forward merge reaches the same branch in a worktree of your own.
 
   A worktree a subagent's brief names by its path, or by a path inside it, is
   that subagent's own here: whoever started it handed it that directory. The
