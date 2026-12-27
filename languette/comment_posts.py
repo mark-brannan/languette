@@ -195,7 +195,7 @@ def posted(doc):
             return None
         r = _Read(doc, cmd)
         posts = r.posts
-    elif isinstance(tool, str) and _MCP_TOOL.match(tool):
+    elif isinstance(tool, str) and _MCP_TOOL.match(tool) and sw.mcp_forge(tool, ti):
         r, posts = None, [[("text", b) for b in _json_bodies(ti)]]
     else:
         return None
