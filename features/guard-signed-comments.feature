@@ -270,6 +270,8 @@ Feature: guard-signed-comments
         | mcp__plugin_github_github__update_issue_comment | {"owner":"o","repo":"r","comment_id":5,"body":"Replacement is the intent"} | denies, naming "first line" |
         | mcp__github__create_and_submit_pull_request_review | {"owner":"o","repo":"r","pullNumber":4,"event":"COMMENT","body":"🤖 Done.\\n\\n🤖 claude-opus-5-5 · high · 5a74df74","comments":[{"path":"a.py","line":1,"body":"Nit"}]} | denies, naming "first line" |
         | mcp__plugin_github_github__add_issue_comment | {"owner":"o","repo":"r","issue_number":3,"reaction":"+1"} | is silent |
+        | mcp__work__add_issue_comment | {"owner":"o","repo":"r","issue_number":3,"body":"Replacement is the intent"} | denies, naming "first line" |
+        | mcp__jira__add_issue_comment | {"issue_key":"ENG-7","body":"Replacement is the intent"} | is silent |
         | mcp__plugin_github_github__pull_request_review_write | {"method":"resolve_thread","owner":"o","repo":"r","pullNumber":4,"threadId":"T"} | is silent |
         | mcp__plugin_github_github__pull_request_read | {"owner":"o","repo":"r","pullNumber":4,"body":"Replacement is the intent"} | is silent |
 

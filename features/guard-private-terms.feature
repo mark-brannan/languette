@@ -299,6 +299,8 @@ Feature: guard-private-terms
       | mcp__github__get_issue                         | {"owner":"o","repo":"r","body":"Wanderlust"}                              | is silent |
       | mcp__github_inline_comment__create_inline_comment | {"path":"a.ts","line":3,"body":"Wanderlust"}                           | denies    |
       | mcp__github_inline_comment__create_inline_comment | {"path":"a.ts","line":3,"body":"clean"}                                | is silent |
+      | mcp__linear__create_issue                      | {"title":"Wanderlust","team":"ENG"}                                       | is silent |
+      | mcp__work__update_issue                        | {"owner":"o","repo":"r","issue_number":3,"body":"Wanderlust"}             | denies    |
 
     @also_guard-signed-comments
     Examples:

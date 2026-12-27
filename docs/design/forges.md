@@ -31,6 +31,18 @@ reads, picks the row. A host no row fits is no forge: a guard that needs
 the forge's answer treats the repository as unknown, as it does a remote it
 cannot read.
 
+## Which MCP server is a forge's
+
+Issue trackers name their tools as forges do (`create_issue`), so a tool's name
+alone picks no row. A call is to a forge when its server's name names one, or
+when its input names a repository as a forge's tools do, whatever the server is
+called: by `owner` and `repo`, or by GitLab's `project_id` when that is a path
+or comes with an `issue_iid`, the names the community server
+[zereight/gitlab-mcp](https://github.com/zereight/gitlab-mcp/blob/ba9cb1ac8d97359314777ae5e198c53125fec9e2/schemas.ts)
+gives them. A bare `project_id` may be a tracker's. Any other server's issue or
+comment text is not judged; guard-bypass-labels reads a labels field on any MCP
+tool, whatever its server.
+
 ## The world asks the forge's client
 
 A guard yields `forge-api` with the forge, the host and an API path; the
@@ -58,7 +70,7 @@ they become rule data, one `match` entry per client (planned).
 | guard-cross-session-send | glab's issue, merge request, note, pipeline, job log, release and repo reads, and `glab api` reads |
 | guard-bypass-ruleset | a push to a protected default branch no role may push to; a user or group allowed there is the bypass |
 | guard-review-threads, guard-signed-comments | none (planned): the reads and writes a port needs are documented, but not on the note itself whose account is a bot (below) |
-| GitLab's MCP tools | (planned), once their names are verified |
+| GitLab's MCP tools | zereight/gitlab-mcp's issue create and delete, in guard-github-issues; GitLab's own server and the rest (planned), once their names are verified |
 
 Why those two have no row. GitLab resolves a thread by `PUT
 projects/:id/merge_requests/:iid/discussions/:discussion_id` with `resolved=true`, or by
