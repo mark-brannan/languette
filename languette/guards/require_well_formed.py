@@ -1,17 +1,19 @@
-"""require-well-formed: a Bash command that bash itself refuses is denied, whole, before
+"""require-well-formed: a Bash command the parser refuses is denied, whole, before
 anything in it runs.
 
-The parser is languette/ladder.py, read top down: shfmt, `bash -n`, then the awk lexer.
-A refusal denies only when `bash -n` refuses the command too, or, with no bash to ask, when
-the awk lexer finds a quote that never closes: a parser that ran out of time and one
-stricter than bash pass, since neither shows the command is broken. A command over the
-size or nesting limit (scan.TooBig) is denied, with a note on how to split it
-(docs/decisions.md, "Not sure means pass"); one holding more nested shell strings than the
-guards read (scan.TooMany) passes with a note, since no guard read it. A syntax deny names the rung that refused and what it found, with the position
-when there is one, since an agent told only "syntax error" guesses at the fix.
+The parser is languette/ladder.py, read top down: shfmt, `bash -n`, then the awk lexer,
+which refuses only a quote that never closes. A command that does not parse is most likely
+a slip, and cheap to fix, so it is denied also where bash would run it: what bash makes of
+it is seldom what was meant. The deny names the rung that refused and what it found, with
+the position when there is one, since an agent told only "syntax error" guesses at the fix.
 
-The other guards skip a command denied or noted here (run.py), and judge any other on the
-awk rung.
+A parser that ran out of time says nothing about the command, so that passes. A command
+over the size or nesting limit (scan.TooBig) is denied, with a note on how to split it; one
+holding more nested shell strings than the guards read (scan.TooMany) passes with a note.
+Decisions: docs/decisions.md, "Not sure means pass".
+
+The other guards skip a command denied or noted here (run.py), and judge one whose parser
+ran out of time on the awk rung.
 """
 
 from languette import scan
