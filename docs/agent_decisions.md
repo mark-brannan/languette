@@ -893,3 +893,6 @@ heading is the UTC stamp, so `agent_decisions.md#<stamp>` links one entry.
 
 ### 20261226t201932z
 - The doctor marks a malformed allow list whose guard is off as a warning, not a failure The configs row stays a failure when .languette/ cannot be read and an allow list is also refused Undo: revert languette#503 ([#503](https://github.com/mark-brannan/languette/pull/503))
+
+### 20261227t191917z
+- With an unreadable review_thread_gh_wrappers entry, a resolve through plain gh is judged as ever and also gets the note naming the entry Undo: move the note into the login == "" branch in languette/thread_resolves.py ([#456](https://github.com/mark-brannan/languette/pull/456))
