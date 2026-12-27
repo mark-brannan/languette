@@ -26,4 +26,7 @@ So we trust him, *cautiously*:
 | a command that is broken | stops it: it's a slip, and cheap to fix |
 | a command that does harm the guard knows | stops it, and says why |
 | `rm -rf "$DIR"`, an ordinary command whose value the guard can't see | lets him get on with his day |
-| something disguised to get past a guard | doesn't chase it: that's Burns |
+
+Something built to get past a guard may well get past. A guard doesn't wave it
+through on purpose: malice is hard and costly to detect, so the guards assume
+good intent and don't go looking for it. Zero trust is the tool for Burns.
