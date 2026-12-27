@@ -22,8 +22,6 @@ Languette is a guard you can read, test, and understand for yourself: **trust, b
 is the strip of iron that runs down the shaft from the head, so a stray blow can't cut through
 the pole. These guards are that strip: protecting your work, strengthening your tools, and holding back specific agentic hazards that could ruin your day.
 
-The guards are for [Homer Simpson](docs/design/who-the-guards-are-for.md): good-natured, clumsy, trusted *cautiously*. Not Montgomery Burns, and not Ned Flanders.
-
 It's also a play on words: Shell is a little language, and languette listens for the
 few words in a shell command that can do damage. When it hears one, it tells the errant agent
 "hold your tongue!"
@@ -209,6 +207,8 @@ A command over 64 KB, or nested too deeply to parse quickly, is denied unread.
 
 Languette checks commands before they run. It can't see what a script does
 once it starts.
+
+The guards assume good intent. They're for [Homer Simpson](docs/design/who-the-guards-are-for.md): good-natured but clumsy, trusted *cautiously*. A command built to get past them may well get past: for Montgomery Burns, use a sandbox.
 
 A [sandbox](https://code.claude.com/docs/en/sandboxing) limits what any
 program can reach. It doesn't judge commands, so one that deletes your
