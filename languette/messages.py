@@ -183,27 +183,28 @@ MESSAGES = {
         "with git -C lets the guard check it."
     ),
     "wt_foreign": (
-        "{guard}: `{word}` is inside {ft}, a git worktree this session does not own. A hand-off "
-        "carries a branch, an issue and a PR -- never a directory; another session may still be "
-        "running in there, and it may be archived out from under you mid-turn.\nTo read that branch, stay here: `git log/diff/show "
+        "{guard}: allowed, but `{word}` is inside {ft}, a git worktree this session does not own. Another "
+        "session may still be running in there, and it may be archived out from under you mid-turn. Unless "
+        "you were sent there, change nothing in it.\nTo read that branch, stay here: `git log/diff/show "
         "<branch>`, `git show <branch>:<path>` -- worktrees of a repo share objects and refs.\nTo "
         "work on it, take your own worktree, one command, from anywhere: `{recipe}`, then `git "
         "merge --ff-only {branch}` inside it. If --ff-only fails, the histories have diverged: "
         "report that and stop.\nIf you made this worktree yourself, a worktree is yours when it "
-        "lives under your scratchpad, or your transcript shows you starting in it, entering it "
+        "lives under your scratchpad, the brief you were started with as a subagent names its path, "
+        "or your transcript shows you starting in it, entering it "
         "with EnterWorktree(name=...), or making it with a `git worktree add` of your own; one a "
         "script or another session made is not, nor is one made again since. The recipe above "
         "is yours both ways.\nWorktree hygiene is the "
         "user's call, not a session's."
     ),
     "wt_enter_existing": (
-        "{guard}: EnterWorktree(path=...) enters a worktree that already exists, with no check "
+        "{guard}: allowed, but EnterWorktree(path=...) enters a worktree that already exists, with no check "
         "on whose it is -- the tool only requires that the path appear in `git worktree list`. "
         "The session that owns it may be archived mid-turn, and the directory goes away "
-        "underneath the session that attached to it.\nTake your own instead, one command, from anywhere: `{recipe}`, then `git merge "
+        "underneath the session that attached to it.\nUnless you were sent there, take your own instead, one command, from anywhere: `{recipe}`, then `git merge "
         "--ff-only <branch>` inside it to bring the branch you are resuming into your own "
         "directory. If --ff-only fails, the histories have diverged: report that and "
-        "stop.\nNothing needs the other directory -- worktrees of a repo share objects and refs, "
+        "stop.\nReading needs no other directory -- worktrees of a repo share objects and refs, "
         "so `git log/diff/show <branch>` and `git show <branch>:<path>` read it from here."
     ),
     # A label that waives a CI gate.

@@ -158,7 +158,7 @@ turns one off:
 - [`guard-recursive-delete`](#allowing-more-for-guard-recursive-delete): a recursive `rm` or `find -delete` outside a generated or agent-owned directory
 - [`guard-scheduled-jobs`](features/guard-scheduled-jobs.feature): `crontab -r`
 - [`guard-secrets`](features/guard-secrets.feature): a pasted credential
-- [`guard-worktrees`](features/guard-worktrees.feature): opt-in; a branch switch when `$HOME` is a worktree, or a reach into another session's worktree
+- [`guard-worktrees`](features/guard-worktrees.feature): opt-in; a branch switch when `$HOME` is a worktree, or, with a warning only, a reach into another session's worktree
 - [`guard-bypass-hooks`](features/guard-bypass-hooks.feature): `--no-verify` and `git -c core.hooksPath=`, until you approve that one run
 - [`guard-bypass-labels`](features/guard-bypass-labels.feature): a session applying a label the `bypass_labels` setting names (none by default)
 - [`guard-bypass-ruleset`](features/guard-bypass-ruleset.feature): a push direct to main, past a pull-request rule your credentials can bypass
@@ -422,7 +422,7 @@ for beyond the command, it declares:
 | `guard-signed-comments` | the files a comment's body is read from, its two settings, and the gh login, from GitHub through `gh` |
 | `guard-bypass-labels` | the `bypass_labels` setting, and a file `gh api --input` names |
 | `guard-cross-session-send` | `session_id`, `permission_mode`, the transcripts for reads and own subagents, the agent-team config |
-| `guard-worktrees` | `$HOME`; git, for the repo's top level and where each path lands; the transcript, for the worktrees reached |
+| `guard-worktrees` | `$HOME`; git, for the repo's top level and where each path lands; the transcripts, for the worktrees reached and a subagent's brief |
 
 A guard that crashes lets the call through with a note naming it, except the
 syntax check, `require-well-formed`: its crash denies. The runner holds that rule.

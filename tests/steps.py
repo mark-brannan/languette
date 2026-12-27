@@ -241,6 +241,18 @@ def _started_in(ctx, path):
               "message": {"role": "user", "content": "start"}})
 
 
+@given(parsers.re(r'subagent "(?P<agent>[^"]+)"(?: of workflow "(?P<flow>[^"]+)")? was briefed in "(?P<cwd>[^"]+)" with "(?P<brief>.*)"'))
+def _briefed(ctx, agent, flow, cwd, brief):
+    _transcript(ctx)
+    ctx.brief(agent, ctx.expand(brief), os.path.realpath(ctx.expand(cwd)), flow)
+
+
+@given(parsers.re(r'subagent "(?P<agent>[^"]+)" is then told "(?P<text>.*)"'))
+def _told(ctx, agent, text):
+    ctx.flush()
+    ctx._log({"type": "user", "cwd": ctx.expand(ctx.cwd), "message": {"role": "user", "content": ctx.expand(text)}}, agent)
+
+
 @given(parsers.parse('the symlink "{path}" to "{target}"'))
 def _symlink(ctx, path, target):
     link = Path(ctx.expand(path))
@@ -787,8 +799,15 @@ def _silent(ctx):
 
 @then(parsers.re(r'the guard warns about "(?P<text>.*)"'))
 def _warns(ctx, text):
-    assert_that(ctx.verdict, warns_about(text))
+    assert_that(ctx.verdict, warns_about(ctx.expand(text)))
     _not_crashed(ctx)
+
+
+@then(parsers.re(r'the guard warns, not naming "(?P<text>.*)"'))
+def _warns_not_naming(ctx, text):
+    assert_that(ctx.verdict, warns_about(""))
+    _not_crashed(ctx)
+    assert ctx.expand(text) not in ctx.verdict.out["additionalContext"], ctx.verdict.show()
 
 
 DECISION = {"asks": "ask", "allows": "allow"}

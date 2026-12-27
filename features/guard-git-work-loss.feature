@@ -922,6 +922,14 @@ Feature: guard-git-work-loss
       When the agent runs `git add -A src/x.py`
       Then the guard denies
 
+    # guard-worktrees takes a worktree a subagent's brief names as its own; the relaxation here does not.
+    Scenario: -A with paths is denied in a linked worktree only the subagent's brief names
+      Given subagent "agent-1" was briefed in "{TMP}/repo" with "Work in {TMP}/repo/.claude/worktrees/feat"
+      And the call comes from subagent "agent-1"
+      And the working directory is "{TMP}/repo/.claude/worktrees/feat"
+      When the agent runs `git add -A src/x.py`
+      Then the guard denies, naming "linked worktree"
+
     Scenario: -A with paths passes in a linked worktree the session started in
       Given the session started in "{TMP}/repo/.claude/worktrees/feat"
       And the working directory is "{TMP}/repo/.claude/worktrees/feat"

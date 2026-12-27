@@ -380,7 +380,7 @@ Feature: wiring
 
   # guard-worktrees runs two parts; each has its own off switch under the
   # guard's.
-  Scenario: with the opt-in guard on, a reach into another worktree is a deny
+  Scenario: with the opt-in guard on, a reach into another worktree gets a warning
     Given the hook is the hooks.json command for "guard-worktrees"
     And a git repository at "{TMP}/repo"
     And a linked worktree "{TMP}/repo/.claude/worktrees/mine" of the repository at "{TMP}/repo"
@@ -388,7 +388,7 @@ Feature: wiring
     And the working directory is "{TMP}/repo/.claude/worktrees/mine"
     And CLAUDE_PLUGIN_OPTION_GUARD_WORKTREES is "true"
     When the agent runs `git -C {TMP}/repo/.claude/worktrees/theirs status`
-    Then the guard denies
+    Then the guard warns about "a git worktree this session does not own"
 
   Scenario: the foreign part set to false lets a reach into another worktree through
     Given the hook is the hooks.json command for "guard-worktrees"

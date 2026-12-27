@@ -102,6 +102,7 @@ class Ctx:
         self.arg = None                        # the hook event, as Claude Code names it, for the guard to read
         self.session = "s1"                    # session_id in the payload, for guard-github-issues; None leaves it out
         self.agent = None                      # agent_id in the payload: a subagent's call, for guard-worktrees
+        self.flows = {}                        # subagent -> the workflow run that started it, if one did
         self.mode = None                       # permission_mode in the payload, for guard-cross-session-send
         self._doordir = None
         self.calls = 0                         # tool_use_id in the payload: one per call, as Claude Code gives
@@ -140,8 +141,9 @@ class Ctx:
 
     def subagent_transcript(self, agent):
         """Where Claude Code writes subagent `agent`'s own calls, beside the main transcript."""
-        tp = self.transcript()
-        return tp.with_suffix("") / "subagents" / f"agent-{agent}.jsonl"
+        d = self.transcript().with_suffix("") / "subagents"
+        flow = self.flows.get(agent)
+        return (d / "workflows" / flow if flow else d) / f"agent-{agent}.jsonl"
 
     def doordir(self):
         # Lazy and once per scenario: guard-github-issues' claims live under
@@ -216,11 +218,20 @@ class Ctx:
         if agent:
             tp = self.subagent_transcript(agent)
             if not tp.exists():
-                tp.parent.mkdir(parents=True, exist_ok=True)
-                tp.write_text(json.dumps({"type": "user", "isSidechain": True, "agentId": agent, "cwd": rec.get("cwd"),
-                                          "message": {"role": "user", "content": "the task"}, "timestamp": now}) + "\n")
+                self.brief(agent, "the task", rec.get("cwd"), now=now)
         with tp.open("a") as f:
             f.write(json.dumps({**rec, "timestamp": now}) + "\n")
+
+    def brief(self, agent, text, cwd, flow=None, now=None):
+        """Begin subagent `agent`'s own transcript with its prompt, `text`; one a workflow run
+        `flow` started has its file in that run's directory."""
+        if flow:
+            self.flows[agent] = flow
+        tp = self.subagent_transcript(agent)
+        tp.parent.mkdir(parents=True, exist_ok=True)
+        now = now or datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+        tp.write_text(json.dumps({"type": "user", "isSidechain": True, "agentId": agent, "cwd": cwd,
+                                  "message": {"role": "user", "content": text}, "timestamp": now}) + "\n")
 
     def log_result(self, p, event):
         """A call that ran: its result is recorded once it has run, so not before the next event
