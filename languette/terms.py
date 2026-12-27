@@ -36,6 +36,12 @@ KINDS = {"redacted": ("redacted_terms_file", "redacted-terms.tsv", "put", "CLAUD
          "blocked": ("blocked_terms_file", "blocked-terms.tsv", "message", "CLAUDE_PLUGIN_OPTION_BLOCKED_TERMS_FILE")}
 DEFAULT_PUT = "<redacted>"
 DEFAULTS = os.path.join(os.path.dirname(__file__), "rules", "redacted-terms.tsv")
+
+
+def shipped_text():
+    """The text of DEFAULTS, read through the package: inside languette.pyz there is no file to open."""
+    import pkgutil
+    return pkgutil.get_data(__package__, "rules/redacted-terms.tsv").decode("utf-8")
 MAX_READ = 1 << 20                                  # bytes of a terms file the guard reads
 _VAR = re.compile(r"\$([A-Za-z_][A-Za-z0-9_]*)")
 # The tag on a default entry's comment column; the version is absent in the rules file.

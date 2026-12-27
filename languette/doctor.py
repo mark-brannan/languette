@@ -74,11 +74,24 @@ FALLBACK = re.compile("|".join([re.escape(messages.FAILS_CLOSED),
 CRASHED = re.compile(_said("guard_crashed") + r"[^\n]*?\)(?=, so )", re.M)
 
 
-def _commands(settings):
-    """Every hook command string in a settings object, skipping shapes Claude Code would not load."""
+def _runs_for_bash(entry):
+    """Whether Claude Code runs a PreToolUse entry for a Bash call, which every probe is."""
+    matcher = entry.get("matcher") if isinstance(entry, dict) else None
+    try:
+        return host.matches(matcher, "Bash")
+    except (TypeError, re.error):              # not a matcher Claude Code would load
+        return False
+
+
+def _commands(settings, for_bash=False):
+    """Every hook command string in a settings object, skipping shapes Claude Code would not load;
+    with for_bash, only those a Bash call runs before it."""
     hooks = settings.get("hooks") if isinstance(settings, dict) else None
-    for entries in (hooks.values() if isinstance(hooks, dict) else ()):
+    hooks = hooks if isinstance(hooks, dict) else {}
+    for entries in ((hooks.get("PreToolUse"),) if for_bash else hooks.values()):
         for e in (entries if isinstance(entries, list) else ()):
+            if for_bash and not _runs_for_bash(e):
+                continue
             for h in (e.get("hooks") if isinstance(e, dict) and isinstance(e.get("hooks"), list) else ()):
                 if isinstance(h, dict) and isinstance(h.get("command"), str):
                     yield h
@@ -135,7 +148,7 @@ def probe(command, env, cwd, limit, sent):
         decision, reason = out.get("permissionDecision"), out.get("permissionDecisionReason")
     except (ValueError, KeyError, TypeError, AttributeError):
         return False, f"the hook printed something that is not a decision (exit {r.returncode})", ms
-    # The one hooks.json command runs every guard and joins their denies, so another guard's
+    # The hooks.json command for Bash runs every guard Bash has and joins their denies, so another's
     # own fail-closed deny can sit beside the probed guard's: only a deny that is all
     # fallback means no guard judged the probe.
     judged = [p for p in reason.split("\n\n") if not FALLBACK.search(p)] if isinstance(reason, str) else []
@@ -155,8 +168,9 @@ def probe(command, env, cwd, limit, sent):
 
 def gates(hooks):
     """Option name -> its gate, `=` (on unless false) or `!=` (on only if true), as run.py
-    reads them, and the first hook of each probed guard, from a hooks.json object. A
-    command that names no guard (the plugin's) runs every guard, so it takes every probe."""
+    reads them, and the first hook a Bash call runs for each probed guard, from a hooks.json
+    object. A command that names no guard (the plugin's) runs every guard Bash has, so it
+    takes every probe."""
     pre = hooks.get("hooks") if isinstance(hooks, dict) else None
     if not isinstance(pre, dict):
         raise Unreadable("hooks.json has a shape the doctor does not know")
@@ -166,7 +180,7 @@ def gates(hooks):
     except BaseException as e:  # noqa: BLE001 -- run.py exits when a guard will not import
         raise Unreadable(f"the guards did not load ({type(e).__name__}: {e})")
     probed = {}
-    for h in _commands(hooks):
+    for h in _commands(hooks, for_bash=True):
         if "languette/run.py" not in h["command"]:
             continue
         for _, guard, _ in PROBES:
@@ -753,8 +767,9 @@ def _file_lines(kind, text, path, penv):
     res = sum(t.is_re for t in good) + invalid
     if res:
         try:
-            sample = SAMPLE.read_text(encoding="utf-8")
-        except OSError:
+            import pkgutil
+            sample = pkgutil.get_data("languette", "rules/timing-sample.md").decode("utf-8")
+        except (OSError, AttributeError):
             sample = None
         times = [_ms(t.rx, sample) for t in good if t.is_re and t.rx] if sample is not None else []
         timed = f" (min={min(times):.2f}ms, max={max(times):.2f}ms, avg={sum(times) / len(times):.2f}ms)" \
@@ -831,7 +846,7 @@ def redact(file, options):
 
 
 def _defaults():
-    return terms.defaults(Path(terms.DEFAULTS).read_text(encoding="utf-8"))
+    return terms.defaults(terms.shipped_text())
 
 
 def write_initial(kind, env):
