@@ -72,6 +72,13 @@ RUNS_TEXT = EXEC | frozenset("trap flock runuser sg man tmux screen csh tcsh mks
                              "php lua deno bun osascript $SHELL ${SHELL}".split())
 WRAP = frozenset("sudo env command exec time nice nohup timeout doas builtin "
                  "if then else elif while until do !".split())
+# Wrappers and keywords that run the words after them as they stand, handing none to a shell.
+PASSES_ON = WRAP | frozenset(["xargs"])
+# Test runners' options whose value is a test's name or mark. A package manager's `test` runs
+# a script this can't see, so it takes the JavaScript runners' name options.
+_JS_NAMES = frozenset("-t --testNamePattern -g --grep".split())
+TEST_NAMES = {"pytest": frozenset("-k -m".split()), "py.test": frozenset("-k -m".split()),
+              **dict.fromkeys("jest vitest mocha playwright".split(), _JS_NAMES)}
 
 
 def operands(words, valued=(), options=False):

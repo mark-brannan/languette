@@ -5,10 +5,12 @@ writes, whether one command is alone in the call.
 """
 
 import re
+from functools import lru_cache
 
 from . import lexer                            # lexer.Scan, so a stand-in for it reaches these calls too
 from .quoting import strip_heredocs, _ASSIGN, _heredocs
-from .lexicon import basename, EXEC, GIT, LOOP, PROSE, SHELL, WRAP
+from .lexicon import (basename, EXEC, GIT, LOOP, PASSES_ON, PM, PROSE, RUN, SHELL, TEST_NAMES, WRAP,
+                      _JS_NAMES)
 from .ladder import TooMany
 from .git_calls import git_wrapper
 from .lexer import seg_cmd
@@ -21,7 +23,9 @@ _WRAP_VALUED = {"sudo": frozenset("-u -g -h -p -C -D -R -T -U -r -t --user --gro
                 "env": frozenset("-u -C -P --unset --chdir --default-signal".split()),  # -S's value is the command
                 "doas": frozenset("-u -C".split()),
                 "timeout": frozenset("-s -k --signal --kill-after".split()),
-                "nice": frozenset("-n --adjustment".split())}
+                "nice": frozenset("-n --adjustment".split()),
+                "xargs": frozenset("-I -n -P -L -d -E -s -a --arg-file --delimiter --max-args --max-procs "
+                                   "--max-chars --process-slot-var".split())}
 
 
 def _unq(t):
@@ -71,11 +75,42 @@ def writes(b, heredoc_only, appends=False):
     return out if appends else [p for p, _ in out]
 
 
+@lru_cache(maxsize=None)
+def _any_of(words):
+    return re.compile(r"\A(?:" + "|".join(map(re.escape, sorted(words))) + r")\Z")
+
+
+def _is_data(s, a, b, prose):
+    """Is segment a..b led by a prose consumer, past any wrapper (`timeout 60 grep`, `xargs grep`),
+    with no executor among the words from it on?"""
+    c = cmd_index(s, a, b, _any_of(prose), True, wraps=PASSES_ON)
+    return c is not None and not any(s.k[j] == "w" and s.w[j] in EXEC for j in range(c, b + 1))
+
+
+def _test_name(s, a, j):
+    """Is word j a test's name: the value of a test runner's name option (`pytest -k "..."`,
+    `npm test -- -t "..."`), with nothing before the runner that hands its words to a shell?"""
+    for r in range(a, j - 1):
+        if s.k[r] != "w":
+            continue
+        w = basename(s.w[r])
+        if w in EXEC and w not in PASSES_ON:
+            return False
+        names = TEST_NAMES.get(w)
+        if w in PM:
+            sub = r + 2 if s.w[r + 1] in RUN else r + 1
+            names = _JS_NAMES if sub < j and re.match(r"test(?::|\Z)", s.w[sub]) else None
+        if names:
+            return s.k[j - 1] == "w" and s.w[j - 1] in names
+    return False
+
+
 def texts_of(text, prose=PROSE, read=None, runs=None):
     """[(text, nested)]: the text itself plus, recursively, every quoted string
     in it that holds whitespace and may run. A segment's quoted strings are
-    skipped only when it is led by a prose consumer, holds no executor, and no
-    segment of its text is a shell. A command substitution inside double
+    skipped only when it is led by a prose consumer, wrapped or not, that hands
+    nothing to an executor, and no segment of its text is a shell; a test's name
+    (_test_name) is skipped wherever it stands. A command substitution inside double
     quotes runs whoever leads the segment, so its body is queued alone,
     heredocs stripped, even where the words around it are prose. A `<<<`
     here-string a shell reads is queued too, as a heredoc fed to one is. `prose`
@@ -97,11 +132,9 @@ def texts_of(text, prose=PROSE, read=None, runs=None):
     while x < len(out):
         s = (read or lexer.Scan)(out[x][0])
         for a, b in s.segments():
-            c = seg_cmd(s, a, b)
-            ex = s.shellseg or any(s.k[j] == "w" and s.w[j] in EXEC for j in range(a, b + 1))
-            if (ex or c is None or s.w[c] not in prose) and (runs is None or not shell[x] or runs(s, a, b)):
+            if (s.shellseg or not _is_data(s, a, b, prose)) and (runs is None or not shell[x] or runs(s, a, b)):
                 for j in range(a, b + 1):
-                    if s.k[j] == "q":
+                    if s.k[j] == "q" and not _test_name(s, a, j):
                         add(s.q[j])
         for t in s.subs:
             add(strip_heredocs(t), shell[x])
@@ -167,12 +200,12 @@ def _repo_word(s, a, i):
     return i > a and s.k[i - 1] == "w" and GIT.search(s.w[i - 1]) is not None and git_wrapper(s.w[i - 1])[1].repo
 
 
-def cmd_index(s, a, b, cmd, nested, parents=None, prose=PROSE):
+def cmd_index(s, a, b, cmd, nested, parents=None, prose=PROSE, wraps=WRAP):
     """Index in a..b of the word that is the command `cmd` (a compiled regex)
     describes, or None. Top level: any word counts unless the word before it
     matches `parents` or is a wrapper's repository name, or the segment is led by a prose consumer and no segment
-    is a shell. Nested: only the command position, past assignments, wrappers
-    with their options, and shell keywords."""
+    is a shell. Nested: only the command position, past assignments, the wrappers
+    and shell keywords in `wraps`, and the wrappers' options."""
     if not nested:
         c = seg_cmd(s, a, b)
         for i in range(a, b + 1):
@@ -194,7 +227,7 @@ def cmd_index(s, a, b, cmd, nested, parents=None, prose=PROSE):
             return i
         if _ASSIGN.match(s.w[i]):
             continue
-        if s.w[i] in WRAP:
+        if s.w[i] in wraps:
             wrap = s.w[i]
             continue
         if wrap and (s.w[i].startswith("-") or re.fullmatch(r"[0-9]+[smhd]?", s.w[i])):

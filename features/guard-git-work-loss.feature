@@ -401,6 +401,14 @@ Feature: guard-git-work-loss
     Examples:
       | command                           | verdict   | note                    |
       | grep -rn "git add -A" .           | is silent | grep's pattern is prose |
+      | timeout 60 grep -rn "git stash pop" docs     | is silent | so it is behind a wrapper |
+      | env LC_ALL=C grep -rn "git stash pop" docs   | is silent |                         |
+      | ls *.md \| xargs grep -c 'git stash pop'     | is silent |                         |
+      | pytest -k "git reset --hard"                 | is silent | a test's name           |
+      | npm test -- -t "git stash pop"               | is silent | a test's name           |
+      | timeout 60 git stash pop                     | denies    | the wrapper runs git    |
+      | timeout 60 bash -c "git stash pop"           | denies    | the wrapper runs a shell |
+      | ls \| xargs -I{} sh -c 'git stash pop'       | denies    | xargs runs a shell      |
       | gitleaks protect --staged         | is silent |                         |
       | x=$(git add -A)                   | denies    | command substitution    |
       | x=$(git checkout .)               | denies    | command substitution    |
