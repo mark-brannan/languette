@@ -355,8 +355,9 @@ def backup_parse(text):
             if r.returncode == 0:
                 return ""
             why = r.stderr.decode("utf-8", "replace").strip().splitlines()
-            if argv[0] == "bash" or (why and re.match(r"(?:<standard input>:)?\d+:\d+: ", why[0])):
-                return f"{argv[0]}: {why[0] if why else 'syntax error'}"
+            why = re.sub(r"^(?:\S*bash: )+", "", why[0]) if why else "syntax error"
+            if argv[0] == "bash" or re.match(r"(?:<standard input>:)?\d+:\d+: ", why):
+                return f"{argv[0]}: {why}"
         except Exception:  # noqa: BLE001 -- the last word on a crash: it cannot tell, so the next one is asked
             continue
     return None

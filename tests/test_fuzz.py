@@ -48,6 +48,8 @@ def sweep(seed, count):
 
 @pytest.fixture(params=["shfmt", "no shfmt"])
 def rung(request, monkeypatch):
+    for f in (ladder.shfmt, ladder._shfmt_tree, ladder._bash_n, ladder._tree_sitter, ladder._bashlex):
+        f.cache_clear()                        # the other leg's answers would otherwise stand in for this one's
     if request.param == "no shfmt":
         monkeypatch.setattr(ladder, "shfmt", lambda: None)
     elif not ladder.shfmt() and not os.environ.get("CI"):
