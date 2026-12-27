@@ -284,7 +284,7 @@ def _respond(payload, env, only):
     notes = _crash_notes(findings)
     if unchecked:
         notes.append(say("lookup_timed_out", guards=", ".join(unchecked)))
-    if notes and event == "PreToolUse" and (fields or {}).get("permissionDecision") != "deny":
+    if notes and (fields or {}).get("permissionDecision") != "deny":
         return _warned(event, fields or {}, "\n\n".join(notes)), judged
     return (_out(event, fields) if fields else ""), judged
 
