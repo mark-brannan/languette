@@ -38,6 +38,16 @@ class Unreadable(Exception):
     """A file the host layer needs is missing, not JSON, or not in a shape it knows."""
 
 
+def matches(matcher, tool):
+    """Whether Claude Code runs a hook entry with `matcher` for `tool`: a list of exact names
+    when it holds nothing but names, else an unanchored regex; no matcher is every call."""
+    if not matcher or matcher == "*":
+        return True
+    if re.fullmatch(r"[\w\-\s,|]+", matcher):
+        return tool in re.split(r"\s*[|,]\s*", matcher)
+    return bool(re.search(matcher, tool or ""))
+
+
 # --- where things are, and how a path is shown --------------------------------
 
 def home():
