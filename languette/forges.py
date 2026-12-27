@@ -69,6 +69,22 @@ _REMOTE_URL = re.compile(r"(?:[A-Za-z][A-Za-z0-9+.-]*://(?:[^@/]*@)?(?P<url>[^/:
 
 Remote = namedtuple("Remote", "forge host repo")
 
+# A forge's name in an MCP server's name: its row's key, its host's first label, or a self-hosted one's.
+_SERVER = re.compile("|".join(sorted({n for k, row in FORGES.items()
+                                      for n in (k, row["host"].split(".")[0], *row["labels"])})), re.I)
+
+
+def mcp_forge(tool, tool_input):
+    """Whether an MCP call is to a forge's server: the server's name names a forge, or the
+    input names a repo as GitHub's and Forgejo's tools do, by owner and repo, whatever the
+    server is called. An issue tracker's create_issue (Linear, Jira) has neither."""
+    if not isinstance(tool, str) or not tool.startswith("mcp__"):
+        return False
+    if _SERVER.search(tool[len("mcp__"):].rpartition("__")[0]):
+        return True
+    ti = tool_input if isinstance(tool_input, dict) else {}
+    return all(isinstance(ti.get(k), str) and ti[k] for k in ("owner", "repo"))
+
 
 def remote(url):
     """The Remote a git remote's URL names: forge, a FORGES key; host, lower-cased, an

@@ -37,6 +37,22 @@ def test_a_remote_names_its_forge_by_host(url, want):
     assert_that(scan.remote(url), equal_to(want if want is None else scan.Remote(*want)))
 
 
+@pytest.mark.parametrize("tool, tool_input, want", [
+    ("mcp__github__create_issue", {}, True),
+    ("mcp__claude_ai_GitHub__create_issue", None, True),
+    ("mcp__codeberg__create_issue", {}, True),
+    ("mcp__work__create_issue", {"owner": "o", "repo": "r"}, True),
+    ("mcp__work__create_issue", {"owner": "o"}, False),
+    ("mcp__work__create_issue", {"owner": "", "repo": "r"}, False),
+    ("mcp__linear__create_issue", {"team": "ENG"}, False),
+    ("mcp__linear__create_github_issue", {}, False),    # the tool's name is not the server's
+    ("Bash", {"owner": "o", "repo": "r"}, False),
+    (None, {}, False),
+])
+def test_an_mcp_call_is_a_forges_by_its_server_or_its_repo(tool, tool_input, want):
+    assert_that(scan.mcp_forge(tool, tool_input), equal_to(want))
+
+
 @pytest.fixture
 def client(tmp_path):
     """A forge client on PATH that logs its argv and answers $ANSWER, exiting $CODE."""

@@ -31,6 +31,13 @@ reads, picks the row. A host no row fits is no forge: a guard that needs
 the forge's answer treats the repository as unknown, as it does a remote it
 cannot read.
 
+## Which MCP server is a forge's
+
+Issue trackers name their tools as forges do (`create_issue`), so a tool's name
+alone picks no row. A call is to a forge when its server's name names one, or
+when its input names a repository by `owner` and `repo`, whatever the server is
+called. Any other server's issue or comment is not judged.
+
 ## The world asks the forge's client
 
 A guard yields `forge-api` with the forge, the host and an API path; the
