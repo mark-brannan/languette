@@ -50,6 +50,7 @@
 
 # Working here
 
+- Who the guards are for, with an example: `docs/design/who-the-guards-are-for.md`.
 - Name nothing from the mark-brannan/claude setup or its owner's workflow: no workflow state, claim stamps, cards, pickups or curia.
 - A new guard starts as an issue labelled `ready`, and is prototyped outside this repo first; one the maintainer has already discussed and approved, with its design defined, goes ahead here with no `ready` wait. Decisions: `docs/decisions.md`, "New guards".
 - A new guard builds on Document, scan and verdict; a primitive two guards would share lands there first. Decisions: `docs/decisions.md`, "New guards".
