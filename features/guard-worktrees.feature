@@ -47,9 +47,9 @@ Feature: guard-worktrees
   is $HOME. A checkout or switch whose directory cannot be
   resolved (a variable, `cd -`, a stale session cwd) passes with a note.
 
-  Another session's worktree. A session may not reach into a linked git
-  worktree that is not its own, in any command or file edit: that directory
-  belongs to a session that may be archived under it. Every scenario in that
+  Another session's worktree. A session that reaches into a linked git
+  worktree that is not its own, in any command or file edit, is told that the
+  directory belongs to a session that may be archived under it. Every scenario in that
   Rule runs against a throwaway repository with real linked worktrees,
   because the guard asks git what a path is and nothing is assumed from the
   name.
@@ -57,8 +57,8 @@ Feature: guard-worktrees
   A session worked in a sibling worktree with git -C; the owning session
   removed it mid-turn.
 
-  So any path inside a linked worktree other than this session's own is
-  refused, in any command, read or write. The alternatives are all local.
+  So any path inside a linked worktree other than this session's own gets a
+  warning, in any command, read or write; the call runs. The alternatives are all local.
   To inspect a branch, `git log|diff|show <branch>` and `git show
   <branch>:<path>`: every worktree of a repo shares its objects and refs. To
   work on a branch, make your own worktree under the scratchpad (or
@@ -67,9 +67,15 @@ Feature: guard-worktrees
   auto-mode classifier denies outright as irreversible local destruction even
   on a clean tree. If `--ff-only` fails the histories have
   diverged: report it and stop. Worktree hygiene is the user's, not a
-  session's. `EnterWorktree(path=...)` is refused outright: the tool enters
-  an existing worktree with no ownership check, and every legitimate use is
-  reachable via `name=...` plus a fast-forward merge.
+  session's. `EnterWorktree(path=...)` gets a warning too: the tool enters
+  an existing worktree with no ownership check; `name=...` plus a
+  fast-forward merge reaches the same branch in a worktree of your own.
+
+  A worktree a subagent's brief names by its path, or by a path inside it, is
+  that subagent's own here: whoever started it handed it that directory. The
+  brief is what stands in the subagent's own transcript before its first
+  answer; a path in a later message, in the parent's prompt or in another
+  subagent's brief hands it nothing. guard-git-work-loss does not count it.
 
   What counts as foreign: git is asked, nothing is assumed from the path. A
   candidate resolves to a toplevel (`rev-parse --show-toplevel`) that differs
@@ -129,8 +135,8 @@ Feature: guard-worktrees
   What is own, scenario by scenario. The second Rule also runs the
   session-ownership sequences (a record kept per session and per subagent, a
   scratchpad named by the session id), the other spellings of reaching in,
-  and the deny's advice: which worktrees a session counts as its own, and
-  what the deny tells it to do instead.
+  and the warning's advice: which worktrees a session counts as its own, and
+  what the warning tells it to do instead.
 
   Rule: a branch switch in a $HOME that is itself a worktree is denied
 
@@ -666,7 +672,7 @@ Feature: guard-worktrees
       When the agent runs `rcdn && git switch some-branch`
       Then the guard denies
 
-  Rule: a session may not reach into a linked worktree that is not its own
+  Rule: a reach into a linked worktree that is not the session's own gets a warning
 
     Background:
       Given a git repository at "{TMP}/repo"
@@ -685,12 +691,12 @@ Feature: guard-worktrees
 
       Examples:
         | value | verdict   |
-        | true  | denies    |
+        | true  | warns about "a git worktree this session does not own" |
         | false | is silent |
 
-    Scenario Outline: reaching into another worktree is denied
+    Scenario Outline: reaching into another worktree gets a warning
       When the agent runs `<command>`
-      Then the guard denies
+      Then the guard warns about "a git worktree this session does not own"
 
       Examples:
         | command                                              |
@@ -721,15 +727,15 @@ Feature: guard-worktrees
         | git log origin/main                                          |
         | ls {TMP}/repo/.claude/worktrees/                             |
 
-    Scenario: a file edit into another worktree is denied, into one's own is not
+    Scenario: a file edit into another worktree gets a warning, into one's own does not
       When the agent calls tool "Edit" with input `{"file_path": "{TMP}/repo/.claude/worktrees/theirs/sub/f.txt"}`
-      Then the guard denies
+      Then the guard warns about "a git worktree this session does not own"
       When the agent calls tool "Edit" with input `{"file_path": "{TMP}/repo/.claude/worktrees/mine/f.txt"}`
       Then the guard is silent
 
-    Scenario: EnterWorktree by path is denied whatever it names, by name is not
+    Scenario: EnterWorktree by path gets a warning, by name does not
       When the agent calls tool "EnterWorktree" with input `{"path": "{TMP}/repo/.claude/worktrees/mine"}`
-      Then the guard denies
+      Then the guard warns about "EnterWorktree(path=...)"
       When the agent calls tool "EnterWorktree" with input `{"name": "fresh"}`
       Then the guard is silent
 
@@ -739,21 +745,21 @@ Feature: guard-worktrees
       When the agent runs `git -C {TMP}/scratch/claude-tmpdir/claude-1000/proj/aaaaaaaa-1111-4222-8333-444444444444/scratchpad/wt status`
       Then the guard is silent
 
-    Scenario: another session's scratchpad worktree is denied
+    Scenario: another session's scratchpad worktree gets a warning
       Given a linked worktree "{TMP}/scratch/claude-tmpdir/claude-1000/proj/bbbbbbbb-1111-4222-8333-444444444444/scratchpad/wt" of the repository at "{TMP}/repo"
       When the agent runs `git -C {TMP}/scratch/claude-tmpdir/claude-1000/proj/bbbbbbbb-1111-4222-8333-444444444444/scratchpad/wt status`
-      Then the guard denies
+      Then the guard warns about "a git worktree this session does not own"
 
     # Couplings are optional: the scratchpad comes from CLAUDE_CODE_TMPDIR, then
     # TMPDIR, then the state-dir fallback.
-    Scenario: the deny names the recipe, with the scratchpad from CLAUDE_CODE_TMPDIR
+    Scenario: the warning names the recipe, with the scratchpad from CLAUDE_CODE_TMPDIR
       Given the session is "aaaaaaaa-1111-4222-8333-444444444444"
       And the directory "{TMP}/scratch/claude-tmpdir/claude-1000/proj/aaaaaaaa-1111-4222-8333-444444444444/scratchpad"
       And CLAUDE_CODE_TMPDIR is "{TMP}/scratch/claude-tmpdir"
       When the agent runs `git -C {TMP}/repo/.claude/worktrees/theirs status`
-      Then the guard denies, naming "git --git-dir={TMP}/repo/.git worktree add {TMP}/scratch/claude-tmpdir/claude-1000/proj/aaaaaaaa-1111-4222-8333-444444444444/scratchpad/<name>"
+      Then the guard warns about "git --git-dir={TMP}/repo/.git worktree add {TMP}/scratch/claude-tmpdir/claude-1000/proj/aaaaaaaa-1111-4222-8333-444444444444/scratchpad/<name>"
 
-    # One cd into another repo must not deny every later
+    # One cd into another repo must not warn on every later
     # call naming the session's own worktree, even the cd back.
     Scenario: a cd elsewhere does not lock the session out of its own worktree
       Given the session is "s455"
@@ -769,14 +775,14 @@ Feature: guard-worktrees
       When the agent runs `git status`
       And the working directory is "{TMP}/other-clone"
       And the agent runs `git -C {TMP}/repo/.claude/worktrees/theirs status`
-      Then the guard denies
+      Then the guard warns about "a git worktree this session does not own"
 
     # Scar, second half: a cd of one path component was never checked,
     # so a chain of them reached any sibling unseen.
     Scenario Outline: a one-component cd is checked like any other
       Given the working directory is "<cwd>"
       When the agent runs `<command>`
-      Then the guard denies
+      Then the guard warns about "a git worktree this session does not own"
 
       Examples:
         | cwd                                | command                                    |
@@ -823,9 +829,9 @@ Feature: guard-worktrees
 
     # --- other ways of reaching in ------------------------------------------------
 
-    Scenario Outline: other ways of reaching into another worktree are denied
+    Scenario Outline: other ways of reaching into another worktree get a warning
       When the agent runs `<command>`
-      Then the guard denies
+      Then the guard warns about "a git worktree this session does not own"
 
       Examples:
         | command                                                           |
@@ -837,7 +843,7 @@ Feature: guard-worktrees
     Scenario Outline: the verdict does not depend on where the shell stands
       Given the working directory is "<cwd>"
       When the agent runs `git -C {TMP}/repo/.claude/worktrees/theirs status`
-      Then the guard denies
+      Then the guard warns about "a git worktree this session does not own"
 
       Examples:
         | cwd                |
@@ -845,14 +851,14 @@ Feature: guard-worktrees
         | {TMP}/other-clone  |
         | /tmp               |
 
-    Scenario: a path holding a control character still gives a deny
+    Scenario: a path holding a control character still gives a warning
       Given the directory "{TMP}/repo/.claude/worktrees/theirs/tab	dir"
       When the agent runs `ls '{TMP}/repo/.claude/worktrees/theirs/tab	dir'`
-      Then the guard denies
+      Then the guard warns about "a git worktree this session does not own"
 
-    Scenario Outline: a file tool into another worktree is denied, into one's own is not
+    Scenario Outline: a file tool into another worktree gets a warning, into one's own does not
       When the agent calls tool "<tool>" with input `{"file_path": "{TMP}/repo/.claude/worktrees/theirs/sub/f.txt"}`
-      Then the guard denies
+      Then the guard warns about "a git worktree this session does not own"
       When the agent calls tool "<tool>" with input `{"file_path": "{TMP}/repo/.claude/worktrees/mine/f.txt"}`
       Then the guard is silent
 
@@ -861,9 +867,9 @@ Feature: guard-worktrees
         | Write     |
         | MultiEdit |
 
-    Scenario: NotebookEdit into another worktree is denied
+    Scenario: NotebookEdit into another worktree gets a warning
       When the agent calls tool "NotebookEdit" with input `{"notebook_path": "{TMP}/repo/.claude/worktrees/theirs/sub/nb.ipynb"}`
-      Then the guard denies
+      Then the guard warns about "a git worktree this session does not own"
 
     Scenario: a tool this guard does not gate is not judged
       When the agent calls tool "Read" with input `{"file_path": "{TMP}/repo/.claude/worktrees/theirs/sub/f.txt"}`
@@ -872,28 +878,28 @@ Feature: guard-worktrees
     Scenario Outline: a one-component cd is checked whatever its flavour
       Given the working directory is "{TMP}/repo/.claude/worktrees"
       When the agent runs `<command>`
-      Then the guard denies
+      Then the guard warns about "a git worktree this session does not own"
 
       Examples:
         | command                  |
         | cd -P theirs && ls       |
         | sh -c "cd theirs && ls"  |
 
-    # --- the deny's advice --------------------------------------------------------
+    # --- the warning's advice --------------------------------------------------------
 
-    Scenario: EnterWorktree by path is refused with a fast-forward as the way to work on a branch
+    Scenario: EnterWorktree by path is warned about, with a fast-forward as the way to work on a branch
       When the agent calls tool "EnterWorktree" with input `{"path": "{TMP}/repo/.claude/worktrees/theirs"}`
-      Then the guard denies, naming "git merge --ff-only <branch>"
-      And the guard denies, not naming "git checkout <branch>"
-      And the guard denies, naming "(Setting: guard_worktrees_foreign.)"
+      Then the guard warns about "git merge --ff-only <branch>"
+      And the guard warns, not naming "git checkout <branch>"
+      And the guard warns about "(Setting: guard_worktrees_foreign.)"
 
     # A worktree the session's own `git worktree add` made is its own with no cd
     # in the same command (the add scenarios below), so the advice does not ask for one.
-    Scenario: a deny advises the fast-forward, and says which self-made worktrees are its own
+    Scenario: the warning advises the fast-forward, and says which self-made worktrees are its own
       When the agent runs `git -C {TMP}/repo/.claude/worktrees/theirs status`
-      Then the guard denies, naming "git merge --ff-only theirs"
-      And the guard denies, naming "making it with a `git worktree add` of your own"
-      And the guard denies, not naming "also `cd`s into it"
+      Then the guard warns about "git merge --ff-only theirs"
+      And the guard warns about "making it with a `git worktree add` of your own"
+      And the guard warns, not naming "also `cd`s into it"
 
     Scenario: an unreadable payload is a deny
       When the payload is:
@@ -951,22 +957,22 @@ Feature: guard-worktrees
         | aaaaaaaa-1111-4222-8333-444444444444 | {TMP}/repo/.claude/worktrees/mine | cat {TMP}/scratch/claude-tmpdir/claude-1000/proj/aaaaaaaa-1111-4222-8333-444444444444/scratchpad/wt/f.txt      | is silent |
         | aaaaaaaa-1111-4222-8333-444444444444 | {TMP}/repo/.claude/worktrees/mine | cd {TMP}/scratch/claude-tmpdir/claude-1000/proj/aaaaaaaa-1111-4222-8333-444444444444/scratchpad/wt && git log  | is silent |
         | aaaaaaaa-1111-4222-8333-444444444444 | {TMP}/repo                        | git -C {TMP}/scratch/claude-tmpdir/claude-1000/proj/aaaaaaaa-1111-4222-8333-444444444444/scratchpad/wt status  | is silent |
-        | bbbbbbbb-1111-4222-8333-444444444444 | {TMP}/repo/.claude/worktrees/mine | git -C {TMP}/scratch/claude-tmpdir/claude-1000/proj/aaaaaaaa-1111-4222-8333-444444444444/scratchpad/wt status  | denies    |
-        | aaaaaaaa-1111-4222-8333-444444444444 | {TMP}/repo/.claude/worktrees/mine | git -C {TMP}/scratch/claude-tmpdir/claude-1000/proj/xaaaaaaaa-1111-4222-8333-444444444444/scratchpad/wtx status | denies    |
-        | aaaaaaaa-1111-4222-8333-444444444444 | {TMP}/repo/.claude/worktrees/mine | git -C {TMP}/repo/.claude/worktrees/theirs status                                                              | denies    |
+        | bbbbbbbb-1111-4222-8333-444444444444 | {TMP}/repo/.claude/worktrees/mine | git -C {TMP}/scratch/claude-tmpdir/claude-1000/proj/aaaaaaaa-1111-4222-8333-444444444444/scratchpad/wt status  | warns about "a git worktree this session does not own" |
+        | aaaaaaaa-1111-4222-8333-444444444444 | {TMP}/repo/.claude/worktrees/mine | git -C {TMP}/scratch/claude-tmpdir/claude-1000/proj/xaaaaaaaa-1111-4222-8333-444444444444/scratchpad/wtx status | warns about "a git worktree this session does not own" |
+        | aaaaaaaa-1111-4222-8333-444444444444 | {TMP}/repo/.claude/worktrees/mine | git -C {TMP}/repo/.claude/worktrees/theirs status                                                              | warns about "a git worktree this session does not own" |
 
     Scenario: with no session id in the payload, a scratchpad worktree is foreign
       Given the payload carries no session id
       And a linked worktree "{TMP}/scratch/claude-tmpdir/claude-1000/proj/aaaaaaaa-1111-4222-8333-444444444444/scratchpad/wt" of the repository at "{TMP}/repo"
       When the agent runs `git -C {TMP}/scratch/claude-tmpdir/claude-1000/proj/aaaaaaaa-1111-4222-8333-444444444444/scratchpad/wt status`
-      Then the guard denies
+      Then the guard warns about "a git worktree this session does not own"
 
     Scenario: TMPDIR naming the scratchpad does not stand in for the session id
       Given the payload carries no session id
       And a linked worktree "{TMP}/scratch/claude-tmpdir/claude-1000/proj/aaaaaaaa-1111-4222-8333-444444444444/scratchpad/wt" of the repository at "{TMP}/repo"
       And TMPDIR is "{TMP}/scratch/claude-tmpdir/claude-1000/proj/aaaaaaaa-1111-4222-8333-444444444444/scratchpad"
       When the agent runs `git -C {TMP}/scratch/claude-tmpdir/claude-1000/proj/aaaaaaaa-1111-4222-8333-444444444444/scratchpad/wt status`
-      Then the guard denies
+      Then the guard warns about "a git worktree this session does not own"
 
     Scenario: the id in the payload allows its worktree whatever TMPDIR is
       Given the session is "aaaaaaaa-1111-4222-8333-444444444444"
@@ -983,20 +989,20 @@ Feature: guard-worktrees
       When the agent calls tool "<tool>" with input `{"file_path": "{TMP}/scratch/claude-tmpdir/claude-1000/proj/aaaaaaaa-1111-4222-8333-444444444444/scratchpad/wt/file.txt"}`
       Then the guard is silent
       When the agent calls tool "<tool>" with input `{"file_path": "{TMP}/scratch/claude-tmpdir/claude-1000/proj/bbbbbbbb-1111-4222-8333-444444444444/scratchpad/wtb/file.txt"}`
-      Then the guard denies
+      Then the guard warns about "a git worktree this session does not own"
 
       Examples:
         | tool  |
         | Edit  |
         | Write |
 
-    Scenario: EnterWorktree by path is denied even for the session's own scratchpad worktree
+    Scenario: EnterWorktree by path gets a warning even for the session's own scratchpad worktree
       Given the session is "aaaaaaaa-1111-4222-8333-444444444444"
       And a linked worktree "{TMP}/scratch/claude-tmpdir/claude-1000/proj/aaaaaaaa-1111-4222-8333-444444444444/scratchpad/wt" of the repository at "{TMP}/repo"
       When the agent calls tool "EnterWorktree" with input `{"path": "{TMP}/scratch/claude-tmpdir/claude-1000/proj/aaaaaaaa-1111-4222-8333-444444444444/scratchpad/wt"}`
-      Then the guard denies
+      Then the guard warns about "EnterWorktree(path=...)"
 
-    # --- the recipe the deny prints ----------------------------------------------
+    # --- the recipe the warning prints ----------------------------------------------
 
     Scenario: following the printed recipe is allowed
       Given the session is "aaaaaaaa-1111-4222-8333-444444444444"
@@ -1012,7 +1018,7 @@ Feature: guard-worktrees
       And a yadm-style repository at "{TMP}/yadm/repo.git" whose work tree is "{TMP}/yhome"
       And a linked worktree "{TMP}/ywt/theirs" of the repository at "{TMP}/yadm/repo.git"
       When the agent runs `git -C {TMP}/ywt/theirs status`
-      Then the guard denies, naming "git --git-dir={TMP}/yadm/repo.git worktree add {TMP}/scratch/claude-tmpdir/claude-1000/proj/aaaaaaaa-1111-4222-8333-444444444444/scratchpad/<name>"
+      Then the guard warns about "git --git-dir={TMP}/yadm/repo.git worktree add {TMP}/scratch/claude-tmpdir/claude-1000/proj/aaaaaaaa-1111-4222-8333-444444444444/scratchpad/<name>"
 
     Scenario: with no CLAUDE_CODE_TMPDIR the recipe finds the scratchpad under TMPDIR
       Given the session is "aaaaaaaa-1111-4222-8333-444444444444"
@@ -1020,7 +1026,7 @@ Feature: guard-worktrees
       And the directory "{TMP}/tmpdir/claude-1000/proj/aaaaaaaa-1111-4222-8333-444444444444/scratchpad"
       And CLAUDE_CODE_TMPDIR is unset
       When the agent runs `git -C {TMP}/repo/.claude/worktrees/theirs status`
-      Then the guard denies, naming "worktree add {TMP}/tmpdir/claude-1000/proj/aaaaaaaa-1111-4222-8333-444444444444/scratchpad/<name>"
+      Then the guard warns about "worktree add {TMP}/tmpdir/claude-1000/proj/aaaaaaaa-1111-4222-8333-444444444444/scratchpad/<name>"
 
     # --- "own" is sticky ----------------------------------------------
 
@@ -1049,7 +1055,7 @@ Feature: guard-worktrees
       When the agent runs `git status`
       And the working directory is "{TMP}/other-clone"
       And the agent runs `git -C {TMP}/repo/.claude/worktrees/mine status`
-      Then the guard denies
+      Then the guard warns about "a git worktree this session does not own"
 
     Scenario: a worktree reached by no vouched route is own only while the shell stands in it
       Given the session is "s2"
@@ -1059,7 +1065,7 @@ Feature: guard-worktrees
       Then the guard is silent
       When the working directory is "{TMP}/other-clone"
       And the agent runs `git -C {TMP}/repo/.claude/worktrees/theirs status`
-      Then the guard denies
+      Then the guard warns about "a git worktree this session does not own"
 
     Scenario: a worktree the session adds and enters in one command is recorded
       Given the session is "s3"
@@ -1091,7 +1097,7 @@ Feature: guard-worktrees
       When the agent calls tool "Edit" with input `{"file_path": "{TMP}/repo/.claude/worktrees/added7/f.txt"}`
       Then the guard is silent
       When the agent runs `git -C {TMP}/repo/.claude/worktrees/theirs status`
-      Then the guard denies
+      Then the guard warns about "a git worktree this session does not own"
 
       Examples:
         | from                              | add                                                       |
@@ -1109,7 +1115,7 @@ Feature: guard-worktrees
       And the session is "s8b"
       When the agent runs `git status`
       And the agent runs `cd ../added8`
-      Then the guard denies
+      Then the guard warns about "a git worktree this session does not own"
 
     Scenario: with no transcript, an added worktree stays foreign
       Given the session is "s9"
@@ -1119,7 +1125,7 @@ Feature: guard-worktrees
       Then the guard is silent
       Given a linked worktree "{TMP}/repo/.claude/worktrees/added9" of the repository at "{TMP}/repo"
       When the agent runs `cd ../added9`
-      Then the guard denies
+      Then the guard warns about "a git worktree this session does not own"
 
     Scenario: an add naming a worktree that already stood there records nothing
       Given the session is "s10"
@@ -1129,7 +1135,7 @@ Feature: guard-worktrees
       Then the guard is silent
       When the working directory is "{TMP}/repo/.claude/worktrees/mine"
       And the agent runs `cd ../theirs`
-      Then the guard denies
+      Then the guard warns about "a git worktree this session does not own"
 
     Scenario: an add that made nothing by the next call records nothing
       Given the session is "s11"
@@ -1139,7 +1145,7 @@ Feature: guard-worktrees
       When the agent runs `git status`
       Given a linked worktree "{TMP}/repo/.claude/worktrees/added11" of the repository at "{TMP}/repo"
       When the agent runs `cd ../added11`
-      Then the guard denies
+      Then the guard warns about "a git worktree this session does not own"
 
     Scenario Outline: an add that may not run records nothing
       Given the session is "s12"
@@ -1148,11 +1154,11 @@ Feature: guard-worktrees
       Then the guard <verdict>
       Given a linked worktree "{TMP}/repo/.claude/worktrees/added12" of the repository at "{TMP}/repo"
       When the agent runs `cd ../added12`
-      Then the guard denies
+      Then the guard warns about "a git worktree this session does not own"
 
       Examples:
         | add                                                                  | verdict   |
-        | git -C ../theirs status && git worktree add ../added12 -b added12    | denies    |
+        | git -C ../theirs status && git worktree add ../added12 -b added12    | warns about "a git worktree this session does not own" |
         | git status && git worktree add ../added12 -b added12                 | is silent |
         | false \|\| git worktree add ../added12 -b added12                    | is silent |
         | if true; then git worktree add ../added12 -b added12; fi             | is silent |
@@ -1165,7 +1171,7 @@ Feature: guard-worktrees
       Then the guard is silent
       Given a linked worktree "{TMP}/repo/.claude/worktrees/added13" of the repository at "{TMP}/repo"
       When the agent runs `cd ../added13`
-      Then the guard denies
+      Then the guard warns about "a git worktree this session does not own"
 
       Examples:
         | add                                                  |
@@ -1180,13 +1186,13 @@ Feature: guard-worktrees
       Then the guard is silent
       Given a linked worktree "{TMP}/repo/.claude/worktrees/added14" of the repository at "{TMP}/repo"
       When the agent runs `cd ../added14`
-      Then the guard denies
+      Then the guard warns about "a git worktree this session does not own"
 
     Scenario: a cd that names a sibling which already existed is not recorded
       Given the session is "s3b"
       When the agent runs `git status`
       And the agent runs `cd {TMP}/repo/.claude/worktrees/theirs`
-      Then the guard denies
+      Then the guard warns about "a git worktree this session does not own"
 
     Scenario: EnterWorktree by name vouches for the worktree the next call stands in
       Given the session is "s4"
@@ -1209,7 +1215,7 @@ Feature: guard-worktrees
       Then the guard is silent
       When the working directory is "{TMP}/other-clone"
       And the agent runs `git -C {TMP}/repo/.claude/worktrees/ent4 status`
-      Then the guard denies
+      Then the guard warns about "a git worktree this session does not own"
 
     Scenario: a subagent keeps a record of its own, apart from its parent's
       Given the session is "s6"
@@ -1221,10 +1227,77 @@ Feature: guard-worktrees
       And the agent runs `git -C {TMP}/repo/.claude/worktrees/theirs status`
       Then the guard is silent
       When the agent runs `git -C {TMP}/repo/.claude/worktrees/mine status`
-      Then the guard denies
+      Then the guard warns about "a git worktree this session does not own"
       When the call comes from the session itself
       And the agent runs `git -C {TMP}/repo/.claude/worktrees/theirs status`
-      Then the guard denies
+      Then the guard warns about "a git worktree this session does not own"
+
+    # --- a worktree the subagent's brief names --------------------------------------
+
+    Scenario Outline: a worktree the subagent's brief names by path is its own
+      Given subagent "agent-1" was briefed in "{TMP}/repo" with "<brief>"
+      And the call comes from subagent "agent-1"
+      And the working directory is "{TMP}/other-clone"
+      When the agent runs `git -C {TMP}/repo/.claude/worktrees/theirs status`
+      Then the guard is silent
+      When the agent runs `cd {TMP}/repo/.claude/worktrees/theirs && ls`
+      Then the guard is silent
+      When the agent calls tool "Edit" with input `{"file_path": "{TMP}/repo/.claude/worktrees/theirs/sub/f.txt"}`
+      Then the guard is silent
+      When the agent calls tool "EnterWorktree" with input `{"path": "{TMP}/repo/.claude/worktrees/theirs"}`
+      Then the guard is silent
+      When the agent runs `git -C {TMP}/repo/.claude/worktrees/mine status`
+      Then the guard warns about "a git worktree this session does not own"
+
+      Examples:
+        | brief                                                               |
+        | Work in {TMP}/repo/.claude/worktrees/theirs.                        |
+        | Your worktree is `{TMP}/repo/.claude/worktrees/theirs/`: stay in it |
+        | start --worktree={TMP}/repo/.claude/worktrees/theirs --new x        |
+        | Fix {TMP}/repo/.claude/worktrees/theirs/sub/f.txt:12, please        |
+        | Work in .claude/worktrees/theirs, not in the main checkout          |
+
+    Scenario Outline: a brief that does not name the worktree by path hands over nothing
+      Given a linked worktree "{TMP}/repo/.claude/worktrees/theirs-2" of the repository at "{TMP}/repo"
+      And subagent "agent-1" was briefed in "{TMP}/repo" with "<brief>"
+      And the call comes from subagent "agent-1"
+      And the working directory is "{TMP}/other-clone"
+      When the agent runs `git -C {TMP}/repo/.claude/worktrees/theirs status`
+      Then the guard warns about "a git worktree this session does not own"
+
+      Examples:
+        | brief                                              |
+        | Work in {TMP}/repo/.claude/worktrees/theirs-2      |
+        | Work on the branch theirs                          |
+        | Work in {TMP}/repo                                 |
+        | Look through {TMP}/repo/.claude/worktrees/ for it  |
+
+    Scenario: a workflow's subagent is handed the worktree its brief names
+      Given subagent "agent-1" of workflow "wf_1" was briefed in "{TMP}/repo" with "Work in {TMP}/repo/.claude/worktrees/theirs"
+      And the call comes from subagent "agent-1"
+      And the working directory is "{TMP}/other-clone"
+      When the agent runs `git -C {TMP}/repo/.claude/worktrees/theirs status`
+      Then the guard is silent
+
+    Scenario: a brief is handed to one subagent, not to its parent or a sibling
+      Given subagent "agent-1" was briefed in "{TMP}/repo" with "Work in {TMP}/repo/.claude/worktrees/theirs"
+      And subagent "agent-2" was briefed in "{TMP}/repo" with "Work on the tests"
+      And the working directory is "{TMP}/other-clone"
+      When the agent runs `git -C {TMP}/repo/.claude/worktrees/theirs status`
+      Then the guard warns about "a git worktree this session does not own"
+      When the call comes from subagent "agent-2"
+      And the agent runs `git -C {TMP}/repo/.claude/worktrees/theirs status`
+      Then the guard warns about "a git worktree this session does not own"
+
+    Scenario: a path in a message after the subagent's first answer is not its brief
+      Given subagent "agent-1" was briefed in "{TMP}/repo" with "Work on the tests"
+      And the call comes from subagent "agent-1"
+      And the working directory is "{TMP}/other-clone"
+      When the agent runs `git status`
+      Then the guard is silent
+      Given subagent "agent-1" is then told "Work in {TMP}/repo/.claude/worktrees/theirs"
+      When the agent runs `git -C {TMP}/repo/.claude/worktrees/theirs status`
+      Then the guard warns about "a git worktree this session does not own"
 
   Rule: an unresolved directory is let through with a note only from the session's own worktree or scratchpad
 
@@ -1301,7 +1374,7 @@ Feature: guard-worktrees
     Scenario Outline: from the own worktree, a path not made yet inside another session's worktree is that worktree's
       When the agent runs `git status`
       And the agent runs `<command>`
-      Then the guard denies, naming "a git worktree this session does not own"
+      Then the guard warns about "a git worktree this session does not own"
 
       Examples:
         | command                                                                       |
@@ -1432,11 +1505,11 @@ Feature: guard-worktrees
 
     # The three unsafe cases measured: a checkout reaching into another
     # session's worktree, one followed by a force-push. Wherever the path
-    # resolves, the foreign control denies over the note.
-    Scenario Outline: a checkout into another session's worktree stays denied from the own worktree
+    # resolves, the foreign control's warning is given too.
+    Scenario Outline: a checkout into another session's worktree gets a warning from the own worktree
       When the agent runs `git status`
       And the agent runs `<command>`
-      Then the guard denies, naming "a git worktree this session does not own"
+      Then the guard warns about "a git worktree this session does not own"
 
       Examples:
         | command                                                                         |
