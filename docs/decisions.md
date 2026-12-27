@@ -38,6 +38,19 @@ line is the maintainer's (@mark-brannan) unless it says otherwise.
 - The agent's reading: this replaces README's "The promise" (2026-10-03, written by an agent),
   where a guard that can't tell denies. Its text changes with the guards.
 
+## When a guard crashes: 2026-12-27
+
+- Asked whether a crashing guard should let the command run, with a
+  note, rather than deny: "Pass with a note"
+  ([#507](https://github.com/mark-brannan/languette/pull/507)). The agent's
+  reading: that covers a guard that raises while judging. A languette that can't
+  start (no `python3`, `run.py` missing or not loading) still denies; that was
+  not asked.
+- So that the line above is not "another reversal of unparsable
+  refusals": "We assume good intent but also say \"are you sure?  this looks
+  problematic for ___ reasons\"". Asked whether to refuse when the syntax check
+  itself crashes, and to word the refusal that way: "Refuse and reword".
+
 ## Python 3.9 and its tests stay: 2026-12-20
 
 - Languette keeps Python 3.9, and the tests that run on it, by design, for

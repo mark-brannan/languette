@@ -93,7 +93,7 @@ A registry and a CI Action are planned ([#102](https://github.com/mark-brannan/l
 Clone the repo and add one entry per guard to `settings.json`, shaped like
 the one below. Replace `$HOME/languette` with the path to your clone, and
 keep the wrapper. The wrapper is what makes a missing or
-crashing guard a deny: without it, a missing script is a non-blocking error
+broken install a deny: without it, a missing script is a non-blocking error
 to Claude Code, and every command goes through. One entry, for Bash calls;
 `hooks/hooks.json` lists the other tools and events the plugin wires:
 
@@ -424,8 +424,8 @@ for beyond the command, it declares:
 | `guard-cross-session-send` | `session_id`, `permission_mode`, the transcripts for reads and own subagents, the agent-team config |
 | `guard-worktrees` | `$HOME`; git, for the repo's top level and where each path lands; the transcript, for the worktrees reached |
 
-A guard that crashes is a deny naming the guard; the runner holds that rule,
-so no guard has to.
+A guard that crashes lets the call through with a note naming it, except the
+syntax check, `require-well-formed`: its crash denies. The runner holds that rule.
 
 The contract is written as "[gherkin](https://en.wikipedia.org/wiki/Cucumber_(software)#Gherkin_language)" scenarios, in the words a person uses to state the
 rule. They're still completely deterministic tests, just easy for non-technical folks to read.

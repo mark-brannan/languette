@@ -65,7 +65,7 @@ Feature: wiring
     Given the hook is the hooks.json command for "guard-recursive-delete"
     When the agent runs `rm -rf / 'unclosed`
     Then the guard denies
-    And the guard denies, naming "require-well-formed: this command does not parse"
+    And the guard denies, naming "require-well-formed: are you sure? This command looks broken"
 
 
   # The door is the human's turn in the transcript: no hook of its own opens it.

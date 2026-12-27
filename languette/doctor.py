@@ -66,10 +66,12 @@ def _said(code):
                          for i, (text, _) in enumerate(parts))
 
 
-# A deny that came from the wrapper, the loader or a crash, not the guard: run.py is
-# missing, a guard failed to import or raised, or the payload was refused. Fail-closed, but nothing judged.
+# A deny that came from the wrapper or the loader, not the guard: run.py is missing, a guard
+# failed to import, the syntax check crashed, or the payload was refused. Fail-closed, but nothing judged.
 FALLBACK = re.compile("|".join([re.escape(messages.FAILS_CLOSED),
-                                *map(_said, ("guard_load_failed", "payload_unreadable", "guard_crashed"))]))
+                                *map(_said, ("guard_load_failed", "payload_unreadable", "syntax_check_crashed"))]))
+# The note on a call let through because a guard raised.
+CRASHED = re.compile(_said("guard_crashed") + r"[^\n]*?\)(?=, so )", re.M)
 
 
 def _commands(settings):
@@ -141,6 +143,10 @@ def probe(command, env, cwd, limit, sent):
         return False, f"only the fallback denied it, so the guard never judged it: {reason.split('. ')[0]}", ms
     if decision == "deny":
         return True, (one_line(judged[0]) if judged else "") or "no reason given", ms
+    note = out.get("additionalContext")
+    crash = CRASHED.search(note) if isinstance(note, str) else None
+    if decision is None and crash:
+        return False, f"the hook let it through because a guard crashed: {crash[0]}", ms
     return False, f"the hook {'let it through silently' if decision is None else 'answered ' + str(decision)}" \
                   f" (exit {r.returncode})", ms
 
