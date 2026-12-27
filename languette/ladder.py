@@ -181,8 +181,8 @@ def shfmt():
 
 @functools.lru_cache(maxsize=256)
 def _shfmt_tree(text):
-    """shfmt's AST of `text`, or None when shfmt is missing or crashed on this
-    text. Raises Unparseable when shfmt reports a syntax error (exit 1,
+    """shfmt's AST of `text`, or None when shfmt is missing, crashed on this
+    text or gave a tree too deep to load. Raises Unparseable when shfmt reports a syntax error (exit 1,
     "line:col: why") or the run failed (_run)."""
     path = shfmt()
     if not path:
@@ -197,7 +197,7 @@ def _shfmt_tree(text):
         return None
     try:
         tree = json.loads(r.stdout)
-    except ValueError:
+    except (ValueError, RecursionError):       # Python 3.11 and older: a tree some 1,000 deep
         return None
     return tree if isinstance(tree, dict) and tree.get("Type") == "File" else None
 

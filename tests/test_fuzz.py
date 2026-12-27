@@ -3,13 +3,14 @@ from features/ are cut, repeated and spliced with shell fragments, by a fixed se
 failure repeats. A push reads a few; --full reads many, with a seed of the day."""
 
 import datetime
+import json
 import os
 import random
 import re
 
 import pytest
 
-from languette import ladder
+from languette import ladder, run
 from languette.document import Document
 from languette.guards import require_well_formed
 from paths import ROOT
@@ -55,6 +56,17 @@ def rung(request, monkeypatch):
 
 def test_mangled_commands_never_crash_the_syntax_check(rung):
     sweep(507, 150)
+
+
+@pytest.mark.parametrize("command", [
+    "[[ " + "! " * 1000 + "a ]]; rm -rf /",
+    "echo $((" + "- " * 1000 + "1)); rm -rf /",
+    "echo $((" + "+".join(["1"] * 1000) + ")); rm -rf /"], ids=["not", "minus", "sum"])
+def test_a_deeply_nested_command_is_still_read_by_the_other_guards(rung, command):
+    """Python 3.11 and older cannot load shfmt's tree this deep: the next rung reads the text."""
+    sent = json.dumps({"tool_name": "Bash", "tool_input": {"command": command}, "cwd": "/tmp"})
+    v = json.loads(run.respond(sent, {"HOME": "/tmp"}))["hookSpecificOutput"]
+    assert v["permissionDecision"] == "deny" and v["permissionDecisionReason"].startswith("guard-recursive-delete")
 
 
 @pytest.mark.full
