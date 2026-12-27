@@ -7,8 +7,8 @@ registered for its hook event and tool, print one decision.
 names none: one run judges every guard wired for the event and tool whose option
 allows it). An unreadable payload is a deny, a Bash command the parser refuses is
 a deny (require-well-formed, whichever guard --guard names; the other guards skip
-it), one over the size or nesting limit is a deny too, and a guard that raises is a deny
-naming the guard. No guard matched, or none objected, is exit 0 with no output;
+it), and one over the size or nesting limit is a deny too. A guard that raises passes,
+with a note naming it; require-well-formed raising is a deny. No guard matched, or none objected, is exit 0 with no output;
 a deny outranks an ask.
 Standard library only.
 
@@ -160,8 +160,8 @@ def drive(r, world, acts):
 def _finding(g, doc, world, acts):
     """(g's finding on `doc`, the exception it crashed with or False). A crash is languette's
     bug and says nothing about the call, so it is a note; but with the syntax check gone no
-    one can tell a broken command, so that one's crash denies (docs/decisions.md, "Not sure
-    means pass")."""
+    one can tell a broken command, so that one's crash denies (docs/decisions.md, "When a
+    guard crashes")."""
     try:
         return named(g.NAME, drive(g.check(doc), world, acts)), False
     except Exception as e:  # noqa: BLE001

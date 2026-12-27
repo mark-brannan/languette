@@ -32,21 +32,24 @@ line is the maintainer's (@mark-brannan) unless it says otherwise.
   a malicious command, so the detection is what we are not chasing here; we're
   assuming good intent and not chasing the zero trust principle."
   ([#506](https://github.com/mark-brannan/languette/pull/506#discussion_r5065887127))
-- 2026-12-27, asked whether a crashing guard should let the command run, with a
-  note, rather than deny: "Pass with a note"
-  ([#507](https://github.com/mark-brannan/languette/pull/507)). The agent's
-  reading: that covers a guard that raises while judging. A languette that can't
-  start (no `python3`, `run.py` missing or not loading) still denies; that was
-  not asked.
-- 2026-12-27, so that the line above is not "another reversal of unparsable
-  refusals": "We assume good intent but also say \"are you sure?  this looks
-  problematic for ___ reasons\"". Asked whether to refuse when the syntax check
-  itself crashes, and to word the refusal that way: "Refuse and reword".
 - Why (the agent's reading, not a quote): in the week to 2026-12-26, on one
   machine, languette raised 59 prompts. None was declined, and sessions waited
   about 112 hours on them, nights included.
 - The agent's reading: this replaces README's "The promise" (2026-10-03, written by an agent),
   where a guard that can't tell denies. Its text changes with the guards.
+
+## When a guard crashes: 2026-12-27
+
+- Asked whether a crashing guard should let the command run, with a
+  note, rather than deny: "Pass with a note"
+  ([#507](https://github.com/mark-brannan/languette/pull/507)). The agent's
+  reading: that covers a guard that raises while judging. A languette that can't
+  start (no `python3`, `run.py` missing or not loading) still denies; that was
+  not asked.
+- So that the line above is not "another reversal of unparsable
+  refusals": "We assume good intent but also say \"are you sure?  this looks
+  problematic for ___ reasons\"". Asked whether to refuse when the syntax check
+  itself crashes, and to word the refusal that way: "Refuse and reword".
 
 ## Python 3.9 and its tests stay: 2026-12-20
 
