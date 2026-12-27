@@ -896,3 +896,6 @@ heading is the UTC stamp, so `agent_decisions.md#<stamp>` links one entry.
 
 ### 20261227t191917z
 - With an unreadable review_thread_gh_wrappers entry, a resolve through plain gh is judged as ever and also gets the note naming the entry Undo: move the note into the login == "" branch in languette/thread_resolves.py ([#456](https://github.com/mark-brannan/languette/pull/456))
+
+### 20261227t192827z
+- an unknown program's quoted text piped into fish, python3 or a process substitution passes Undo: count fish, python3 and tee >(sh) as shells in _runs_quoted ([#469](https://github.com/mark-brannan/languette/pull/469))
