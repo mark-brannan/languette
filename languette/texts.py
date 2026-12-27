@@ -230,7 +230,7 @@ def cmd_index(s, a, b, cmd, nested, parents=None, prose=PROSE, wraps=WRAP):
         if s.w[i] in wraps:
             wrap = s.w[i]
             continue
-        if wrap and (s.w[i].startswith("-") or re.fullmatch(r"[0-9]+[smhd]?", s.w[i])):
+        if wrap and (s.w[i].startswith("-") or re.fullmatch(r"[0-9]*\.?[0-9]+[smhd]?", s.w[i])):
             skip = s.w[i] in _WRAP_VALUED.get(wrap, ())
             continue
         return None
