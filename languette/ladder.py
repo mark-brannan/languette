@@ -341,6 +341,27 @@ def parse(text, words=False):
     raise RuntimeError(f"no parser rung read the text (rungs: {', '.join(RUNGS)})")
 
 
+def backup_parse(text):
+    """What shfmt, else `bash -n`, says of `text`, for when the ladder or its readers crashed:
+    "" when it is well formed, why when it is broken, None when neither could tell. Kept
+    apart from the rungs on purpose, sharing only _run: it reads an exit code and no tree,
+    so a bug above is not a bug here. It raises nothing."""
+    path = {"PATH": os.environ.get("PATH", "/usr/bin:/bin")}
+    for argv, timeout in ((["shfmt", "-ln=bash"], SHFMT_TIMEOUT), (["bash", "-n"], BASH_TIMEOUT)):
+        try:
+            r = _run(argv, text, timeout, env=path)
+            if r is None:
+                continue
+            if r.returncode == 0:
+                return ""
+            why = r.stderr.decode("utf-8", "replace").strip().splitlines()
+            if argv[0] == "bash" or (why and re.match(r"(?:<standard input>:)?\d+:\d+: ", why[0])):
+                return f"{argv[0]}: {why[0] if why else 'syntax error'}"
+        except Exception:  # noqa: BLE001 -- the last word on a crash: it cannot tell, so the next one is asked
+            continue
+    return None
+
+
 def check(command):
     """Raise Unparseable when the top rung refuses the command itself."""
     parse(command)

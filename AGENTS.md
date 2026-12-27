@@ -38,7 +38,7 @@
 > |---|---|
 > | knows the call does the harm it guards against | deny |
 > | sees the command itself is broken: the parser refuses it, or it is too big to read | deny: "are you sure? This looks broken", why, and how to fix it |
-> | can't tell even that, because the syntax check itself crashed | deny, and say the bug is languette's |
+> | can't tell even that, because the syntax check crashed and its backup could not tell either | deny, and say the bug is languette's |
 > | knows it doesn't | pass: say nothing, let it run |
 > | can't tell what a well-formed command will do, can't reach a service, crashes (any other guard), times out, thinks it probably does | **PASS** |
 > | wants to ask the user | **don't**: decide which row above it is |
