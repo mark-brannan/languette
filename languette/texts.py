@@ -71,39 +71,40 @@ def writes(b, heredoc_only, appends=False):
     return out if appends else [p for p, _ in out]
 
 
-def texts_of(text, prose=PROSE, read=None):
+def texts_of(text, prose=PROSE, read=None, runs=None):
     """[(text, nested)]: the text itself plus, recursively, every quoted string
     in it that holds whitespace and may run. A segment's quoted strings are
-    skipped only when it is led by a prose consumer, holds no executor, no
-    segment of its text is a shell, and no segment piped on from it holds one
-    (piped_to_shell: `| sudo sh`, `| /bin/sh`, `| env sh`). A command
-    substitution inside double quotes runs whoever leads the segment, so its
-    body is queued alone, heredocs stripped, even where the words around it
-    are prose. A `<<<` here-string a shell reads is queued too, as a heredoc
-    fed to one is. `prose` widens the consumer set for a guard whose command
-    names also appear as arguments (pkill -f). Past NESTED_CAP texts it raises
-    TooMany rather than read some and pass the rest unread, so a pathological command can
+    skipped only when it is led by a prose consumer, holds no executor, and no
+    segment of its text is a shell. A command substitution inside double
+    quotes runs whoever leads the segment, so its body is queued alone,
+    heredocs stripped, even where the words around it are prose. A `<<<`
+    here-string a shell reads is queued too, as a heredoc fed to one is. `prose`
+    widens the consumer set for a guard whose command names also appear as
+    arguments (pkill -f). `runs(scan, a, b)` narrows the read: a segment it is
+    false for is skipped too, but not inside a quoted string, which may be
+    Python and not shell. Past NESTED_CAP texts it raises TooMany rather
+    than read some and pass the rest unread, so a pathological command can
     neither spin nor hide its last string. `read` scans each text, Scan when
     None: languette.document passes its own, which scans each text once."""
-    out = [(text, False)]
+    out, shell = [(text, False)], [True]       # shell[x]: out[x] is known to be shell, not a quoted string's code
 
-    def add(t):
+    def add(t, is_shell=False):
         if len(out) >= NESTED_CAP:
             raise TooMany(f"it holds more than {NESTED_CAP - 1} nested shell strings", "limit")
         out.append((t, True))
+        shell.append(is_shell)
     x = 0
     while x < len(out):
         s = (read or lexer.Scan)(out[x][0])
         for a, b in s.segments():
             c = seg_cmd(s, a, b)
-            ex = (s.shellseg or any(s.k[j] == "w" and s.w[j] in EXEC for j in range(a, b + 1))
-                  or piped_to_shell(s, b))
-            if ex or c is None or s.w[c] not in prose:
+            ex = s.shellseg or any(s.k[j] == "w" and s.w[j] in EXEC for j in range(a, b + 1))
+            if (ex or c is None or s.w[c] not in prose) and (runs is None or not shell[x] or runs(s, a, b)):
                 for j in range(a, b + 1):
                     if s.k[j] == "q":
                         add(s.q[j])
         for t in s.subs:
-            add(strip_heredocs(t))
+            add(strip_heredocs(t), shell[x])
         for t, _ in shell_herestrings(s):
             add(t)
         x += 1
@@ -112,18 +113,6 @@ def texts_of(text, prose=PROSE, read=None):
 
 def _is_shell(word):
     return basename(word) in SHELL
-
-
-def piped_to_shell(s, b):
-    """Does a segment piped on from the one ending at b hold a shell word, by any
-    spelling (`| sudo sh`, `| /bin/sh`, `| env sh`)? `.` counts only as a command:
-    as an argument (`grep x .`) it is a path."""
-    while b + 1 in s.pipes:
-        a, b = next((x, y) for x, y in s.segments() if x == b + 2)
-        c = seg_cmd(s, a, b)
-        if any(s.k[i] == "w" and _is_shell(s.w[i]) and (s.w[i] != "." or i == c) for i in range(a, b + 1)):
-            return True
-    return False
 
 
 def fed_to_shell(s, a, b):
@@ -163,13 +152,13 @@ def shell_heredocs(text, scan=None):
     return out
 
 
-def texts_of_command(text, prose=PROSE, read=None):
+def texts_of_command(text, prose=PROSE, read=None, runs=None):
     """texts_of `text` with its heredocs stripped, then each heredoc body a
     shell reads queued as nested text, by the same rule (a heredoc inside it
     that a shell reads is queued too)."""
-    out = texts_of(strip_heredocs(text), prose, read)
+    out = texts_of(strip_heredocs(text), prose, read, runs)
     for body in shell_heredocs(text, read):
-        out += [(t, True) for t, _ in texts_of_command(body, prose, read)]
+        out += [(t, True) for t, _ in texts_of_command(body, prose, read, runs)]
     return out
 
 

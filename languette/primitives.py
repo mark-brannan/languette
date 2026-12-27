@@ -18,7 +18,7 @@ from languette import (branch_deletions, comment_posts, hook_skips, infra_runs, 
                        work_losses, worktree_reaches)
 from languette import scan as sw
 from languette.cd_tracking import cwds
-from languette.lexicon import EXEC
+from languette.lexicon import EXEC, RUNS_TEXT
 from languette.messages import say
 from languette.verdict import Refuse, deny, planned
 
@@ -286,11 +286,11 @@ class _TargetJudge:
         if not starts:
             self.name(".", ".", what)
 
-    prose = sw.PROSE
+    runs = None                                # texts_of's `runs`: which segments run their quoted strings
 
     def scans(self, doc):
         """[(text, scan, nested)] of the command."""
-        out = [(t, doc.scan(t), nested) for t, nested in doc.texts(self.prose)]
+        out = [(t, doc.scan(t), nested) for t, nested in doc.texts(runs=self.runs)]
         self.home_set = any(re.search(r"\bHOME=", t) for t, _, _ in out)
         self.cdpath = bool((doc.env or {}).get("CDPATH")) or any("CDPATH" in t for t, _, _ in out)
         return out
@@ -367,18 +367,19 @@ def _outside(targets, physical, allowed, home):
     return None
 
 
-_RUNNERS = EXEC | sw.SHELL
-
-
-class _EveryCommand:
-    """A prose set holding every command word but a shell, an executor or an interpreter (python, perl, node, ruby), however its path is spelled."""
-    def __contains__(self, word):
-        return sw.basename(word) not in _RUNNERS and not _INTERP.search(word)
+def _runs_quoted(s, a, b):
+    """Is segment a..b known to run its quoted string? It holds a word that runs text (a shell,
+    `eval`, `python3`), wherever it stands (`then sh -c`, `find -exec sh -c`) and however its
+    path is spelled; or something in the text is piped into a shell (`{ ...; } | sudo sh`)."""
+    def words(x, y):
+        return [s.w[i] for i in range(x, y + 1) if s.k[i] == "w"]
+    return (any(sw.basename(w) in RUNS_TEXT or _INTERP.search(w) for w in words(a, b))
+            or any(sw.basename(w) in EXEC & sw.SHELL for x, y in s.segments() if x - 1 in s.pipes for w in words(x, y)))
 
 
 class _RmJudge(_TargetJudge):
     """Every recursive target in the command; `what` is the trigger, rm or find."""
-    prose = _EveryCommand()
+    runs = staticmethod(_runs_quoted)
 
     def blocked(self, raw, what, why):
         label = f"find {raw} -delete" if what == "find" else f"rm -r {raw}"

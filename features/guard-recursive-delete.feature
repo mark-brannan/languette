@@ -383,6 +383,16 @@ Feature: guard-recursive-delete
       | {HOME}/project     | bash -c "rm -rf examples"                            | denies    | a shell reads its quoted string                 |
       | {HOME}/project     | eval "rm -rf ~"                                      | denies    | eval reads its quoted string                    |
       | {HOME}/project     | /bin/sh -c "rm -rf ~"                                | denies    | a shell called by its path                      |
+      | {HOME}/project     | for f in a b; do /bin/sh -c "rm -rf ~"; done         | denies    | a shell in a loop body                          |
+      | {HOME}/project     | find . -name x -exec /bin/sh -c "rm -rf ~" \;        | denies    | a shell find starts                             |
+      | {HOME}/project     | uv run python -c "os.system('rm -rf ~')"             | denies    | an interpreter behind a launcher                |
+      | {HOME}/project     | perl -e 'system "rm -rf examples"'                   | denies    | a string inside an interpreter's code           |
+      | {HOME}/project     | trap "rm -rf ~" EXIT                                 | denies    | trap runs its string                            |
+      | {HOME}/project     | man -P 'rm -rf ~' ls                                 | denies    | man runs its -P pager                           |
+      | {HOME}/project     | { mytool "rm -rf examples"; true; } \| env sh        | denies    | a group piped into a shell                      |
+      | {HOME}/project     | echo "rm -rf examples" \| grep sh                    | is silent | sh is what grep looks for                       |
+      | {HOME}/project     | x=$(curl -d "rm -rf ~" http://x)                     | is silent | quoted prose inside a substitution              |
+      | {HOME}/project     | bash build.sh; curl -d "rm -rf ~" http://x           | is silent | the shell runs something else                   |
       | {HOME}/project     | env sh -c "rm -rf ~"                                 | denies    | an executor's quoted string is scanned          |
       | {HOME}/project     | mytool "rm -rf examples" \| /bin/sh                  | denies    | text piped into a shell by its path is executed |
       | {HOME}/project     | mytool "rm -rf examples" \| env sh                   | denies    | text piped into a shell under env is executed   |
