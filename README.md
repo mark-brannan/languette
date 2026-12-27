@@ -208,7 +208,7 @@ A command over 64 KB, or nested too deeply to parse quickly, is denied unread.
 ## Not a sandbox
 
 Languette checks commands before they run. It can't see what a script does
-once it starts. The guards assume good intent. They're for [Homer Simpson](docs/design/who-the-guards-are-for.md): good-natured but clumsy, trusted *cautiously*. A command built to get past them may well get past: for Montgomery Burns, use a sandbox.
+once it starts. The guards assume good intent. They're for [Homer Simpson](docs/design/who-the-guards-are-for.md): good-natured but clumsy, naive, often self-centered, and always trusted with due caution. Contrast with Montgomery Burns, where we would assume bad intent.
 
 A [sandbox](https://code.claude.com/docs/en/sandboxing) limits what any
 program can reach. It doesn't judge commands, so one that deletes your

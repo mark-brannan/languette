@@ -3,8 +3,7 @@
 Homer Simpson.
 
 Not Montgomery Burns. Burns means harm, and he'll find a way around anything
-that reads shell text. For him you want a sandbox, and credentials he can't
-reach.
+that reads shell text.
 
 Not Ned Flanders either. Ned never slips, and Ned is a cartoon.
 
