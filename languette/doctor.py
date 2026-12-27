@@ -753,8 +753,9 @@ def _file_lines(kind, text, path, penv):
     res = sum(t.is_re for t in good) + invalid
     if res:
         try:
-            sample = SAMPLE.read_text(encoding="utf-8")
-        except OSError:
+            import pkgutil
+            sample = pkgutil.get_data("languette", "rules/timing-sample.md").decode("utf-8")
+        except (OSError, AttributeError):
             sample = None
         times = [_ms(t.rx, sample) for t in good if t.is_re and t.rx] if sample is not None else []
         timed = f" (min={min(times):.2f}ms, max={max(times):.2f}ms, avg={sum(times) / len(times):.2f}ms)" \
