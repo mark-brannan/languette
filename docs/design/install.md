@@ -56,5 +56,5 @@ Each rung builds on the one below: the Claude Code plugin; the PyPI wheel,
 stdlib only, which `pipx` and `uv tool` install as is; the Homebrew tap,
 which brings `shfmt` and `gh` with it; a devcontainer feature, in the repo
 until a features registry carries it; then a single-file `.pyz` on each
-release, a Nix flake and a GitHub Action (planned: #102). Every rung pins to
+release, then a Nix flake and a GitHub Action (planned: #102). Every rung pins to
 a release tag, and every deny names its version.

@@ -831,7 +831,7 @@ def redact(file, options):
 
 
 def _defaults():
-    return terms.defaults(Path(terms.DEFAULTS).read_text(encoding="utf-8"))
+    return terms.defaults(terms.shipped_text())
 
 
 def write_initial(kind, env):
