@@ -28,8 +28,9 @@
 >
 > The guards are for Homer Simpson, says the owner: good-natured, clumsy, trusted
 > *cautiously*. Not for Montgomery Burns, who is malicious, nor for Ned Flanders,
-> who needs no guard. So don't chase disguised commands, and don't stop ordinary
-> ones.
+> who needs no guard. The guards assume good intent, not zero trust: don't add
+> deep, costly detection of commands that look malicious, and don't stop ordinary
+> ones. The owner's words are in `docs/decisions.md`, "Not sure means pass".
 >
 > What that means for a verdict, in an agent's reading:
 >

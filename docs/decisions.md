@@ -18,8 +18,20 @@ line is the maintainer's (@mark-brannan) unless it says otherwise.
 - 2026-12-27: "Unparseable commands should get blocked. These are obvious and
   helpful things to block. It's helpful, NOT because we assume the AI is
   malicious, but because we assume the AI is clumsy and fallible (at least some
-  of the time)." That covers a command only `shfmt` refuses, which #498 had let
-  pass. A parser that times out is still not a reason to deny.
+  of the time)." ([#505](https://github.com/mark-brannan/languette/pull/505))
+  The agent's reading: that covers a command only `shfmt` refuses, which #498
+  had let pass; a parser that times out is still not a reason to deny.
+- 2026-12-27, on whom the guards are for: "Burns is just malicious; he likes
+  evil for evil." "Simpson is clumsy, selfish, misguided, often lazy or
+  problematic...but fundamentally we trust that he is good natured (or, sorta
+  kinda)." "we trust Simpson *cautiously* but we still do trust (to a degree)."
+  "Flanders is the good actor. He is implicitly trusted. He's also a caricature
+  and not a real person!"
+- 2026-12-27, on commands made to get past a guard: "we don't try to do deep
+  detection (at a high cost) of things that look malicious. It's hard to detect
+  a malicious command, so the detection is what we are not chasing here; we're
+  assuming good intent and not chasing the zero trust principle."
+  ([#506](https://github.com/mark-brannan/languette/pull/506#discussion_r5065887127))
 - Why (the agent's reading, not a quote): in the week to 2026-12-26, on one
   machine, languette raised 59 prompts. None was declined, and sessions waited
   about 112 hours on them, nights included.
