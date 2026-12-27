@@ -26,7 +26,7 @@ across a step's edge, and one place turns a failure into a deny.
 | Class | Means | Raised by | Caught by | The catcher |
 |---|---|---|---|---|
 | `Refuse` | this guard denies, for the reason it carries | deep in a guard's walk | that guard's `check` | returns the deny |
-| `scan.Unparseable` | a parser rung read the text and refused it | parse | require-well-formed; the ladder, for a nested text | denies when `bash -n` refuses it too; else reads that text with awk |
+| `scan.Unparseable` | a parser rung read the text and refused it | parse | require-well-formed; the ladder, for a nested text | denies; or reads that text with awk |
 | `scan.RunFailed` | the parser's run failed, not the text | parse | require-well-formed | passes; the other guards read the text with awk |
 | `scan.TooBig` | the text is past the size or nesting limit | parse | require-well-formed | denies, naming the limit and how to split the command |
 | `scan.TooMany` | the text holds more nested shell strings than the guards read | parse | require-well-formed | passes with a note naming the limit |

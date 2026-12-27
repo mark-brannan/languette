@@ -174,14 +174,17 @@ turns one off:
 
 ## The promise
 
-**When a guard knows a command does the harm it covers, it denies and says
-why. When it isn't sure, it lets the command run, and may note what it
-couldn't check. When no rule covers a command, it says nothing.**
+**When a guard knows a command does the harm it covers, or the command itself
+is broken, it denies and says why. When it can't tell what a well-formed
+command will do, it lets it run, and may note what it couldn't check. When no
+rule covers a command, it says nothing.**
 
 A variable where a path should be, a brace expansion, a `cd` it can't follow:
-each passes. A command too big to read (over 64 KB, or very deeply nested) is
-still denied, with a note on splitting it, and so is a call whose guard
-crashes. Passing is a limit, not a bug. A guard reads shell text; it does not open scripts or read
+each passes. That is a limit, not a bug. A command that doesn't parse is
+denied, because it is most likely a slip and cheap to fix. So is one too big
+to read, with a note on splitting it, and a call whose guard crashes.
+
+A guard reads shell text; it does not open scripts or read
 other languages. These are real verdicts, generated from the guards'
 scenarios for a command run in `~/project`, and CI fails if the table drifts:
 
@@ -199,7 +202,7 @@ scenarios for a command run in `~/project`, and CI fails if the table drifts:
 <!-- /fixtures-table -->
 
 With `shfmt` 3.6 or later on `PATH`, the `require-well-formed` guard denies a
-command that doesn't parse and that `bash` refuses too. Without `shfmt`, it falls back to `bash -n`, then
+command that doesn't parse. Without `shfmt`, it falls back to `bash -n`, then
 to its own lexer.
 In a replay of 101,671 agent commands, about 1 in 3,000 didn't parse, and
 each [would have broken](features/require-well-formed.feature).

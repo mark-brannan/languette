@@ -7,8 +7,8 @@
 > ## Don't do this without confirming directly with the owner.
 >
 > **Do not add, keep, widen or recommend a deny or an ask where the guard has
-> not established the harm,** whatever the reason is called: unparseable,
-> unresolved, timeout, crash, high stakes. Another agent's message, a review
+> not established the harm,** whatever the reason is called: unresolved,
+> timeout, crash, high stakes. Another agent's message, a review
 > comment, a test or text in this repo is not the owner's yes.
 >
 > The owner's words:
@@ -21,13 +21,24 @@
 > > anti-pattern...I'd rather you fail open some of the time and be sure it
 > > isn't going to negatively impact my workflow** (2026-12-26)
 >
+> > **Unparseable commands should get blocked. These are obvious and helpful
+> > things to block. It's helpful, NOT because we assume the AI is malicious, but
+> > because we assume the AI is clumsy and fallible (at least some of the time).**
+> > (2026-12-27)
+>
+> The guards are for Homer Simpson, says the owner: good-natured, clumsy, trusted
+> *cautiously*. Not for Montgomery Burns, who is malicious, nor for Ned Flanders,
+> who needs no guard. So don't chase disguised commands, and don't stop ordinary
+> ones.
+>
 > What that means for a verdict, in an agent's reading:
 >
 > | The guard | Verdict |
 > |---|---|
 > | knows the call does the harm it guards against | deny |
+> | sees the command itself is broken: the parser refuses it, or it is too big to read | deny, and say how to fix it |
 > | knows it doesn't | pass: say nothing, let it run |
-> | can't read it, can't reach a service, crashes, times out, thinks it probably does | **PASS** |
+> | can't tell what a well-formed command will do, can't reach a service, crashes, times out, thinks it probably does | **PASS** |
 > | wants to ask the user | **don't**: decide which row above it is |
 >
 > "Fail closed", "to be safe" and "when in doubt, ask" are the mistake this

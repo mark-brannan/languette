@@ -15,6 +15,11 @@ line is the maintainer's (@mark-brannan) unless it says otherwise.
 - 2026-12-26, asked whether a command too big to read (over 64 KB, or very
   deeply nested) should pass with a note or be denied: "deny with a note"
   ([#498](https://github.com/mark-brannan/languette/pull/498))
+- 2026-12-27: "Unparseable commands should get blocked. These are obvious and
+  helpful things to block. It's helpful, NOT because we assume the AI is
+  malicious, but because we assume the AI is clumsy and fallible (at least some
+  of the time)." That covers a command only `shfmt` refuses, which #498 had let
+  pass. A parser that times out is still not a reason to deny.
 - Why (the agent's reading, not a quote): in the week to 2026-12-26, on one
   machine, languette raised 59 prompts. None was declined, and sessions waited
   about 112 hours on them, nights included.
