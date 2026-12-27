@@ -38,14 +38,19 @@ def _words(node, out):
 
 
 class Scan:
-    def __init__(self, text):
+    def __init__(self, text, awk=False):
         """Read by the first rung on hand. The command itself is checked once,
         by the Document's reading(); a text that only might be shell -- a nested string, the
         text with heredocs stripped -- falls to the awk rung when a rung
         refuses it or its tree cannot be mapped. A failed run (RunFailed)
-        raises: the clock never picks the reader. Only shfmt's tree maps."""
+        raises; `awk` asks for the awk rung outright, after one did (Document.scan).
+        Only shfmt's tree maps."""
         try:
-            self.rung, tree = ladder.parse(text, words=True)
+            if awk:
+                ladder._limit(text)
+                self.rung, tree = "awk", None
+            else:
+                self.rung, tree = ladder.parse(text, words=True)
         except (RunFailed, TooBig):
             raise
         except Unparseable:

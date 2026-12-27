@@ -77,6 +77,12 @@ MESSAGES = {
         "require-well-formed: allowed, but no guard checked this command: {err}. Check yourself what it "
         "deletes, pushes and posts."
     ),
+    "too_deep": (
+        "require-well-formed: this command is too big to check: {err}. Nothing ran. "
+        "Every $( ), ( ), {{ }}, backtick, if, case and do adds the depth it stands at, "
+        "and so does every &&, || and | (a chain nests one level per operator). "
+        "Split it into several smaller commands, or nest less"
+    ),
     "unparsed": (
         "require-well-formed: this command does not parse ({rung}: {err}). Nothing ran: "
         "bad input is a deny; fix the syntax and run it again"
@@ -449,11 +455,6 @@ MESSAGES = {
         "{guard}: allowed, but unchecked: this deletes a remote branch, and `{cli}` is not installed, so open "
         "PRs or merge requests based on it can't be listed. Deleting a branch an open PR points at closes that "
         "PR silently."
-    ),
-    "sb_no_timeout": (
-        "{guard}: allowed, but unchecked: this deletes a remote branch, and neither `timeout` nor `gtimeout` is "
-        "installed (macOS: `brew install coreutils`), so the open-PR list can't be read without risking a hang. "
-        "Deleting a branch an open PR points at closes that PR silently; check:\n{list}"
     ),
     "sb_unparsed": (
         "{guard}: allowed, but unchecked: this deletes remote branch `{b}`, and the open-PR list could not be "

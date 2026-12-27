@@ -83,13 +83,20 @@ class Document:
                 return None
             try:
                 refused = self.reading()[1]
-                if refused:
+                if refused and not isinstance(refused, sw.RunFailed):
                     return refused
                 self.texts()
             except sw.Unparseable as e:
                 return e
-            return None
+            return refused
         return self._kept(("refusal",), read)
+
+    @property
+    def malformed(self):
+        """The refusal, when the parser read the command and refused it, else None. A parser that
+        ran out of time and a limit say nothing about the command."""
+        e = self.refusal
+        return None if isinstance(e, (sw.RunFailed, sw.TooBig)) else e
 
     def reading(self):
         """(rung, the Unparseable that rung refused with or None) for the Bash
@@ -99,12 +106,22 @@ class Document:
             try:
                 return sw.parse(self.command)[0], None
             except sw.Unparseable as e:
+                if isinstance(e, sw.RunFailed):
+                    self._memo[("slow",)] = True
                 return e.rung, e
         return self._kept(("reading",), read)
 
     def scan(self, text):
-        """The scan.Scan of `text`, one per text per call. A guard reads it, never changes it."""
-        return self._kept(("scan", text), lambda: sw.Scan(text))
+        """The scan.Scan of `text`, one per text per call. A guard reads it, never changes it.
+        Once a parser's run failed, every later text goes to the awk rung: no second wait."""
+        def read():
+            if not self._memo.get(("slow",)):
+                try:
+                    return sw.Scan(text)
+                except sw.RunFailed:
+                    self._memo[("slow",)] = True
+            return sw.Scan(text, awk=True)
+        return self._kept(("scan", text), read)
 
     def _heredocs(self, text):
         src = _source(self._text if text is None else text)

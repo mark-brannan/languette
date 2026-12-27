@@ -321,8 +321,6 @@ sb_unresolved: {guard}: allowed, but unchecked: this deletes a remote branch nam
 sb_other_repo: {guard}: allowed, but unchecked: this deletes a remote branch in a repository other than the current directory's (`git -C`, `--git-dir`, `GIT_DIR=`). Deleting a branch an open PR points at closes that PR silently; check that none names it as base or head:
       gh -R <owner>/<repo> pr list --state open --json number,baseRefName,headRefName
 sb_no_gh: {guard}: allowed, but unchecked: this deletes a remote branch, and `{cli}` is not installed, so open PRs or merge requests based on it can't be listed. Deleting a branch an open PR points at closes that PR silently.
-sb_no_timeout: {guard}: allowed, but unchecked: this deletes a remote branch, and neither `timeout` nor `gtimeout` is installed (macOS: `brew install coreutils`), so the open-PR list can't be read without risking a hang. Deleting a branch an open PR points at closes that PR silently; check:
-    {list}
 sb_unparsed: {guard}: allowed, but unchecked: this deletes remote branch `{b}`, and the open-PR list could not be parsed. Deleting a branch an open PR points at closes that PR silently.
 sb_advice: A stacked PR is retargeted only when its base disappears because the base PR merged. Merge bottom-up with `gh pr merge --delete-branch` (which this hook never fires on), or retarget the dependents to their next base first:
       gh pr list --base {b} --json number,title
@@ -414,6 +412,12 @@ switched: {why} (Setting: {switch}.)
 
 ```
 symlink_out: `{what} {raw}` is blocked: {abs_} resolves through a symlink to {phys}, which is not the scratchpad, /tmp or an agent worktree. {way_out}
+```
+
+## too
+
+```
+too_deep: require-well-formed: this command is too big to check: {err}. Nothing ran. Every $( ), ( ), {{ }}, backtick, if, case and do adds the depth it stands at, and so does every &&, || and | (a chain nests one level per operator). Split it into several smaller commands, or nest less
 ```
 
 ## transcript
