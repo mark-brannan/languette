@@ -5,7 +5,7 @@ registered for its hook event and tool, print one decision.
 
 --guard restricts the run to one guard whatever its option says (hooks/hooks.json
 names none: one run judges every guard wired for the event and tool whose option
-allows it). An unreadable payload is a deny, a Bash command bash itself refuses is
+allows it). An unreadable payload is a deny, a Bash command the parser refuses is
 a deny (require-well-formed, whichever guard --guard names; the other guards skip
 it), one over the size or nesting limit is a deny too, and a guard that raises is a deny
 naming the guard. No guard matched, or none objected, is exit 0 with no output;
@@ -239,9 +239,9 @@ def _respond(payload, env, only):
     guards = [g for g in wired(event, tool) if only == g.NAME or (only is None and _on(g, env))]
     doc = Document(payload, env)
     if guards and event == "PreToolUse" and doc.command is not None:
-        # A command bash refuses is require-well-formed's to deny, and one over a limit its
-        # to deny or note, in the others' place under --guard too. One only a stricter or slower
-        # parser refused, or any with require-well-formed off, the others read on the awk rung.
+        # A command the parser refuses is require-well-formed's to deny, and one over a limit
+        # its to deny or note, in the others' place under --guard too. One whose parser ran out
+        # of time, or any with require-well-formed off, the others read on the awk rung.
         try:
             refused = doc.refusal
             its_own = _on(require_well_formed, env) and (isinstance(refused, TooBig) or doc.malformed)

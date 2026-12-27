@@ -1,11 +1,10 @@
 @python
 Feature: require-well-formed
-  A Bash command the parser refuses, and bash itself refuses too, is denied,
-  whole, naming shfmt's line:col and what it found, and saying nothing ran.
-  The other guards skip such a command rather than deny it again. One bash
-  accepts, or a parser ran out of time on, passes here and the other guards
-  judge it; one over the size or nesting limit is denied. Without shfmt, a lower
-  rung reads it:
+  A Bash command the parser refuses is denied, whole, naming shfmt's line:col
+  and what it found, and saying nothing ran. The other guards skip such a
+  command rather than deny it again. One a parser ran out of time on passes
+  here and the other guards judge it; one over the size or nesting limit is
+  denied. Without shfmt, a lower rung reads it:
   `bash -n`, else the awk lexer, which refuses only a quote that never closes;
   a pip parser, if installed, adds the column. The line:col deny rows run on
   the shfmt rung only.
@@ -47,21 +46,14 @@ Feature: require-well-formed
       | if true; then echo x                                               | 1:1      | an if without its fi                                                                      |
       | echo $(date                                                        | 1:6      | an unclosed command substitution                                                          |
       | echo --- t3 (untracked files) ---                                  | 1:13     | seen 12 times: parens in an echo label; bash ran the lines before it and dropped the rest |
+      | git commit -m "fix: the `\|\| echo 99` fallback hid the exit code" | 1:26     | seen: backticks run as a command; the pushed message lost the words                       |
+      | grep -rn "plugins/${plugin.id}" src                                | 1:21     | seen: bad substitution; the search never ran                                              |
       | grep -n "fence ```" notes.md                                       | 1:19     | seen: a Markdown fence opens a backtick that never closes                                 |
-
-  Scenario Outline: a command only shfmt refuses passes, since bash accepts it
-    When the agent runs `<command>`
-    Then the guard is silent
-
-    Examples:
-      | command                                                            | note                                                                                      |
-      | git commit -m "fix: the `\|\| echo 99` fallback hid the exit code" | seen: backticks run as a command; the pushed message lost the words                       |
-      | grep -rn "plugins/${plugin.id}" src                                | seen: bad substitution; the search never ran                                              |
-      | python3 -c "print(f'${total:>8}')"                                 | seen: an f-string format spec read as a shell parameter                                   |
-      | echo $((echo hi) )                                                 | stricter than bash, never seen: bash runs it; write $( (                                  |
+      | python3 -c "print(f'${total:>8}')"                                 | 1:29     | seen: an f-string format spec read as a shell parameter                                   |
+      | echo $((echo hi) )                                                 | 1:14     | stricter than bash, never seen: bash runs it; write $( (                                  |
 
   @shfmt_only
-  Scenario: two heredocs opened on one line with one body pass, since bash only warns
+  Scenario: two heredocs opened on one line with one body is denied
     # Seen twice. Bash only warns: the second heredoc swallows every line
     # after the first body, so the fallback writes the wrong text and the
     # tail never runs.
@@ -72,10 +64,10 @@ Feature: require-well-formed
       EOF
       tail a.md
       """
-    Then the guard is silent
+    Then the guard denies, naming "1:46: unclosed here-document"
 
   @shfmt_only
-  Scenario: a heredoc with no closing line passes, since bash runs it
+  Scenario: a heredoc with no closing line is denied, though bash would run it
     # Stricter than bash, never seen alone: bash warns and reads the body to
     # the end of the command.
     When the agent runs:
@@ -83,7 +75,7 @@ Feature: require-well-formed
       cat <<'EOF'
       body, no closing line
       """
-    Then the guard is silent
+    Then the guard denies, naming "1:5: unclosed here-document"
 
   @awk_only
   Scenario Outline: on the awk rung alone, a quote that never closes is denied
@@ -105,17 +97,17 @@ Feature: require-well-formed
       """
     Then the guard denies, naming "awk: the " opened at `"`"
 
-  @shfmt_only @also_guard-recursive-delete
-  Scenario: a substitution in a heredoc with no closing line passes, and the other guards judge it
+  @shfmt_only
+  Scenario: a substitution in a heredoc with no closing line is denied
     When the agent runs:
       """
       cat <<EOF
       $(rm -rf examples)
       """
-    Then the guard is silent
+    Then the guard denies, naming "1:5: unclosed here-document"
 
-  @shfmt_only @also_guard-recursive-delete
-  Scenario: an escaped ; before # in a backtick substitution in a heredoc passes, and the other guards judge it
+  @shfmt_only
+  Scenario: an escaped ; before # in a backtick substitution in a heredoc is denied
     # Stricter than bash, never seen: bash reads `echo \;#'` as echo ; and a
     # comment, shfmt reads the ' as opening a quote.
     When the agent runs:
@@ -125,7 +117,7 @@ Feature: require-well-formed
       EOF
       rm -rf examples
       """
-    Then the guard is silent
+    Then the guard denies, naming "2:10: reached EOF without closing quote"
 
   Scenario Outline: a command over the size or nesting limit is denied with a note on splitting it, before any parser reads it
     # A parser's time grows with nesting, so a timeout alone gives a verdict
