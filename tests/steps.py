@@ -740,10 +740,11 @@ def _from_the_wired_guard(ctx):
 
 
 def _not_crashed(ctx):
-    """A guard that raises is a deny too (run._finding), so a deny row passes on a crash
-    unless the harness reads the crashed flag. In-process only: a hook row sees stdout."""
+    """A guard that raises only adds a note (run._respond), and a deny or an ask by another
+    guard could hide it, so the harness reads the crashed flag. In-process only: a hook row
+    sees stdout."""
     crashed = ctx.crashed if ctx.guard is None else ctx.crashed & {ctx.guard}
-    assert not crashed, f"{sorted(crashed)} crashed, and the crash is the deny: {ctx.verdict.reason}"
+    assert not crashed, f"{sorted(crashed)} crashed: {ctx.verdict.show()}"
 
 
 @then("the guard denies")
@@ -756,8 +757,7 @@ def _denies(ctx):
 @then(parsers.re(r'the guard denies, naming "(?P<text>.*)"'))
 def _denies_naming(ctx, text):
     assert_that(ctx.verdict, denies(naming=ctx.expand(text).replace('\\"', '"')))
-    if "guard crashed" not in text:
-        _not_crashed(ctx)
+    _not_crashed(ctx)
 
 
 @then(parsers.re(r'the guard denies, not naming "(?P<text>.*)"'))
@@ -770,11 +770,13 @@ def _denies_not_naming(ctx, text):
 @then(parsers.re(r'the guard asks, naming "(?P<text>.*)"'))
 def _asks_naming(ctx, text):
     assert_that(ctx.verdict, asks(naming=ctx.expand(text)))
+    _not_crashed(ctx)
 
 
 @then("the guard asks")
 def _asks(ctx):
     assert_that(ctx.verdict, asks())
+    _not_crashed(ctx)
     _from_the_wired_guard(ctx)
 
 
@@ -786,6 +788,7 @@ def _silent(ctx):
 @then(parsers.re(r'the guard warns about "(?P<text>.*)"'))
 def _warns(ctx, text):
     assert_that(ctx.verdict, warns_about(text))
+    _not_crashed(ctx)
 
 
 DECISION = {"asks": "ask", "allows": "allow"}
@@ -793,6 +796,7 @@ DECISION = {"asks": "ask", "allows": "allow"}
 
 def _rewritten(ctx, verb, key):
     assert ctx.verdict.decision == DECISION[verb], ctx.verdict.show()
+    _not_crashed(ctx)
     return ctx.verdict.out.get("updatedInput", {}).get(key)
 
 

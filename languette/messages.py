@@ -71,7 +71,10 @@ MESSAGES = {
     ),
     # The notes one guard gives on one call it passed, each a message of its own.
     "notes": "{notes}",
-    "guard_crashed": "{guard}: guard crashed ({kind}: {err}), cannot inspect the command",
+    "guard_crashed": (
+        "{guards}: crashed ({kind}: {err}), so this call was not checked for what it guards against. The bug is in "
+        "languette, not in the call, which may go ahead. Check yourself what it changes."
+    ),
     "user_config_nowhere": "neither $HOME nor $XDG_CONFIG_HOME is set, so the user's {name} cannot be looked for: a gate that cannot look fails closed",
     "not_read": (
         "require-well-formed: allowed, but no guard checked this command: {err}. Check yourself what it "

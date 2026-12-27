@@ -59,7 +59,7 @@ try:
     from languette import comment_posts, engine, issue_writes, opened_prs, posts, record, secrets
     from languette.document import Document
     from languette.scan import TooBig
-    from languette.verdict import ASKS, LOST, SPEND, Act, deny, named, option_key, verdict
+    from languette.verdict import ASKS, LOST, SPEND, Act, context, deny, named, option_key, verdict
     from languette.world import ACTS, World
 
     def _load(name):
@@ -158,11 +158,12 @@ def drive(r, world, acts):
 
 
 def _finding(g, doc, world, acts):
-    """(g's finding on `doc`, whether it crashed)."""
+    """(g's finding on `doc`, whether it crashed). A crash is languette's bug and says nothing
+    about the call, so it is a note, never a deny (docs/decisions.md, "Not sure means pass")."""
     try:
         return named(g.NAME, drive(g.check(doc), world, acts)), False
     except Exception as e:  # noqa: BLE001
-        return deny(say("guard_crashed", guard=g.NAME, kind=type(e).__name__, err=e)), True
+        return context(say("guard_crashed", guards=g.NAME, kind=type(e).__name__, err=e)), True
 
 
 def respond(stdin_text, env, only=None):
@@ -255,17 +256,23 @@ def _respond(payload, env, only):
     world.wants_of = _past_wants(world, env)
     world.door_of = _past_door(world, env)
     world.door_tools = issue_writes.TOOLS
-    findings, acts, unchecked = [], [], []
+    findings, acts, unchecked, crashes = [], [], [], {}
     for g in guards:
         before = world.timeouts
         r, crashed = _finding(g, doc, world, acts)
         findings.append((g.NAME, r, crashed))
-        if world.timeouts > before and not (r or {}).get("permissionDecision"):
+        if crashed:                            # one note for every guard that crashed the same way
+            crashes.setdefault(r["additionalContext"][len(g.NAME):], []).append(g.NAME)
+        elif world.timeouts > before and not (r or {}).get("permissionDecision"):
             unchecked.append(g.NAME)           # a fact timed out, and the guard did not object
     judged = (world, payload, findings, acts, doc)
-    fields = _spend(world, event, findings, verdict(event, findings, doc.mode, lambda: doc.chained, env.get(ASKS)))
-    if unchecked and event == "PreToolUse" and (fields or {}).get("permissionDecision") != "deny":
-        return _warned(event, fields or {}, say("lookup_timed_out", guards=", ".join(unchecked))), judged
+    checked = [f for f in findings if not f[2]]
+    fields = _spend(world, event, checked, verdict(event, checked, doc.mode, lambda: doc.chained, env.get(ASKS)))
+    notes = [", ".join(names) + said for said, names in crashes.items()]
+    if unchecked:
+        notes.append(say("lookup_timed_out", guards=", ".join(unchecked)))
+    if notes and event == "PreToolUse" and (fields or {}).get("permissionDecision") != "deny":
+        return _warned(event, fields or {}, "\n\n".join(notes)), judged
     return (_out(event, fields) if fields else ""), judged
 
 

@@ -132,7 +132,7 @@ gi_door: {guard}: {why} {ask}
 
 ```
 guard_load_failed: languette: a guard failed to load ({kind}: {err})
-guard_crashed: {guard}: guard crashed ({kind}: {err}), cannot inspect the command
+guard_crashed: {guards}: crashed ({kind}: {err}), so this call was not checked for what it guards against. The bug is in languette, not in the call, which may go ahead. Check yourself what it changes.
 ```
 
 ## hooks

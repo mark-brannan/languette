@@ -20,6 +20,10 @@ line is the maintainer's (@mark-brannan) unless it says otherwise.
   malicious, but because we assume the AI is clumsy and fallible (at least some
   of the time)." That covers a command only `shfmt` refuses, which #498 had let
   pass. A parser that times out is still not a reason to deny.
+- 2026-12-27, asked whether a crashing guard should let the command run, with a
+  note, rather than deny: "Pass with a note". It covers a guard that raises
+  while judging. A languette that can't start (no `python3`, `run.py` missing
+  or not loading) still denies; that was not asked.
 - Why (the agent's reading, not a quote): in the week to 2026-12-26, on one
   machine, languette raised 59 prompts. None was declined, and sessions waited
   about 112 hours on them, nights included.

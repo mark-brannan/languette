@@ -71,14 +71,36 @@ def test_with_require_well_formed_off_the_other_guards_read_an_unparseable_comma
 
 @pytest.mark.parametrize("option", [None, "false"])
 @pytest.mark.parametrize("guard", ["require-well-formed", "guard-recursive-delete"])
-def test_a_parser_crash_is_a_deny(monkeypatch, guard, option):
+def test_a_parser_crash_passes_with_a_note(monkeypatch, guard, option):
     def boom(text, words=False):
         raise RuntimeError("boom")
     stand_in(monkeypatch, "parse", boom)
     env = {"HOME": os.environ["HOME"], **({"CLAUDE_PLUGIN_OPTION_REQUIRE_WELL_FORMED": option} if option else {})}
     out = run.respond(payload("echo hi"), env, only=guard)
-    v = json.loads(out)["hookSpecificOutput"]
-    assert v["permissionDecision"] == "deny" and "crashed" in v["permissionDecisionReason"]
+    v = json.loads(out)
+    note = v["hookSpecificOutput"]["additionalContext"]
+    assert "permissionDecision" not in v["hookSpecificOutput"]
+    assert note.startswith(f"{guard}: crashed (RuntimeError: boom)") and v["systemMessage"] == note
+
+
+def test_guards_that_crash_the_same_way_share_one_note(monkeypatch):
+    def boom(text, words=False):
+        raise RuntimeError("boom")
+    stand_in(monkeypatch, "parse", boom)
+    note = json.loads(run.respond(payload("echo hi"), {"HOME": os.environ["HOME"]}))["systemMessage"]
+    assert note.count("crashed (RuntimeError: boom)") == 1
+    assert "guard-recursive-delete" in note and "guard-git-work-loss" in note
+
+
+def test_a_crashed_guard_never_hides_another_guards_deny(monkeypatch):
+    def boom(doc):
+        raise RuntimeError("boom")
+    monkeypatch.setattr(run.GUARD["guard-secrets"], "check", boom)
+    env = {"HOME": os.environ["HOME"]}
+    v = json.loads(run.respond(payload("rm -rf /"), env))["hookSpecificOutput"]
+    assert v["permissionDecision"] == "deny" and "guard-recursive-delete" in v["permissionDecisionReason"]
+    v = json.loads(run.respond(payload("echo hi"), env))["hookSpecificOutput"]
+    assert "permissionDecision" not in v and v["additionalContext"].startswith("guard-secrets: crashed")
 
 
 @needs_shfmt

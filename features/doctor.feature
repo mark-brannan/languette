@@ -221,10 +221,10 @@ Feature: doctor
     And the "parse check" row is ✗ matching "only the fallback denied it"
     And the doctor exits 1
 
-  Scenario: a deny from a guard that crashed fails
+  Scenario: a guard that crashed and let the probe through fails
     Given languette "cd31356ad5db" is installed at user scope from a copy whose guard-recursive-delete raises when called
     When the doctor runs
-    Then the "fail-closed" row is ✗ matching "was not denied through the hook command as installed: only the fallback denied it, so the guard never judged it: guard-recursive-delete: guard crashed \(RuntimeError: canary\)"
+    Then the "fail-closed" row is ✗ matching "was not denied through the hook command as installed: the hook let it through because a guard crashed: guard-recursive-delete: crashed \(RuntimeError: canary\)"
     And the doctor exits 1
 
   Scenario: guard-recursive-delete turned off skips its probe

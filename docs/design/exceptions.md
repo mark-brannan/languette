@@ -42,7 +42,7 @@ answers `Unavailable(kind, why)` (planned). `kind` is one of a closed list:
 and `""` stay facts: `path exists` answering `False` means no such file;
 `Unavailable` means world could not tell. `bool()`, `==` and formatting on
 it raise, so a guard that forgets to check crashes into the catch-all, a
-deny, rather than reading "could not tell" as "no". Only `is` slips past, so
+note, rather than reading "could not tell" as "no". Only `is` slips past, so
 a guard tests for `Unavailable` before it tests `is None`.
 
 The runner's `throw` branch goes; it only sends. A Need of a kind world does
@@ -63,10 +63,11 @@ have is false: a guard maps `Unavailable` to its own fail-closed finding.
 ## The one catch-all
 
 The runner wraps each guard's run in one `except Exception` and turns what
-escapes into a deny naming the guard; loading the guards and reading the
-payload are the same edge. It is the only fail-closed catch-all: a second,
-inside a guard, can only say the same deny in other words or swallow a bug
-that should have denied.
+escapes into a note naming the guard, to the agent and the user; the other
+guards still judge the call. A crash is languette's bug and says nothing
+about the command, so it passes. A second catch-all, inside a guard, can only
+say the same note in other words or swallow the bug. Guards that do not load
+and a payload that cannot be read still deny: there no guard judges at all.
 
 An event that only keeps state (PostToolUse, SessionStart and the rest) has
 no verdict to deny. A guard that keeps state names the Act a crash stands
@@ -101,7 +102,7 @@ After the verdict, act and the record sit behind one silent catch each.
 - **Narrow excepts.** Catch the class the call names, on the call.
 - **Classes as a declared interface, or not at all.** A class that crosses
   a module edge is in the table above; one that is not does not cross.
-- **Fail closed at one boundary**, where the verdict is made.
+- **Catch a crash at one boundary**, where the verdict is made.
 - **Errors as values across boundaries**, as Go's `(value, err)` and Rust's
   `Result` do.
 
