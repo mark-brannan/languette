@@ -54,10 +54,15 @@ jobs:
       prompt: |
         Review this pull request to a public repo of Python hook guards
         for coding agents. A guard is a deterministic check that runs before an
-        agent's action: it must fail closed, never execute its input, and never
-        depend on a model. Flag correctness bugs, quoting and injection holes,
-        and any credential in the diff. Skip pure style nits. Post inline
-        comments on specific lines, then a short summary; say so briefly if
-        you find nothing.
+        agent's action: it must never execute its input, and never depend on a
+        model. It denies only a call it knows does the harm it guards against.
+        When it can't tell (unparseable, unresolved, unreachable, timeout,
+        crash), it passes: it says nothing and the call runs. So flag a deny or
+        an ask the diff adds, keeps or widens where the harm isn't established,
+        and never recommend one; the warning at the top of AGENTS.md is the
+        rule. Flag correctness bugs, quoting and injection holes, and any
+        credential in the diff. Skip pure style nits. Post inline comments on
+        specific lines, then a short summary; say so briefly if you find
+        nothing.
       allowed-tools: mcp__github_inline_comment__create_inline_comment,Bash(gh pr comment:*),Bash(gh pr diff:*),Bash(gh pr view:*)
       timeout-minutes: 15

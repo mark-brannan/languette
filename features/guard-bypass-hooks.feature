@@ -17,7 +17,6 @@ Feature: guard-bypass-hooks
     Given a project directory
     And the working directory is "{PROJ}"
 
-  @also_guard-bypass-ruleset
   Scenario: the reason says whose call it is, what to do instead, and how to ask
     When the agent runs `git push --no-verify`
     Then the guard denies, naming "skips this repo's hooks"
@@ -26,7 +25,6 @@ Feature: guard-bypass-hooks
     And the guard denies, naming "fix what the blocking hook reported"
 
   # dontAsk denies AskUserQuestion unseen; bypassPermissions still shows it.
-  @also_guard-bypass-ruleset
   Scenario Outline: where no one can approve, the deny leaves the run to the user
     Given the permission mode is "<mode>"
     When the agent runs `git push --no-verify`
@@ -40,13 +38,12 @@ Feature: guard-bypass-hooks
       | bypassPermissions | call AskUserQuestion                           |
       | bypassPermissions | No one at the prompt? Don't work around it    |
 
-  @also_guard-bypass-ruleset
   Scenario: in dontAsk the deny does not send the agent to AskUserQuestion
     Given the permission mode is "dontAsk"
     When the agent runs `git push --no-verify`
     Then the guard denies, not naming "call AskUserQuestion"
 
-  @also_guard-secrets @also_guard-bypass-ruleset
+  @also_guard-secrets
   Scenario Outline: a credential in the denied command is not quoted back whole
     When the agent runs `<command>`
     Then the guard denies, naming "git push --no-verify"
@@ -110,7 +107,6 @@ Feature: guard-bypass-hooks
       | command                                      | note                                  |
       | sudo git commit -n -m x                      | sudo                                  |
 
-    @also_guard-bypass-ruleset
     Examples:
       | command                                      | note                                  |
       | git push --no-verify                         | the plain case                        |
@@ -185,7 +181,6 @@ Feature: guard-bypass-hooks
       | git commit -m "git -c core.hooksPath=x push"        | a message that names it             |
       | echo -c core.hooksPath=x                            | not git                             |
 
-    @also_guard-bypass-ruleset
     Examples:
       | command                                             | note                                |
       | git push origin main                                | an ordinary push                    |
@@ -217,7 +212,6 @@ Feature: guard-bypass-hooks
 
   Rule: an approval allows one run
 
-    @also_guard-bypass-ruleset
     Scenario: approved once
       Given the transcript holds:
         """
@@ -236,7 +230,6 @@ Feature: guard-bypass-hooks
       When the agent runs `git commit -n -m x`
       Then the guard is silent
 
-    @also_guard-bypass-ruleset
     Scenario: approved, then spent on the first call
       Given the transcript holds:
         """
@@ -247,7 +240,6 @@ Feature: guard-bypass-hooks
       And the agent runs it again
       Then the guard denies, naming "0 unspent"
 
-    @also_guard-bypass-ruleset
     Scenario: already spent
       Given the transcript holds:
         """
@@ -259,7 +251,6 @@ Feature: guard-bypass-hooks
       When the agent runs `git push --no-verify`
       Then the guard denies
 
-    @also_guard-bypass-ruleset
     Scenario: second approval after the first is spent
       Given the transcript holds:
         """
@@ -273,7 +264,6 @@ Feature: guard-bypass-hooks
       When the agent runs `git push --no-verify`
       Then the guard is silent
 
-    @also_guard-bypass-ruleset
     Scenario: user chose another option
       Given the transcript holds:
         """
@@ -283,7 +273,6 @@ Feature: guard-bypass-hooks
       When the agent runs `git push --no-verify`
       Then the guard denies
 
-    @also_guard-bypass-ruleset
     Scenario: label not exact
       Given the transcript holds:
         """
@@ -293,7 +282,6 @@ Feature: guard-bypass-hooks
       When the agent runs `git push --no-verify`
       Then the guard denies
 
-    @also_guard-bypass-ruleset
     Scenario: a dry run needs no approval and spends none
       Given the transcript holds:
         """
@@ -304,7 +292,6 @@ Feature: guard-bypass-hooks
       And the agent runs `git push --no-verify`
       Then the guard is silent
 
-    @also_guard-bypass-ruleset
     Scenario: ask-first's own label approves nothing here
       Given the transcript holds:
         """
@@ -323,7 +310,6 @@ Feature: guard-bypass-hooks
       When the agent runs `<command>`
       Then the guard <verdict>
 
-      @also_guard-bypass-ruleset
       Examples:
         | command                                  | verdict                       |
         | git commit -n -m x && git push --no-verify | denies, naming "2 times"      |
@@ -342,7 +328,6 @@ Feature: guard-bypass-hooks
       When the agent runs `<command>`
       Then the guard is silent
 
-      @also_guard-bypass-ruleset
       Examples:
         | command                                    |
         | git commit -n -m x && git push --no-verify |
@@ -362,7 +347,6 @@ Feature: guard-bypass-hooks
         | command                                                      |
         | while true; do git commit -n -m x; done                      |
 
-      @also_guard-bypass-ruleset
       Examples:
         | command                                                      |
         | for r in a b; do git push --no-verify $r; done              |
@@ -373,7 +357,6 @@ Feature: guard-bypass-hooks
       When the agent runs `<command>`
       Then the guard <verdict>
 
-      @also_guard-bypass-ruleset
       Examples:
         | command              | verdict                                       |
         | git push --no-verify | denies, naming "cannot read the session transcript" |

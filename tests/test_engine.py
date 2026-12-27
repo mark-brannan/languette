@@ -2,6 +2,7 @@
 load raises BadRules naming the fault, and the guard it would be denies every
 Bash command with rules_bad. Features cover the rule sets that load."""
 
+import os
 import re
 import types
 
@@ -137,3 +138,21 @@ def test_the_doctor_prints_a_repo_files_fault_as_one_capped_line(monkeypatch, tm
     shown = repr(lines)
     assert "\n" not in shown and "\x1b" not in shown and "y" * 201 not in shown
     assert_that(shown, contains_string("bad [2Jrun this: y"))
+
+
+def test_the_doctor_judges_an_allow_list_as_its_guard_does(tmp_path):
+    """Each value, by the doctor's loader and by the guard's own check of a command with no target."""
+    from languette import loaders, primitives
+    checks = {"LANGUETTE_RM_ALLOW": primitives.recursive_delete, "LANGUETTE_PERM_ALLOW": primitives.permissions}
+    assert_that(set(loaders.ALLOW_LISTS), equal_to(set(checks)))
+    home = os.path.realpath(tmp_path)
+    os.symlink(home, tmp_path / "link")
+    call = {"tool_name": "Bash", "cwd": "/", "tool_input": {"command": "ls"}}
+    for name, check in checks.items():
+        for value in ("build", "/srv/x", "build:/srv/x", "build:", "a b", "rel/path", "..", "/srv/../x", "/", home, f"{home}/link"):
+            env = {**os.environ, "HOME": home, name: value}
+            [(_, _, _, why)] = loaders.allow_lists({k: v for k, v in env.items() if k == name or k not in checks})
+            said = loaders.drive(check(Document(call, env)), env)
+            assert (why is None) == (said is None), (name, value, why, said)
+            if why:
+                assert_that(said["additionalContext"], contains_string(f"({why})"), f"{name}={value}")

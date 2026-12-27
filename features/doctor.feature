@@ -20,7 +20,7 @@ Feature: doctor
 
   Scenario: a plugin install whose hooks deny both probes
     Given languette "cd31356ad5db" is installed at user scope
-    And the languette options are `{"guard_worktrees": true, "guard_review_threads": true, "guard_signed_comments": true, "guard_sudo": true}`
+    And the languette options are `{"guard_worktrees": true, "guard_review_threads": true, "guard_signed_comments": true, "guard_sudo": true, "guard_cross_session_send": true}`
     When the doctor runs
     Then the "Claude Code" row is ✓ "plugin cd31356, user scope"
     And beneath it "guards enabled: 25" is ✓ and "guards disabled: 0" is ✓
@@ -35,6 +35,14 @@ Feature: doctor
     And the "fail-closed" row is ✓ matching "`rm -rf /fake/languette-doctor` was denied through the hook command as installed, \d+ ms of 600 s"
     And the "version" row is ! "command {VERSION}, plugin at commit cd31356, from main; not a release"
     And the doctor exits 0
+    And the fake HOME is as it was
+
+  Scenario: the doctor's probes stay out of the decision record
+    Given languette "cd31356ad5db" is installed at user scope
+    And the languette options are `{"record_decisions": true, "record_raw_commands": true}`
+    When the doctor runs
+    Then the "parse check" row is ✓ matching "^`echo \"unclosed` was denied: .+, \d+ ms$"
+    And the "fail-closed" row is ✓ matching "`rm -rf /fake/languette-doctor` was denied through the hook command as installed, \d+ ms of 600 s"
     And the fake HOME is as it was
 
   Scenario Outline: the version row says how to close a gap between the command and the plugin
@@ -88,12 +96,12 @@ Feature: doctor
 
     Examples:
       | options                                                  | on | off | mark | guard          |
-      | {}                                                       | 21 | 0   | ✓    |                |
-      | {"guard_disks": false}                                   | 20 | 1   | !    | guard_disks    |
-      | {"guard_disks": "false"}                                 | 20 | 1   | !    | guard_disks    |
-      | {"guard_disks": "no"}                                    | 21 | 0   | ✓    |                |
-      | {"guard_worktrees": "yes"}                               | 21 | 1   | !    | guard_worktrees |
-      | {"guard_worktrees": true, "guard_disks": false}          | 21 | 1   | !    | guard_disks    |
+      | {}                                                       | 20 | 0   | ✓    |                |
+      | {"guard_disks": false}                                   | 19 | 1   | !    | guard_disks    |
+      | {"guard_disks": "false"}                                 | 19 | 1   | !    | guard_disks    |
+      | {"guard_disks": "no"}                                    | 20 | 0   | ✓    |                |
+      | {"guard_worktrees": "yes"}                               | 20 | 1   | !    | guard_worktrees |
+      | {"guard_worktrees": true, "guard_disks": false}          | 20 | 1   | !    | guard_disks    |
 
   Scenario: an opt-in guard left unset is not counted as disabled
     Given languette "cd31356ad5db" is installed at user scope
@@ -242,7 +250,7 @@ Feature: doctor
 
   Scenario: without the claude CLI the doctor reads installed_plugins.json
     Given languette "cd31356ad5db" is installed at user scope
-    And the languette options are `{"guard_worktrees": true, "guard_review_threads": true, "guard_signed_comments": true, "guard_sudo": true}`
+    And the languette options are `{"guard_worktrees": true, "guard_review_threads": true, "guard_signed_comments": true, "guard_sudo": true, "guard_cross_session_send": true}`
     And claude plugin list fails
     When the doctor runs
     Then the "Claude Code" row is ✓ "plugin cd31356, user scope"
@@ -528,6 +536,55 @@ Feature: doctor
     And beneath it "approve_label 'Run e2e' is in both ~/.config/languette/ask-first.json and ~/project/.languette/ask-first.json: one click pays for a run of both" is !
     And it prints "to fix: give one of them its own approve_label, in ~/project/.languette/ask-first.json or ~/.config/languette/ask-first.json"
     And the doctor exits 0
+
+  # The two allow lists set in the environment, judged by the guard that reads each.
+  Scenario: an allow list that parses is a ✓ line with its entries
+    Given languette "cd31356ad5db" is installed at user scope
+    And the doctor's environment sets LANGUETTE_RM_ALLOW to "build:/srv/agent-area"
+    And the doctor's environment sets LANGUETTE_PERM_ALLOW to "/srv/shared"
+    When the doctor runs
+    Then the "configs" row is ✓ "every option loads as its guard reads it; no .languette/ files"
+    And beneath it "LANGUETTE_RM_ALLOW: build, /srv/agent-area" is ✓ and "LANGUETTE_PERM_ALLOW: /srv/shared" is ✓
+    And beneath that, "read from this shell's environment; a value set only in Claude Code's settings is not seen here"
+    And the doctor exits 0
+
+  Scenario Outline: an allow list its guard refuses fails the row, with the guard's reason
+    Given languette "cd31356ad5db" is installed at user scope
+    And the doctor's environment sets <name> to "<value>"
+    When the doctor runs
+    Then the "configs" row is ✗ "1 allow list its guard refuses"
+    And beneath it "<name>: <why>" is ✗
+    And beneath that, "read from this shell's environment; a value set only in Claude Code's settings is not seen here"
+    And the doctor exits 1
+
+    Examples:
+      | name                 | value    | why                                                    |
+      | LANGUETTE_RM_ALLOW   | rel/path | 'rel/path' is neither a bare name nor an absolute path |
+      | LANGUETTE_RM_ALLOW   | build:   | an empty entry                                         |
+      | LANGUETTE_PERM_ALLOW | build    | 'build' is not an absolute path                        |
+
+  Scenario: a refused allow list and a refused option are both counted
+    Given languette "cd31356ad5db" is installed at user scope
+    And the languette options are `{"signed_comments_signature": "("}`
+    And the doctor's environment sets LANGUETTE_RM_ALLOW to "rel/path"
+    When the doctor runs
+    Then the "configs" row is ✗ "1 option its guard refuses; 1 allow list its guard refuses"
+    And the doctor exits 1
+
+  Scenario: a malformed allow list whose guard is off is a warning
+    Given languette "cd31356ad5db" is installed at user scope
+    And the languette options are `{"guard_permissions": false}`
+    And the doctor's environment sets LANGUETTE_PERM_ALLOW to "build"
+    When the doctor runs
+    Then the "configs" row is ! "every option loads as its guard reads it; no .languette/ files"
+    And beneath it "LANGUETTE_PERM_ALLOW: 'build' is not an absolute path; guard_permissions is off, so nothing reads it" is !
+    And the doctor exits 0
+
+  Scenario: with neither allow list set, the configs row names neither
+    Given languette "cd31356ad5db" is installed at user scope
+    When the doctor runs
+    Then the "configs" row is ✓ "every option loads as its guard reads it; no .languette/ files"
+    And beneath the "configs" row there is nothing
 
   Scenario: guard-signed-comments on with no signature is a warning with an example, and writes nothing
     Given languette "cd31356ad5db" is installed at user scope

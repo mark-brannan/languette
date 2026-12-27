@@ -8,6 +8,7 @@ and the default branches turn on, from git in the payload's cwd, and gives the v
   blanket staging   git add -A / --all / . / ./ / -u with no path, git commit -a; -A with paths
                     is allowed where an agent works (below), when every path resolves strictly
                     inside the tree: pathspec magic, globs and shell expansions do not
+                    (all of it is allowed in a repository the same command's `git init` makes: _made)
   stash pop/drop    pop, a bare drop, clear: the stash stack is shared across worktrees
   force push        bare --force / -f / +refspec; --force-with-lease to the default branch asks;
                     deleting it. The default branches are the remotes' HEAD refs and main and master
@@ -45,6 +46,9 @@ import re
 
 from languette import paths
 from languette import scan as sw
+from languette.cd_tracking import cwds
+from languette.git_calls import UnreadOption
+from languette.lexicon import _getopt
 from languette.messages import say
 from languette.refs import FALLBACK, default_branches, git_asker
 from languette.verdict import Need, Refuse, ask, deny, option_key
@@ -100,6 +104,13 @@ def _reaimed(scans):
             if call and (call.places or call.configs):
                 return True
     return False
+
+
+# `git init`'s options, as scan.getopt reads them: option -> words its value takes.
+# _INIT_ELSEWHERE puts the repository somewhere else, or makes one with no work tree.
+_INIT = {"--quiet": 0, "--bare": 0, "--shared": 0, "--template": 1, "--separate-git-dir": 1, "--object-format": 1,
+         "--ref-format": 1, "--initial-branch": 1, "-q": 0, "-b": 1}
+_INIT_ELSEWHERE = frozenset(("--bare", "--separate-git-dir"))
 
 
 def _has(t, ch):
@@ -458,6 +469,108 @@ def _git(s, a, b, nested, env):
     return None
 
 
+def _step(s, i, here, home):
+    """The directory word i of scan s names from `here` (None when that is unknown), or None when
+    it cannot be read; a `..` may cross a symlink, so it is not read."""
+    w = sw.word(s, i)
+    if ".." in w.split("/"):
+        return None
+    return paths.word_path(w, here, home, live=s.live[i], tilde=not s.quoted[i])
+
+
+def _git_at(s, a, b, dirs, home):
+    """(the GitCall of segment a..b, the directories it may run in when the segment may stand in
+    `dirs`), or None when the segment is not a plain git call of its own or one of them is not known."""
+    g = sw.cmd_index(s, a, b, sw.GIT, False)
+    if g is None or sw.basename(s.w[g]) != "git" or not _own_command(s, a, b, g):
+        return None
+    call = sw.GitCall(s, a, g, b)
+    for kind, _, i in call.places:
+        if kind != "C" or i > b:
+            return None
+        dirs = frozenset(_step(s, i, d, home) for d in dirs)
+    return (call, dirs) if dirs and None not in dirs else None
+
+
+def _init_makes(s, a, b, dirs, home):
+    """The directories the `git init` of segment a..b may make a repository with a work tree, or None."""
+    at = _git_at(s, a, b, dirs, home)
+    if at is None or at[0].verb != "init":
+        return None
+    call, dirs = at
+    named = []
+    for i, opt, _ in _getopt([sw.word(s, x) for x in call.args], _INIT, True, ("--", "--end-of-options")):
+        if opt is None:
+            named.append(call.args[i])
+        elif opt not in _INIT or opt in _INIT_ELSEWHERE:
+            return None
+    if len(named) > 1:
+        return None
+    return frozenset(_step(s, named[0], d, home) for d in dirs) if named else dirs
+
+
+def _joined(s, segs, i, j):
+    """Whether segs[j] runs only once segs[i] has worked: nothing but && joins them, and the
+    && list they stand in does not follow a ||."""
+    ops = [s.lead] + [s.op[a - 1].replace("\n", "") for a, _ in segs[1:]]      # ops[k] stands before segs[k]
+    k = i
+    while k and ops[k] == "&&":
+        k -= 1
+    return "||" not in ops[k] and all(op == "&&" for op in ops[i + 1:j + 1])
+
+
+def _made(doc, s, a, b):
+    """For the blanket staging in segment a..b of scan s: (the directories it may run in, whether
+    the `git init` is sure to have made its one directory a repository first), when every cd
+    working puts it in the very directory a `git init` earlier in the text names. Read from the
+    words alone; else None. What is there before is the disk's to say (_only_made_here)."""
+    env, cwd = doc.env or {}, doc.payload.get("cwd")
+    if not isinstance(cwd, str) or not cwd.startswith("/") or env.get("GIT_DIR") or env.get("GIT_WORK_TREE"):
+        return None
+    scans = [(doc.scan(text), nested) for text, nested in doc.texts()]
+    words = [w for t, _ in scans for k, w in zip(t.k, t.w) if k == "w"]
+    if any(_AIM_ANY.match(w) for w in words) or paths.moves_directory([x for x in scans if x[1]]):
+        return None
+    home = None if any(w.startswith("HOME=") for w in words) else env.get("HOME")
+    cdpath = bool(env.get("CDPATH")) or any(w.startswith("CDPATH=") for w in words)
+    meant, may = (cwds(s, cwd, home, cdpath, landed=x) for x in (True, False))
+    at, every = (_git_at(s, a, b, dirs[a], home) for dirs in (meant, may))
+    if at is None or every is None or len(at[1]) != 1:
+        return None
+    segs = [x for x in s.segments() if x[0] <= x[1] and x[0] <= a]
+    j = len(segs) - 1
+    inits = [i for i in range(j) if _init_makes(s, *segs[i], meant[segs[i][0]], home) == at[1]]
+    if not inits:
+        return None
+    return every[1], every[1] == at[1] and any(
+        _joined(s, segs, i, j) and _init_makes(s, *segs[i], may[segs[i][0]], home) == at[1] for i in inits)
+
+
+def _only_made_here(doc, tops, sure):
+    """True when a blanket staging in any of `tops` can reach only a repository the command
+    itself makes: none is $HOME or above it, and none holds a .git before the command runs, which
+    `git init` would only reopen. Unless the init is `sure` to come first, none is inside a
+    repository either. Any failure to ask is False."""
+    home = (doc.env or {}).get("HOME") or ""
+    if not home.startswith("/"):
+        return False
+    try:
+        home = yield Need("physical", home)
+        for top in sorted(tops):
+            d = yield Need("physical", top)
+            if not d or (home + "/").startswith(d + "/"):
+                return False
+            while True:
+                if (yield Need("path", "lexists", os.path.join(d, ".git"))):
+                    return False
+                if sure or d == "/":
+                    break
+                d = os.path.dirname(d)
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def _strings(v):
     """Every string a decoded JSON value holds, in order."""
     if isinstance(v, str):
@@ -489,6 +602,8 @@ def losses(doc):
         for a, b in s.segments():
             if a <= b:
                 seg = {"git": _git(s, a, b, nested, env), "stow": _stow(s, a, b, nested, env)}
+                if seg["git"] and seg["git"]["rule"] == "BLANKET_STAGING" and not nested:
+                    seg["git"]["made"] = _made(doc, s, a, b)
                 if seg["git"] or seg["stow"]:
                     found.append(seg)
     return {"segments": found} if found else None
@@ -497,7 +612,11 @@ def losses(doc):
 def _judge(doc, f):
     """Raise Refuse, or Ask, for the git call _git found, once the facts its relaxations
     turn on are read: the default branches for a push, whether a discard loses nothing,
-    whether an `add -A` lands where an agent works."""
+    whether an `add -A` lands where an agent works, whether the command itself makes the
+    repository a blanket staging runs in."""
+    if f.get("made") and not isinstance(f.get("refused"), UnreadOption) and (
+            yield from _only_made_here(doc, *f["made"])):
+        return
     try:
         if "placed" in f:
             raise _Placed(say("wl_add_all"), f["placed"])

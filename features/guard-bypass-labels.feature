@@ -79,7 +79,6 @@ Feature: guard-bypass-labels
         | gh pr edit 12 --add-label churn\-ok                          |
         | gh pr edit 12 --add-label churn-ok 2>/dev/null               |
 
-      @also_guard-bypass-ruleset
       Examples:
         | command                                                      |
         | bash -c 'git push && gh pr edit 12 --add-label churn-ok'     |
@@ -112,18 +111,18 @@ Feature: guard-bypass-labels
         | sh <<< "gh pr edit 12 --add-label churn-ok"          |
         | cat <<< 'gh pr edit 12 --add-label churn-ok' \| bash |
 
-    Scenario: a here-string fed to a shell and built at run time cannot be read
+    Scenario: a here-string fed to a shell and built at run time passes with a note
       When the agent runs `bash <<< "$X"`
-      Then the guard denies, naming "built at run time"
+      Then the guard warns about "built at run time"
 
-    Scenario: a heredoc fed to a shell and built at run time cannot be read
+    Scenario: a heredoc fed to a shell and built at run time passes with a note
       When the agent runs:
         """
         bash <<EOF
         gh pr edit 12 --add-label $L
         EOF
         """
-      Then the guard denies, naming "built at run time"
+      Then the guard warns about "built at run time"
 
   Rule: an alias that stores a bypass label is applying it, later
 
@@ -135,7 +134,14 @@ Feature: guard-bypass-labels
         | command                                                  | why         |
         | gh alias set lbl 'pr edit $1 --add-label churn-ok'       | churn-ok    |
         | gh alias set --shell waive 'gh pr edit "$1" -l CHURN-OK' | churn-ok    |
-        | gh alias import aliases.yml                              | aliases.yml |
+
+    Scenario Outline: gh alias import of a file the guard cannot read passes with a note
+      When the agent runs `<command>`
+      Then the guard warns about "aliases.yml"
+
+      Examples:
+        | command                                                  |
+        | gh alias import aliases.yml                              |
 
   Rule: a bypass label applied through gh api is denied
 
@@ -182,7 +188,7 @@ Feature: guard-bypass-labels
       When the agent runs `gh api repos/o/r/issues/12/labels --input {PROJ}/ready.json`
       Then the guard is silent
 
-    Scenario Outline: a file another command in the call could rewrite first is not read
+    Scenario Outline: a file another command in the call could rewrite first is not read, and passes with a note
       Given a project directory
       And the working directory is "{PROJ}"
       And the file "ready.json" holds:
@@ -190,7 +196,7 @@ Feature: guard-bypass-labels
         ["ready"]
         """
       When the agent runs `<command>`
-      Then the guard denies, naming "rewrite"
+      Then the guard warns about "rewrite"
 
       Examples:
         | command                                                                                                 |
@@ -222,14 +228,14 @@ Feature: guard-bypass-labels
         | sh -o pipefail -c 'cd /tmp'; gh api repos/o/r/issues/12/labels --input {PROJ}/ready.json |
         | eval 'cd /tmp'; gh api repos/o/r/issues/12/labels --input {PROJ}/ready.json              |
 
-    Scenario Outline: a file that is not a regular file is not read
+    Scenario Outline: a file that is not a regular file is not read, and passes with a note
       When the agent runs `gh api repos/o/r/issues/12/labels --input <path>`
-      Then the guard denies, naming "<why>"
+      Then the guard warns about "not a regular file"
 
       Examples:
-        | path       | why                   |
-        | /dev/zero  | not a regular file    |
-        | /tmp       | not a regular file    |
+        | path       |
+        | /dev/zero  |
+        | /tmp       |
 
     Scenario Outline: a labels payload in a heredoc fed to --input - is read
       When the agent runs:
@@ -245,16 +251,16 @@ Feature: guard-bypass-labels
         |        | {"labels": ["mixed-loops-ok"]} |
         | -X PUT | ["ready", "Mixed-Loops-OK"]    |
 
-    Scenario: a heredoc payload built at run time cannot be read
+    Scenario: a heredoc payload built at run time passes with a note
       When the agent runs:
         """
         gh api repos/o/r/issues/12/labels --input - <<EOF
         {"labels": ["$L"]}
         EOF
         """
-      Then the guard denies, naming "built at run time"
+      Then the guard warns about "built at run time"
 
-    Scenario Outline: a graphql mutation that applies or renames labels by ID
+    Scenario Outline: a graphql mutation that applies or renames labels by ID names none, and passes with a note
       Given a project directory
       And the working directory is "{PROJ}"
       And the file "mut.graphql" holds:
@@ -266,7 +272,7 @@ Feature: guard-bypass-labels
         {"query": "mutation($ids:[ID!]!) { addLabelsToLabelable(input:{labelableId:\"x\",labelIds:$ids}) { clientMutationId } }", "variables": {"ids": ["y"]}}
         """
       When the agent runs `<command>`
-      Then the guard denies, naming "<why>"
+      Then the guard warns about "<why>"
 
       Examples:
         | command                                                                                                     | why         |
@@ -274,14 +280,13 @@ Feature: guard-bypass-labels
         | gh api graphql -f query='mutation($ids:[ID!]!) { addLabelsToLabelable(input:{labelableId:"x",labelIds:$ids}) { clientMutationId } }' -f ids=y | label IDs |
         | gh api graphql -f query='mutation { updateLabel(input:{id:"x",name:"churn-ok"}) { label { id } } }'        | label IDs   |
 
-      @also_guard-github-issues
       Examples:
         | command                                                                                                     | why         |
         | gh api graphql -F query=@mut.graphql                                                                        | label IDs   |
         | gh api graphql --input mut.json                                                                             | label IDs   |
         | gh api 'graphql#x' -F query=@mut.graphql                                                                    | label IDs   |
 
-      @also_guard-review-threads @also_guard-github-issues
+      @also_guard-review-threads
       Examples:
         | command                                                                                                     | why         |
         | gh api graphql -F query=@missing.graphql                                                                    | missing.graphql |
@@ -335,9 +340,9 @@ Feature: guard-bypass-labels
 
   Rule: a label the guard cannot read is denied, saying why
 
-    Scenario Outline: a label built at run time
+    Scenario Outline: a label built at run time passes with a note
       When the agent runs `<command>`
-      Then the guard denies, naming "<why>"
+      Then the guard warns about "<why>"
 
       Examples:
         | command                                                       | why                  |
@@ -353,9 +358,9 @@ Feature: guard-bypass-labels
         | command                                                       | why                  |
         | gh issue create -t t -b b -l "$L"                             | built at run time    |
 
-    Scenario Outline: an MCP labels field that is not a list of names
+    Scenario Outline: an MCP labels field that is not a list of names passes with a note
       When the agent calls MCP tool "mcp__github__update_issue" with input `<input>`
-      Then the guard denies, naming "<why>"
+      Then the guard warns about "<why>"
 
       Examples:
         | input                                                        | why      |
@@ -402,8 +407,8 @@ Feature: guard-bypass-labels
         | glab label edit -l 5 -n CHURN-OK -R g/p                                  | denies, naming "churn-ok"    |
         | glab api -X PUT projects/:id/merge_requests/12 -f add_labels=churn-ok    | denies, naming "churn-ok"    |
         | glab api -X PUT projects/g%2Fp/labels/ready -f new_name=churn-ok         | denies, naming "churn-ok"    |
-        | glab api graphql -f query='mutation { mergeRequestSetLabels(input:{projectPath:"g/p",iid:"1",labelIds:["x"]}) { errors } }' | denies, naming "label IDs" |
-        | glab api graphql -f query='mutation { updateIssue(input:{projectPath:"g/p",iid:"1",addLabelIds:["x"]}) { errors } }' | denies, naming "label IDs" |
+        | glab api graphql -f query='mutation { mergeRequestSetLabels(input:{projectPath:"g/p",iid:"1",labelIds:["x"]}) { errors } }' | warns about "label IDs"    |
+        | glab api graphql -f query='mutation { updateIssue(input:{projectPath:"g/p",iid:"1",addLabelIds:["x"]}) { errors } }' | warns about "label IDs"    |
         | glab mr update 12 --unlabel churn-ok                                     | is silent                    |
         | glab mr list -l churn-ok                                                 | is silent                    |
         | glab mr create -t t -d "churn-ok, by hand" -l ready                      | is silent                    |

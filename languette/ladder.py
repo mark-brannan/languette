@@ -148,20 +148,20 @@ def _run(argv, text, timeout, **kw):
     """subprocess.run on `text`, or None when the program is not there.
     Raises Unparseable when the run failed rather than the program: past its
     timeout, killed by a signal, or refused by the OS. Those turn on the
-    machine's load, not the command, so they deny; passing the command down a
+    machine's load, not the command, so they pass unread; passing the command down a
     rung would let the clock pick its reader."""
     name = os.path.basename(argv[0])
     try:
         r = subprocess.run(argv, input=text.encode("utf-8", "surrogatepass") if text is not None else None,
                            capture_output=True, timeout=timeout, **kw)
     except subprocess.TimeoutExpired:
-        raise RunFailed(f"{name} took over {timeout} s; a busy machine can cause this, so retry") from None
+        raise RunFailed(f"{name} took over {timeout} s; a busy machine can cause this") from None
     except FileNotFoundError:
         return None
     except OSError as e:
-        raise RunFailed(f"{name} could not run ({e.strerror or e}); retry") from None
+        raise RunFailed(f"{name} could not run ({e.strerror or e})") from None
     if r.returncode < 0:
-        raise RunFailed(f"{name} was killed by signal {-r.returncode}; retry")
+        raise RunFailed(f"{name} was killed by signal {-r.returncode}")
     return r
 
 

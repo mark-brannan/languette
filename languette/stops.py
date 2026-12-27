@@ -9,7 +9,6 @@ import re
 
 from . import reshape
 from .lexicon import basename
-from .messages import say
 from .texts import cmd_index
 
 
@@ -48,7 +47,7 @@ SYSV_CMDS = ("service", "invoke-rc.d", "rc-service")
 # command word that is a unit's own script, its name the unit. `pattern`: what an operand is to
 # the unit test, a "regex" or a "name", and `regex` the options that make a name a regex. `fold`:
 # the options that fold case. `signal`: `-9` and `-KILL` are a signal, not options. `opaque`: an
-# operand the scan cannot read (a substitution, a variable) fails closed. `inverse`: the options
+# operand the scan cannot read (a substitution, a variable) is set apart, and hits nothing. `inverse`: the options
 # that select every process the pattern does not, so they hit. `selects`: options whose value is a
 # file that selects processes (a pidfile), read as a process name.
 PROGRAMS = {
@@ -193,22 +192,12 @@ def stop_of(s, a, b, match, hit, host_verbs=()):
     inverse = next((o for o in opts if o in prog.get("inverse", ())), None)
     if inverse and ops:                        # it selects every process the pattern does not
         return head, f"{inverse} {ops[-1]}"
-    if prog.get("opaque") and _opens_backtick(s, b) and s.w[b] not in prog.get("valued", ()):
-        ops.append(_Dark("`"))                 # a backtick substitution ends the segment: its words are elsewhere
     how = "regex" if any(o in opts for o in prog.get("regex", ())) else prog["pattern"]
     fold = any(o in opts for o in prog.get("fold", ()))
-    for u in ops:
-        got = isinstance(u, _Dark) or hit(u, "name" if isinstance(u, _Path) else how, fold)
-        if got:
-            return head, got if isinstance(got, str) else u
+    for u in ops:                              # an operand the scan cannot read is no known stop
+        if not isinstance(u, _Dark) and hit(u, "name" if isinstance(u, _Path) else how, fold):
+            return head, u
     return None
-
-
-def _opens_backtick(s, b):
-    """The separator past word b opens a backtick substitution (an even count of backticks before it)."""
-    j = b + 1
-    return (j < len(s.w) and s.k[j] == ";" and s.op[j].startswith("`")
-            and sum(op.count("`") for op in s.op[:j]) % 2 == 0)
 
 
 def _literals(p):
@@ -225,21 +214,18 @@ def _may_match(pat, names, fold):
     anchors too, since a process's name or command line is not the unit's name (`^postgres$`
     selects PostgreSQL's daemon); that try only adds hits. Each regex passes the terms files'
     screen (reshape.refusal) before it runs: one the screen refuses, a pattern that does not
-    compile among them, fails closed, and the hit is the screen's reason."""
+    compile among them, is never run and finds nothing. One that matches the empty string (`.*`)
+    selects every process."""
+    if reshape.refusal(pat) == reshape.EMPTY:
+        return True
     flags = re.I if fold else 0
 
     def finds(p):
-        for f in dict.fromkeys([p] + [f for f in re.split(r"[\s/]+", p) if f]):
-            why = reshape.refusal(f)
-            if why:
-                return say("protected_pattern_refused", pattern=f, why=why) if f == pat else True
-            if any(re.search(f, n, flags) for n in names):
-                return True
-        return False
+        return any(re.search(f, n, flags) for f in dict.fromkeys([p] + [f for f in re.split(r"[\s/]+", p) if f])
+                   if not reshape.refusal(f) for n in names)
     # Dropping the anchors may break `\$`: the screen refuses that too.
-    got = finds(pat) or finds(re.sub(r"\\[AZbB]|[\^$]", "", pat))
-    if got:
-        return got
+    if finds(pat) or finds(re.sub(r"\\[AZbB]|[\^$]", "", pat)):
+        return True
     low = pat.lower() if fold else pat
     names = {n.lower() if fold else n for n in names}
     if any(n in low for n in names):
@@ -263,8 +249,8 @@ def _common(x, y):
 # [pattern]}, a unit that answers to an fnmatch pattern of the list (`*`, `?` and `[...]` all match).
 def unit_test(cond):
     """The test on a unit that condition `cond` names, or None when no unit can pass it. The test
-    takes how the operand is read: a "unit" answers to a listed pattern, and a glob in it may name a
-    listed one, so it passes: the test fails closed. A process "name" passes as a unit does, or when
+    takes how the operand is read: a "unit" passes when it answers to a listed pattern, or is a
+    glob that matches a listed name. A process "name" passes as a unit does, or when
     it holds a listed name or a listed name holds it (`postgres` is PostgreSQL's daemon). A "regex"
     passes when it could select a listed unit's process. `fold` folds case."""
     pats = cond["units"]
@@ -278,6 +264,6 @@ def unit_test(cond):
         f = str.lower if fold else str
         if how == "name" and any(f(n) in f(u) or f(u) in f(n) for n in names):
             return True
-        return any(c in u for c in "*?[") or any(
-            fnmatch.fnmatchcase(f(n), f(p)) for n in unit_names(u) for p in pats)
+        return any(fnmatch.fnmatchcase(f(n), f(p)) for n in unit_names(u) for p in pats) or (
+            any(c in u for c in "*?[") and any(fnmatch.fnmatchcase(f(n), f(g)) for n in names for g in unit_names(u)))
     return hit

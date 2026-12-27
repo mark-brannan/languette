@@ -32,7 +32,7 @@ method create. On GitLab, through `glab`: `glab issue create|new|delete|del`;
 of an issue; a graphql createIssue, workItemCreate, issueMove or
 workItemDelete. A graphql call whose query the command does not write out (an
 --input or @file, or a value built at run time, with no heredoc feeding it)
-counts as one write, whatever its mutation. `sh -c`, `eval` and `xargs` bodies
+is not seen: not sure means pass. `sh -c`, `eval` and `xargs` bodies
 are read; a script file is not. The claim carries a languette- prefix
 (languette.world.DOOR), so another plugin's copy of this guard never takes it.
 """
@@ -85,11 +85,11 @@ def _label(verb, number, repo=None):
 
 class _Writes:
     """Walks a command for identifier writes: `found`, a (verb, issue number or
-    None, repo or None) per write, `loop` when one sits in a loop body or after a word that
-    repeats it, and `unread` when a graphql write's query is not written out in the command."""
+    None, repo or None) per write, and `loop` when one sits in a loop body or after a word that
+    repeats it."""
 
     def __init__(self, doc):
-        self.found, self.loop, self.unread = [], False, False
+        self.found, self.loop = [], False
         ti = doc.tool_input if isinstance(doc.tool_input, dict) else {}
         buf = str(ti.get("command", "")).replace("HEREDOC", "HEREDOC_")   # a typed HEREDOC must not pass for scan's mark
         self.hd = "".join(b + "\n" for b in doc.heredoc_bodies(buf))
@@ -155,37 +155,28 @@ class _Writes:
             m += mutation.findall(hd)
             for name in m:
                 self._emit(rep, row["mutation"][name])
-            # A query the command does not write out could be any mutation: one write, as
-            # guard-private-terms reads it, unless every source is stdin and a heredoc of
-            # this call's own (scan's HEREDOC mark among its words) feeds it.
-            srcs = [a.text for a in api.args if a.flag == "--input" or a.key == "query"]
-            fed = hd and any(s.k[i] == "w" and s.w[i] == "HEREDOC" for i in range(sub1 + 1, hi + 1))
-            if not m and api.writes is None and not (fed and srcs and all(x in ("-", "query=@-") for x in srcs)):
-                self.unread = True
-                self._emit(rep, "create")
 
 
 def _writes(doc):
-    """([(verb, issue number or None, repo or None)] for this call's identifier writes, whether one is in a loop,
-    whether one is a graphql query the command does not write out)."""
+    """([(verb, issue number or None, repo or None)] for this call's identifier writes, whether one is in a loop)."""
     tool = doc.tool
     ti = doc.tool_input if isinstance(doc.tool_input, dict) else {}
     if tool == "Bash":
         command = ti.get("command")
         if not isinstance(command, str):
-            return [], False, False
+            return [], False
         w = _Writes(doc)
-        return w.found, w.loop, w.unread
+        return w.found, w.loop
     if isinstance(tool, str) and _MCP_WRITE.match(tool):
         verb = re.search(r"(create|transfer|delete)_issue\Z", tool)[1]
         number = ti.get("issue_number")
         number = str(number) if isinstance(number, int) or (isinstance(number, str) and number.isdigit()) else None
         owner, name = ti.get("owner"), ti.get("repo")
         repo = f"{owner}/{name}" if isinstance(owner, str) and isinstance(name, str) and owner and name else None
-        return [(verb, number, number and repo)], False, False
+        return [(verb, number, number and repo)], False
     if isinstance(tool, str) and _MCP_ISSUE_WRITE.match(tool):
-        return ([("create", None, None)] if ti.get("method") == "create" else []), False, False
-    return [], False, False
+        return ([("create", None, None)] if ti.get("method") == "create" else []), False
+    return [], False
 
 
 def _session(payload):
@@ -195,29 +186,23 @@ def _session(payload):
 
 def written(doc):
     """The `issue-writes` test: {"writes": [(verb, issue number or None, repo or None)], "loop":
-    whether one sits in a loop, "unread": whether one is a query the command does not write out},
-    or {"unreadable": the error's kind} when the call cannot be read; None when it writes no issue
-    identifier."""
+    whether one sits in a loop}, or None when it writes no issue identifier or cannot be read."""
     try:
-        found, loop, unread = _writes(doc)
-    except Exception as e:  # noqa: BLE001 -- fails closed
-        return {"unreadable": type(e).__name__}
-    return {"writes": found, "loop": loop, "unread": unread} if found else None
+        found, loop = _writes(doc)
+    except Exception:  # noqa: BLE001 -- not sure means pass
+        return None
+    return {"writes": found, "loop": loop} if found else None
 
 
 def door(doc, guard, found):
     """The `issue-door` handler: one write, outside a loop, takes the human turn's door, or a yes
-    to its label opens the shut one; a batch, a loop or a call that cannot be read is denied."""
-    if "unreadable" in found:
-        return deny(say("gi_unreadable", guard=guard, kind=found["unreadable"]))
+    to its label opens the shut one; a batch or a loop is denied."""
     n = len(found["writes"])
     if n > 1:
         return deny(say("gi_batch", guard=guard, n=n))
     if found["loop"]:
         return deny(say("gi_loop", guard=guard))
     why, take = yield from _door(doc.payload, _session(doc.payload))
-    if found["unread"]:
-        why = f"{say('gi_query_unread')}; {why}"
     label = _label(*found["writes"][0])
     ask = _ask(doc.mode, label)
     if take:

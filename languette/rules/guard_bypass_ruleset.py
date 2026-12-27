@@ -5,7 +5,7 @@ protected branch no role may push to), and `gh pr merge --admin` are denied. The
 the command is the `ruleset-pushes` test; where a push lands and the forge's rules for
 that branch are facts of git's and the forge's, read by the
 `branch-rules` handler (languette/pushes.py), which asks the forge on every such push,
-gives the verdict, and asks when it cannot tell."""
+gives the verdict, and passes the push when it cannot tell."""
 
 RULE_SET = {
     "guard": "guard-bypass-ruleset",

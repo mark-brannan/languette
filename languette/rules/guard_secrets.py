@@ -2,7 +2,7 @@
 (languette/engine.py reads it): a credential written into a Bash command is in the
 transcript already, and in whatever the command commits, prints or posts next. A known
 token shape (languette/secret_rules.py) is denied; a value only its context names as a
-credential is asked, since the shape alone cannot tell a secret from a hostname. The
+credential passes, since that cannot tell a secret from a name or a made-up one. The
 project may add shapes in <project>/.languette/secrets.json, the nearest at or above the cwd:
 
     {"patterns": [{"id": "acme-key", "description": "Acme API key",
@@ -11,8 +11,7 @@ project may add shapes in <project>/.languette/secrets.json, the nearest at or a
 No file is the shipped list alone. A file that does not load denies every Bash command: a
 pattern may not reuse a shipped id, its regex is at most 512 characters, and one unbounded
 repeat inside another is refused (a slow pattern would fail open at the hook's timeout).
-The walk of the command and the verdict are the `secrets` test, which gives the verdict
-itself, deny or ask."""
+The walk of the command and the verdict are the `secrets` test."""
 
 RULE_SET = {
     "guard": "guard-secrets",

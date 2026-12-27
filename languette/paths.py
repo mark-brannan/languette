@@ -15,17 +15,16 @@ MAX_READ = 1 << 20                             # bytes a read Need may return
 
 
 class Unresolved(Exception):
-    """A word that cannot be resolved to one path; str() says what the guard saw."""
+    """A word that cannot be resolved to one path: not sure, so the guard that reads it passes."""
 
 
-def normalize(p):
-    """Collapse "." segments and duplicate slashes. `..` is never passed in."""
-    out = "".join("/" + s for s in p.split("/") if s not in ("", "."))
-    return out or "/"
+class Barred(Exception):
+    """A target known to be / or $HOME itself; str() says which."""
 
 
 def lexical(p):
-    """normalize, with `..` applied as text (the filesystem is not consulted)."""
+    """`p` with "." segments and duplicate slashes collapsed and `..` applied as text (the
+    filesystem is not consulted)."""
     parts = []
     for s in p.split("/"):
         if s in ("", "."):
@@ -64,40 +63,37 @@ def word_path(word, cwd, home, live=True, tilde=True, names=None):
     return lexical(cwd + "/" + p) if cwd else None
 
 
-def resolve(word, quoted, cwd, home, moved):
-    """One word of a command, as the absolute path it names, or Unresolved."""
-    t = word
-    if quoted:
-        raise Unresolved(say("rd_quoted_space"))
-    if re.search(r"[$`]", t):                  # `${FOO}` is a variable, not a brace expansion
-        raise Unresolved(say("rd_substitution"))
-    if re.search(r"[*?\[{}]", t):
-        raise Unresolved(say("rd_glob"))
-    if re.search(r"[\t\n\r]", t):
-        raise Unresolved(say("rd_tab_newline"))
-    if t == ".." or re.search(r"(?:^|/)\.\.(?:/|\Z)", t):
-        raise Unresolved(say("rd_dotdot"))
-    if "~" in t:
-        if t == "~":
-            t = home
-        elif t.startswith("~/"):
-            t = home + t[1:]
-        else:
-            raise Unresolved(say("rd_tilde"))
+PATTERN = "~*?[{"                               # what the shell expands in an unquoted word
+
+
+def resolve(word, bare, cwd, home, moved, live=True):
+    """One word of a command, as the absolute path it names, or Unresolved. `bare` holds the
+    PATTERN characters that stand unquoted in it (Scan.bare); any other is literal, and so are a
+    `$` and a backtick where the word is not `live`. A last segment of `*` is everything in the
+    directory before it, so it names that directory. `{}` is what find -exec and xargs put
+    there, quoted or not. A `..` is kept: only the filesystem says what it steps out of when a
+    link stands before it."""
+    t = re.sub(r"(\A|/)\*/?\Z", r"\1.", word) if "*" in bare else word
+    if "{}" in t or (live and re.search(r"[$`]", t)) or any(c in t for c in bare if c != "~"):
+        raise Unresolved(word)
+    if "~" in bare and t.startswith("~"):
+        if not home or t[1:2] not in ("", "/"):
+            raise Unresolved(word)             # another user's home, or $HOME unknown
+        t = home + t[1:]
     if not t.startswith("/"):
         if moved:
-            raise Unresolved(say("rd_cd_moved"))
+            raise Unresolved(word)
         t = cwd + "/" + t
-    return normalize(t)
+    return "/" + "/".join(s for s in t.split("/") if s not in ("", "."))
 
 
-def resolve_target(word, quoted, cwd, home, moved):
-    """resolve, for a guard that judges a target: `/` and $HOME itself are Unresolved too."""
-    t = resolve(word, quoted, cwd, home, moved)
-    if t == "/":
-        raise Unresolved(say("rd_root"))
-    if t == normalize(home):
-        raise Unresolved(say("rd_home"))
+def resolve_target(word, bare, cwd, home, moved, live=True):
+    """resolve, for a guard that judges a target: `/` and $HOME itself are Barred."""
+    t = resolve(word, bare, cwd, home, moved, live)
+    if lexical(t) == "/":
+        raise Barred(say("rd_root"))
+    if home and lexical(t) == lexical(home):
+        raise Barred(say("rd_home"))
     return t
 
 
@@ -222,10 +218,35 @@ _VALUE_LONG = ("unset", "split-string", "close-from", "group", "host", "prompt",
 
 
 def chdir_wrapper(s, a, b):
-    """A wrapper that runs its command in another directory: `env -C dir`, `sudo -D dir`, `sudo -R dir`.
+    """True for a wrapper that runs its command in another directory (wrapper_dir)."""
+    return wrapper_dir(s, a, b) is not None
+
+
+def _option_dir(s, j, b):
+    """(index of the word, directory as written) the chdir option at word j names, or () when it
+    cannot be read; a chroot's (-R) never is."""
+    x = s.w[j]
+    if x.startswith("--"):
+        if x.startswith("--chr") or x.split("=")[0] in ("--c", "--ch"):
+            return ()
+        d = x.split("=", 1)[1] if "=" in x else None
+    else:
+        m = re.match(r"-[A-Za-z]*?([CDR])(.*)", x, re.S)
+        if m.group(1) == "R":
+            return ()
+        d = m.group(2) or None
+    if d is not None:
+        return () if "~" in d else (j, d)      # the shell leaves an attached ~ alone
+    if j == b or s.k[j + 1] not in ("w", "q"):
+        return ()
+    return j + 1, s.q[j + 1] if s.k[j + 1] == "q" else s.w[j + 1]
+
+
+def wrapper_dir(s, a, b):
+    """The directory a wrapper runs its command in: `env -C dir`, `sudo -D dir`, `sudo -R dir`, as
+    _option_dir gives it; None when no wrapper has the option.
     Only the wrapper's own options are read, up to the command it runs, so that command's own -R is
-    not taken for one. A wrapper option this does not know errs toward True, which only denies a
-    relative path."""
+    not taken for one."""
     for i in range(a, b + 1):
         if s.k[i] != "w" or not _CHDIR_WRAP.search(s.w[i]):
             continue
@@ -235,7 +256,7 @@ def chdir_wrapper(s, a, b):
             if s.k[j] != "w":
                 break
             if _CHDIR_OPT.fullmatch(x):
-                return True
+                return _option_dir(s, j, b)
             if x.startswith("--") and len(x) > 2:
                 value = "=" not in x and any(o.startswith(x[2:]) for o in _VALUE_LONG)
             elif x.startswith("-") and len(x) > 1:
@@ -244,7 +265,7 @@ def chdir_wrapper(s, a, b):
                 value = False
             else:
                 break
-    return False
+    return None
 
 
 def moves_directory(scans):
@@ -256,34 +277,29 @@ def moves_directory(scans):
 
 
 def find_starts(s, g, b):
-    """The start paths of the `find` at word g: every word before its first option or test."""
-    i = g + 1
+    """The start paths of the `find` at word g: every word past its leading options (-H, -L, -P,
+    -O<n>) and before its first test. None is the working directory."""
+    lo = g + 1
+    while lo <= b and re.fullmatch(r"-(?:[HLP]|O[0-9])", s.w[lo]):
+        lo += 1
+    i = lo
     while i <= b and not s.w[i].startswith(("-", "!")):
         i += 1
-    return range(g + 1, i)
-
-
-def judge_segments(judge, scans):
-    """judge.segment on every non-empty segment of every scanned text."""
-    for s, nested in scans:
-        for a, b in s.segments():
-            if a <= b:
-                judge.segment(s, a, b, nested)
+    return range(lo, i)
 
 
 def parse_targets(doc, name, judge, allow_var):
     """The parse of a guard that judges target paths: `judge(cwd, home)` walks the
     command and gathers its targets; `allow_var` names the env var of extra
-    allowed paths; None when the guard has no allow var. "found" is a finding parse alone comes to."""
+    allowed paths; None when the guard has no allow var. "home" stays None when there is nothing to judge."""
     payload, env = doc.payload, doc.env
-    out = {"found": None, "home": None, "allow": None, "targets": [], "refused": None, "bases": []}
+    out = {"home": None, "allow": None, "targets": [], "refused": None, "bases": []}
     if doc.text is None:
         return out
     cwd = payload["cwd"]
     home = env.get("HOME", "")
     if not home.startswith("/"):
-        out["found"] = deny(say("home_not_absolute", guard=name))
-        return out
+        home = ""                              # unknown: what needs it passes, the rest is judged
     walker = judge(cwd, home)
     try:
         walker.run(doc)
@@ -297,7 +313,7 @@ def plan_targets(parsed, parse_allow):
     """The physical path of $HOME and each allow entry, when the allow var is set;
     of the agent's own areas and every target, when there are targets to judge.
     `parse_allow(value, home, home_p, physical)` reads the allow var."""
-    if parsed["found"] or parsed["home"] is None:
+    if parsed["home"] is None:
         return []
     home, want = parsed["home"], []
     if parsed["allow"]:
@@ -315,8 +331,8 @@ def judge_targets(parsed, answers, name, parse_allow, malformed, verdict):
     parse is a deny. Past that, `verdict(targets, home, bases, physical, *extras)`
     judges the targets, `bases` being own_bases, extras being what parse_allow found besides its error
     (none when the allow var is unset)."""
-    if parsed["found"] or parsed["home"] is None:
-        return parsed["found"]
+    if parsed["home"] is None:
+        return None
     home, physical = parsed["home"], physical_of(answers)
     extras, allow_err = [], None
     if parsed["allow"]:

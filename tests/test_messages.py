@@ -92,8 +92,7 @@ SETTINGS = {
     "rt_no_reply": "review_thread_logins", "rt_bad_wrapper": "review_thread_gh_wrappers",
     "signature_mcp_account": "signed_comments_mcp",
     "signature_wrong": "signed_comments_signature", "asks_denied": "asks setting",
-    **{c: "private_repos" for c in ("pt_unseen", "pt_opaque", "pt_stdin", "pt_body_file", "pt_terms_file",
-                                   "pt_terms_default", "pt_by_hand", "pt_file_redact", "pt_hits")},
+    **{c: "private_repos" for c in ("pt_terms_file", "pt_terms_default", "pt_by_hand", "pt_file_redact", "pt_hits")},
 }
 
 

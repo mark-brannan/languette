@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.0.36](https://github.com/mark-brannan/languette/compare/v0.0.35...v0.0.36) (2026-12-26)
+
+
+### Features
+
+* **guard-cross-session-send:** opt-in, off by default ([#499](https://github.com/mark-brannan/languette/issues/499)) ([e338e4e](https://github.com/mark-brannan/languette/commit/e338e4e81e88c23dbc7a6c4ce8f3515015289959))
+
+
+### Bug Fixes
+
+* **ask-first:** an approval binds to the command its ask showed ([#455](https://github.com/mark-brannan/languette/issues/455)) ([f0773bb](https://github.com/mark-brannan/languette/commit/f0773bbb0bc54e184f59fa05a8d875fd08eda9ae))
+* **guards:** a command a guard cannot read passes ([#500](https://github.com/mark-brannan/languette/issues/500)) ([18a2046](https://github.com/mark-brannan/languette/commit/18a2046a182ee6c103e17b91bfedad38ac75ce0c))
+* **guards:** three guards pass what they can't tell instead of asking ([#497](https://github.com/mark-brannan/languette/issues/497)) ([554eb2b](https://github.com/mark-brannan/languette/commit/554eb2b6a55897927f70ac94e2d5274349da3e60))
+* **messages:** every deny names its guard and the setting that lifts it ([#490](https://github.com/mark-brannan/languette/issues/490)) ([b673691](https://github.com/mark-brannan/languette/commit/b673691615f6e9d950666467a438f2a5efd74d47))
+
+
+### Documentation
+
+* move project instructions to AGENTS.md ([#493](https://github.com/mark-brannan/languette/issues/493)) ([e7e4921](https://github.com/mark-brannan/languette/commit/e7e492140760c4ce4f9dd717debd28adc64f8df1))
+* not sure means pass, at the top of the agent instructions ([#494](https://github.com/mark-brannan/languette/issues/494)) ([5a73977](https://github.com/mark-brannan/languette/commit/5a7397711445951f37356f2bc933ee056b41da52))
+
 ## [0.0.35](https://github.com/mark-brannan/languette/compare/v0.0.34...v0.0.35) (2026-12-25)
 
 

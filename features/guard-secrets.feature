@@ -4,8 +4,9 @@ Feature: guard-secrets
   whatever the command commits, prints or posts next. A word holding a known
   token shape (gitleaks' list, ported) is denied. A value only its context
   names as a credential (`DB_PASSWORD=...`, `--password ...`, a URL with a
-  password) is asked about, since the shape alone cannot tell a secret from a
-  hostname. Entropy only confirms a hit: a placeholder of x's is silence.
+  password) passes, since that cannot tell a secret from a name, code or a
+  made-up value; a decision record masks it. Entropy only confirms a hit: a
+  placeholder of x's is silence.
   Heredoc bodies and nested shell text are read too. The project may extend
   the list in .languette/secrets.json.
 
@@ -57,9 +58,9 @@ Feature: guard-secrets
       """
     Then the guard denies
 
-  Scenario Outline: a value only named as a credential is asked about
+  Scenario Outline: a value only named as a credential passes
     When the agent runs `<command>`
-    Then the guard asks
+    Then the guard is silent
 
     Examples:
       | command                                                       | note                      |
@@ -75,20 +76,22 @@ Feature: guard-secrets
       | curl "https://example.com/v1?api_key=S3cr3tPa55w0rdXy&page=2"            | URL query: gitleaks:allow |
       | echo '{"user": "app", "password": "S3cr3tPa55w0rdXy"}' > creds.json   | inline JSON: gitleaks:allow |
 
-  Scenario Outline: an indented data line is read whole: indent, export and quotes set aside
+  Scenario Outline: a data line only named as a credential passes
     When the agent runs:
       """
       cat <<'EOF' > config
         <line>
       EOF
       """
-    Then the guard asks
+    Then the guard is silent
 
     Examples:
       | line                            | note                  |
       | password: Zq9kLm2pQ7rXv4Tn      | YAML: gitleaks:allow  |
       | "password": "Zq9kLm2pQ7rXv4Tn", | JSON: gitleaks:allow  |
       | export API_KEY=Zq9kLm2pQ7rXv4Tn | .env: gitleaks:allow  |
+      | token = os.environ.get("HOME_ASSISTANT_TOKEN") | an environment read |
+      | P["gone"] = {"password": "fixture-secret"}     | a fixture           |
 
   Scenario Outline: no credential, no verdict
     When the agent runs `<command>`

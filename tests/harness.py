@@ -10,7 +10,7 @@ import string
 import subprocess
 import sys
 import tempfile
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from paths import ROOT
 
@@ -32,7 +32,7 @@ def stand_in(monkeypatch, name, value):
             monkeypatch.setattr(mod, name, value)
 # Never inherited from the caller's shell: each would change a verdict.
 SCRUB = ("LANGUETTE_RM_ALLOW", "LANGUETTE_PERM_ALLOW", "CLAUDE_PROJECT_DIR", "CLAUDE_PLUGIN_ROOT", "GH_FAIL", "GH_TAB",
-         "TIMEOUT_HANG", "LANGUETTE_STUB_LOG", "CLAUDE_CODE_TMPDIR", "CLAUDE_CONFIG_DIR", "GH_RULES", "GH_PROTECTION", "GH_TIMELINE", "GH_LOGIN", "GH_THREADS", "XDG_CACHE_HOME", "XDG_CONFIG_HOME")
+         "GH_HANG", "LANGUETTE_STUB_LOG", "CLAUDE_CODE_TMPDIR", "CLAUDE_CONFIG_DIR", "GH_RULES", "GH_PROTECTION", "GH_TIMELINE", "GH_LOGIN", "GH_THREADS", "XDG_CACHE_HOME", "XDG_CONFIG_HOME")
 
 
 _REAL_HOME = os.environ.get("HOME")
@@ -108,6 +108,7 @@ class Ctx:
         self.logged = set()                    # the calls whose tool_use is in the transcript
         self.agents = {}                       # call -> the subagent whose transcript holds it, or None
         self.pending = None                    # (payload, event): a call that ran, its result not yet recorded
+        self.stamped = datetime.fromtimestamp(0, timezone.utc)   # the last transcript entry's time
         self.names_transcript = True           # transcript_path in the payload, when there is a transcript
         self.stdin = self.verdict = self.scanned = None
         self.crashed = set()                   # in-process: the guards whose check raised on the last call
@@ -120,15 +121,8 @@ class Ctx:
         return d
 
     def system_path(self):
-        """The gh stub, then a directory linking timeout (or gtimeout) from the real PATH, then the default
-        PATH, so a guard's `which` finds the timeout where the OS keeps it (Homebrew's /opt/homebrew/bin on
-        macOS) and nothing else on the real PATH reaches the scenario."""
-        d = self.mkdtemp()
-        for tool in ("timeout", "gtimeout"):
-            found = shutil.which(tool)
-            if found:
-                os.symlink(found, os.path.join(d, tool))
-        return os.pathsep.join([str(ROOT / "tests/gh-only"), d, os.defpath])
+        """The gh stub, then the default PATH, so nothing else on the real PATH reaches the scenario."""
+        return os.pathsep.join([str(ROOT / "tests/gh-only"), os.defpath])
 
     def stub_dir(self, *names):
         """A directory linking only the stubs named, to put first on PATH."""
@@ -216,7 +210,9 @@ class Ctx:
         tp = self.transcript()
         if not (tp and tp.exists()):
             return
-        now = datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+        # Later than the last by a millisecond at least: entries of two files are ordered by their stamps alone.
+        self.stamped = max(datetime.now(timezone.utc), self.stamped + timedelta(milliseconds=1))
+        now = self.stamped.isoformat(timespec="milliseconds").replace("+00:00", "Z")
         if agent:
             tp = self.subagent_transcript(agent)
             if not tp.exists():

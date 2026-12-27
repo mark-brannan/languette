@@ -26,10 +26,7 @@ Feature: guard-github-issues
 
   Counts as an identifier write: `gh issue create|new|transfer|delete`; a
   `gh api` POST to repos/o/r/issues; a graphql createIssue, transferIssue or
-  deleteIssue, on github.com's endpoint or an Enterprise server's; a graphql
-  call whose query the command does not write out (an --input or @file, or a
-  value built at run time, with no heredoc of its own feeding it), whatever
-  its mutation; the MCP create_issue, transfer_issue, delete_issue, and
+  deleteIssue, on github.com's endpoint or an Enterprise server's; the MCP create_issue, transfer_issue, delete_issue, and
   issue_write with method create. The command is read through the shell
   scanner, so `sh -c`, `eval` and `xargs` bodies are seen; a script file is
   not.
@@ -43,8 +40,9 @@ Feature: guard-github-issues
   ask-first spends an approval; several issues in a row take one question
   each.
 
-  This is a gate, so it fails closed: a call that mentions an issue and
-  cannot be read is denied.
+  A graphql query the command does not write out (an --input or @file, or a
+  value built at run time, with no heredoc of its own feeding it) is not known
+  to be a write, and passes.
 
   Background:
     Given the session has a transcript
@@ -117,9 +115,9 @@ Feature: guard-github-issues
     Then the guard denies
 
   # The query could be any mutation, createIssue among them: one write, as guard-private-terms reads it.
-  Scenario Outline: a graphql query the command does not write out counts as a write, door shut
+  Scenario Outline: a graphql query the command does not write out is not known to be a write, and passes
     When the agent runs `<command>`
-    Then the guard denies, naming "not written out"
+    Then the guard is silent
 
     @also_guard-bypass-labels @also_guard-review-threads @also_guard-signed-comments
     Examples:
@@ -158,14 +156,14 @@ Feature: guard-github-issues
 
   # A typed word HEREDOC is not scan's mark: the stdin comes from a pipe, so it is unread.
   @also_guard-review-threads @also_guard-signed-comments @also_guard-bypass-labels
-  Scenario: a typed HEREDOC word does not pass for the call's own heredoc
+  Scenario: a typed HEREDOC word is not the call's own heredoc, so the query is unread and passes
     When the agent runs:
       """
       cat q.json | gh api graphql --input - HEREDOC && cat <<EOF
       x
       EOF
       """
-    Then the guard denies, naming "not written out"
+    Then the guard is silent
 
   @also_guard-review-threads
   Scenario: a graphql query the command does not write out takes the turn's door

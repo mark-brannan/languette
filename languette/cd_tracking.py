@@ -26,7 +26,7 @@ def _dotdot_ok(t, fresh):
     """True when cd target t holds no `..` whose lexical reading could differ from the
     shell's. Only a leading run of `..` from a start that is a realpath (`fresh`) is read;
     a `..` after a named step, in an absolute target or after an earlier cd may cross a
-    symlink, so the directory is unknown and the guard fails closed."""
+    symlink, so the directory is unknown."""
     parts = t.split("/")
     n = 0
     while n < len(parts) and parts[n] in ("..", ".", ""):
@@ -77,33 +77,46 @@ def _cd_to(s, c, b, here, home, cdpath, fresh=False):
     return _abspath(here + "/" + t)
 
 
-def cwds(s, start, home=None, cdpath=False):
+def cwds(s, start, home=None, cdpath=False, landed=False):
     """Cd tracking: {a: the directories segment a..b of scan s may run in}, a frozenset in
     which None stands for one that cannot be known, following each top-level cd and pushd
     from `start` (an absolute path, or None). A cd joined by `&&` moves what follows it;
     after any other separator the old directory stays possible too, since the cd may have
     failed. A cd in a pipeline or backgrounded moves nothing, a ( ) subshell's cd ends at
     its ), and a cd the scan cannot read (cd_to, or one not in command position) leaves
-    the directory unknown. `cdpath`: CDPATH is set, so a relative cd may land anywhere."""
+    the directory unknown. `cdpath`: CDPATH is set, so a relative cd may land anywhere.
+    `landed`: a cd is taken to have worked, so the old directory stays possible only up to
+    the next `;`, for what a `||` runs."""
     first = frozenset([start])
-    here, alt, stack, out = first, frozenset(), [], {}
+    here, alt, stack, out, moved = first, frozenset(), [], {}, False
     for a, b in s.segments():
         before = s.op[a - 1] if a > 0 else ""
         after = s.op[b + 1] if b + 1 < len(s.w) else ""
+        if landed and "||" in before and alt:
+            # `cd x || this` runs where the failed cd left the shell; `cd x && y || this`, in either
+            here, worked = alt if moved else alt | here, here
+        else:
+            worked = None
         out[a] = here
+        moved = False
         if a <= b:
             c = seg_cmd(s, a, b)
             alone = not re.search(r"(?<!\|)\|(?!\|)", before + " " + after) and not re.search(r"(?<!&)&(?!&)", after)
             if c is not None and CD.match(s.w[c]):
                 if alone:
+                    moved = True
                     alt, here = alt | here, frozenset(_cd_to(s, c, b, h, home, cdpath, here == first) for h in here)
             elif any(s.k[i] == "w" and CD.match(s.w[i]) for i in range(a, b + 1)):
                 alt, here = alt | here, here | {None}
+        if worked is not None:
+            here = here | worked if moved else worked
         for t in SEP_OPS.findall(after):
             if t == "(":
                 stack.append((here, alt))
             elif t == ")":
                 here, alt = stack.pop() if stack else (first, frozenset())
-            elif t != "&&":
+            elif landed and t != "||" and t != "&&":
+                alt = frozenset()
+            elif not landed and t != "&&":
                 here, alt = here | alt, frozenset()
     return out

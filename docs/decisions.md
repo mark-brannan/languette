@@ -4,6 +4,40 @@ Decisions that settle languette's public interface. The README says what the
 interface is; this file says what was decided and why, one line each. Every
 line is the maintainer's (@mark-brannan) unless it says otherwise.
 
+## Not sure means pass: 2026-11-17 and 2026-12-26
+
+- 2026-11-17: "Asking is not correct, it is a razor, it is a forcing function:
+  either it was needed and should have been automatic or it was not needed and
+  should have been rejected."
+- 2026-12-26: "denying everything like that when you are not sure is the
+  anti-pattern...I'd rather you fail open some of the time and be sure it isn't
+  going to negatively impact my workflow"
+- 2026-12-26, asked whether a command too big to read (over 64 KB, or very
+  deeply nested) should pass with a note or be denied: "deny with a note"
+  ([#498](https://github.com/mark-brannan/languette/pull/498))
+- 2026-12-27: "Unparseable commands should get blocked. These are obvious and
+  helpful things to block. It's helpful, NOT because we assume the AI is
+  malicious, but because we assume the AI is clumsy and fallible (at least some
+  of the time)." ([#505](https://github.com/mark-brannan/languette/pull/505))
+  The agent's reading: that covers a command only `shfmt` refuses, which #498
+  had let pass; a parser that times out is still not a reason to deny.
+- 2026-12-27, on whom the guards are for: "Burns is just malicious; he likes
+  evil for evil." "Simpson is clumsy, selfish, misguided, often lazy or
+  problematic...but fundamentally we trust that he is good natured (or, sorta
+  kinda)." "we trust Simpson *cautiously* but we still do trust (to a degree)."
+  "Flanders is the good actor. He is implicitly trusted. He's also a caricature
+  and not a real person!"
+- 2026-12-27, on commands made to get past a guard: "we don't try to do deep
+  detection (at a high cost) of things that look malicious. It's hard to detect
+  a malicious command, so the detection is what we are not chasing here; we're
+  assuming good intent and not chasing the zero trust principle."
+  ([#506](https://github.com/mark-brannan/languette/pull/506#discussion_r5065887127))
+- Why (the agent's reading, not a quote): in the week to 2026-12-26, on one
+  machine, languette raised 59 prompts. None was declined, and sessions waited
+  about 112 hours on them, nights included.
+- The agent's reading: this replaces README's "The promise" (2026-10-03, written by an agent),
+  where a guard that can't tell denies. Its text changes with the guards.
+
 ## Python 3.9 and its tests stay: 2026-12-20
 
 - Languette keeps Python 3.9, and the tests that run on it, by design, for

@@ -388,14 +388,14 @@ Feature: big
       """
     Then the guard denies
 
-  # Benign as it ran, in a throwaway repository. Denied: `rm -rf t` and the
-  # later git switch run after `cd $S`, which the guards cannot follow.
-  Scenario: a real 39-step && chain in a scratch repository is denied for a cd the guards cannot follow
+  # Benign as it ran, in a throwaway repository. Nothing is denied: `rm -rf t` and
+  # the later git switch run after `cd $S`, and one a guard cannot follow passes.
+  Scenario: a real 39-step && chain in a scratch repository passes with a note, since no guard can follow its cd
     When the agent runs:
       """
       git switch -q fix/push-check 2>&1 && git branch --show-current && S=/tmp/scratch/push-check && mkdir -p $S && cd $S && rm -rf t && mkdir t && cd t && export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 && ssh-keygen -q -t ed25519 -N '' -f key && git init -q --bare -b main origin.git && git clone -q origin.git w 2>/dev/null && cd w && git config user.email t@example.com && git config user.name T && git config gpg.format ssh && git config user.signingkey $S/t/key && git config commit.gpgsign true && git commit -q --allow-empty -m root && git push -q origin main && git remote set-head origin main && git switch -qc feat && git commit -q --allow-empty -m 'feat work' && git push -q -u origin feat 2>/dev/null && git switch -q main && git -c commit.gpgsign=false commit -q --allow-empty -m 'unsigned on main' && git push -q origin main && git switch -q feat && git merge -q --no-edit main && git -c commit.gpgsign=false commit -q --allow-empty -m 'unsigned on feat' && echo '--- hook says:' && jq -nc --arg d "$PWD" '{tool_input:{command:"git push"},cwd:$d}' | sh /home/user/src/app/hooks/check-push.sh | jq -r .hookSpecificOutput.permissionDecisionReason && echo '--- before:' && git log --oneline --graph && mb=$(git merge-base @{u} HEAD) && git rebase -q -S --force-rebase $mb && echo '--- after suggested rebase:' && git log --oneline --graph && echo '--- commits push would now send:' && git rev-list --count HEAD --not @{u} origin/HEAD
       """
-    Then the guard denies
+    Then the guard warns about "guard-worktrees: allowed, but unchecked"
 
   Scenario: a real 39-step && chain, with a push skipping its hooks added midway, is denied
     When the agent runs:

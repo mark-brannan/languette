@@ -257,9 +257,16 @@ def _other_door_still(ctx):
     assert Path(ctx.doordir(), f"other-plugin-door.{ctx.session}").exists()
 
 
-@given('the stubs "gh" and "timeout" are first on PATH')
+@given('the stubs "gh" and "glab" are first on PATH')
 def _stubs(ctx):
-    ctx.stubs, ctx.stub_log = ("gh", "glab", "timeout"), ctx.mkdtemp()
+    ctx.stubs, ctx.stub_log = ("gh", "glab"), ctx.mkdtemp()
+
+
+@given(parsers.parse('call {n:d} to the stub "gh" outlives the PR list\'s bound'))
+def _gh_hangs(ctx, n, monkeypatch):
+    # The bound is cut so no test waits out the real one; the stub sleeps far past it.
+    ctx.env["GH_HANG"] = str(n)
+    monkeypatch.setattr(world, "PR_LIST_TIMEOUT", 2)
 
 
 @given('the stub "getent" is first on PATH')
@@ -319,6 +326,11 @@ def _remote_head(ctx, path, branch):
 @given(parsers.parse('the remote HEAD of "{path}" is removed'))
 def _remote_head_removed(ctx, path):
     _git(ctx.expand(path), "symbolic-ref", "--delete", "refs/remotes/origin/HEAD")
+
+
+@given(parsers.parse('the HEAD of "{path}" is detached'))
+def _detached(ctx, path):
+    _git(ctx.expand(path), "checkout", "-q", "--detach")
 
 
 @given(parsers.parse('the remote of "{path}" is renamed to "{name}"'))

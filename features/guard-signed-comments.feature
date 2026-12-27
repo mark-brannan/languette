@@ -18,7 +18,7 @@ Feature: guard-signed-comments
   `[bot]` (GitHub types the viewer User even then, so the login tells). A
   person's login is denied, and so is a GitHub MCP tool, whose account this
   hook cannot read, unless the MCP setting says ask or allow; gh that cannot
-  say is an ask. The deny names what is
+  say, or a body the guard cannot read, passes with a note. The deny names what is
   missing: the account, the signature, or both. gh is the stub throughout,
   answering as GH_LOGIN, `agent[bot]` unless a scenario sets it.
 
@@ -290,9 +290,9 @@ Feature: guard-signed-comments
 
   Rule: a body the guard cannot read is denied, with the fix in the reason
 
-    Scenario Outline: built at run time, from stdin, or from a file it cannot read
+    Scenario Outline: built at run time, from stdin, or from a file it cannot read, a body passes with a note
       When the agent runs `<command>`
-      Then the guard denies, naming "heredoc"
+      Then the guard warns about "guard-signed-comments: allowed, but unchecked"
 
       Examples:
         | command                                                        |
@@ -303,7 +303,7 @@ Feature: guard-signed-comments
         | echo Done \| gh pr comment 1 -F -                              |
         | gh api repos/o/r/issues/1/comments -f body="$(cat reply.md)"   |
 
-      @also_guard-review-threads @also_guard-github-issues
+      @also_guard-review-threads
       Examples:
         | command                                                        |
         | gh api graphql -f query="$q" -f body=Done                      |
@@ -314,7 +314,7 @@ Feature: guard-signed-comments
         | command                                                        |
         | gh api graphql -f query='mutation { addComment(input:$in) { clientMutationId } }' -F in=@x.json |
 
-    Scenario: a variable assigned twice, or after its use, cannot be read
+    Scenario: a variable assigned twice, or after its use, cannot be read, and passes with a note
       When the agent runs:
         """
         b=$(cat <<'EOF'
@@ -326,9 +326,9 @@ Feature: guard-signed-comments
         b="Replacement is the intent"
         gh pr comment 1 -b "$b"
         """
-      Then the guard denies, naming "heredoc"
+      Then the guard warns about "guard-signed-comments: allowed, but unchecked"
 
-    Scenario Outline: a variable assigned again in any form cannot be read
+    Scenario Outline: a variable assigned again in any form cannot be read, and passes with a note
       When the agent runs:
         """
         b=$(cat <<'EOF'
@@ -340,7 +340,7 @@ Feature: guard-signed-comments
         <again>
         gh pr comment 1 -b "$b"
         """
-      Then the guard denies, naming "heredoc"
+      Then the guard warns about "guard-signed-comments: allowed, but unchecked"
 
       Examples:
         | again                    |
@@ -385,7 +385,7 @@ Feature: guard-signed-comments
         | export NOTE="$t done"               |
         | echo "read me first, then unset it" |
 
-    Scenario: a typed HEREDOC0 word does not pass for the call's own heredoc
+    Scenario: a typed HEREDOC0 word is not the call's own heredoc, so the body passes with a note
       When the agent runs:
         """
         cat <<'EOF' > /dev/null
@@ -395,9 +395,9 @@ Feature: guard-signed-comments
         EOF
         gh pr comment 1 --body "$(cat HEREDOC0)"
         """
-      Then the guard denies, naming "heredoc"
+      Then the guard warns about "guard-signed-comments: allowed, but unchecked"
 
-    Scenario: a heredoc built at run time cannot be read
+    Scenario: a heredoc built at run time cannot be read, and passes with a note
       When the agent runs:
         """
         gh pr comment 1 --body-file - <<EOF
@@ -406,7 +406,7 @@ Feature: guard-signed-comments
         🤖 claude-opus-5-5 · high · 5a74df74
         EOF
         """
-      Then the guard denies, naming "quote the delimiter"
+      Then the guard warns about "quote the delimiter"
 
   Rule: what is not a comment is silent
 
@@ -443,7 +443,7 @@ Feature: guard-signed-comments
         | command                                                                                                         |
         | gh api graphql -f query='mutation { resolveReviewThread(input:{threadId:"T"}) { thread { isResolved } } }'      |
 
-      @also_guard-review-threads @also_guard-github-issues
+      @also_guard-review-threads
       Examples:
         | command                                                                                                         |
         | gh api graphql -f query="$q"                                                                                    |
@@ -573,7 +573,7 @@ Feature: guard-signed-comments
       And the guard denies, naming "not signed as an agent's either"
       And the guard denies, naming "the first line does not start with"
 
-    Scenario: gh that cannot say which account posts is an ask
+    Scenario: gh that cannot say which account posts passes with a note
       Given GH_FAIL is "1"
       When the agent runs:
         """
@@ -581,26 +581,26 @@ Feature: guard-signed-comments
 
         🤖 claude-opus-5-5 · high · 5a74df74"
         """
-      Then the guard asks, naming "gh could not say which account it posts as"
+      Then the guard warns about "gh could not say which account it posts as"
 
-    Scenario Outline: a command that picks gh's account itself is an ask, without reading the hook's
+    Scenario Outline: a command that picks gh's account itself passes with a note, without reading the hook's
       The hook's gh answers with the hook's own account; this command posts as another.
 
       Given CLAUDE_PLUGIN_OPTION_SIGNED_COMMENTS_OPENING is ""
       And CLAUDE_PLUGIN_OPTION_SIGNED_COMMENTS_SIGNATURE is ""
       When the agent runs `<command>`
-      Then the guard asks, naming "this command picks gh's account itself, with `<word>`"
+      Then the guard warns about "guard-signed-comments: allowed, but unchecked"
       And the stub "gh" was called 0 times
 
       Examples:
-        | command                                                     | word                 |
-        | env -u GH_TOKEN gh pr comment 1 -b "Done."                  | GH_TOKEN             |
-        | env --unset=GITHUB_TOKEN gh pr comment 1 -b "Done."         | --unset=GITHUB_TOKEN |
-        | GH_TOKEN=x gh pr comment 1 -b "Done."                       | GH_TOKEN=x           |
-        | unset GH_TOKEN; gh pr comment 1 -b "Done."                  | GH_TOKEN             |
-        | export GH_HOST=ghe.example.com && gh pr comment 1 -b "Done." | GH_HOST=ghe.example.com |
-        | gh auth switch && gh pr comment 1 -b "Done."                | gh auth switch       |
-        | gh pr comment 1 -b "Done." --hostname ghe.example.com       | --hostname           |
+        | command                                                     |
+        | env -u GH_TOKEN gh pr comment 1 -b "Done."                  |
+        | env --unset=GITHUB_TOKEN gh pr comment 1 -b "Done."         |
+        | GH_TOKEN=x gh pr comment 1 -b "Done."                       |
+        | unset GH_TOKEN; gh pr comment 1 -b "Done."                  |
+        | export GH_HOST=ghe.example.com && gh pr comment 1 -b "Done." |
+        | gh auth switch && gh pr comment 1 -b "Done."                |
+        | gh pr comment 1 -b "Done." --hostname ghe.example.com       |
 
   Scenario: a payload without an absolute working directory is denied before the guard judges
     Given the working directory is "relative/dir"

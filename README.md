@@ -162,7 +162,7 @@ turns one off:
 - [`guard-bypass-hooks`](features/guard-bypass-hooks.feature): `--no-verify` and `git -c core.hooksPath=`, until you approve that one run
 - [`guard-bypass-labels`](features/guard-bypass-labels.feature): a session applying a label the `bypass_labels` setting names (none by default)
 - [`guard-bypass-ruleset`](features/guard-bypass-ruleset.feature): a push direct to main, past a pull-request rule your credentials can bypass
-- [`guard-cross-session-send`](features/guard-cross-session-send.feature): a message to another session: an ask; in bypass mode, a deny after a network read
+- [`guard-cross-session-send`](features/guard-cross-session-send.feature): opt-in; a message to another session, in bypass mode, after a network read
 - [`guard-git-stacked-base`](features/guard-git-stacked-base.feature): deleting a remote branch an open PR is based on (GitHub silently closes the PR)
 - [`guard-duplicate-prs`](features/guard-duplicate-prs.feature): a second open PR on one issue
 - [`guard-git-work-loss`](features/guard-git-work-loss.feature): `add -A`, `stash pop`, force-push, `reset --hard` and other moves that throw work away
@@ -174,12 +174,12 @@ turns one off:
 
 ## The promise
 
-**When a guard can't tell what a command it covers will do, it denies and
-says why. When no rule covers a command, it says nothing.**
+**When a guard knows a command does the harm it covers, or the command itself is
+broken, it denies and says why. When it can't tell what a well-formed command will do,
+it lets it run, and may note what it couldn't check. When no rule covers a command, it says nothing.**
 
-A variable where a path should be, a brace expansion, a quote it can't
-resolve: each is a deny that names what the guard saw. The second half is a
-limit, not a bug. A guard reads shell text; it does not open scripts or read
+A variable where a path should be, a brace expansion, a `cd` it can't follow:
+each passes. That is a limit, not a bug. A guard reads shell text; it does not open scripts or read
 other languages. These are real verdicts, generated from the guards'
 scenarios for a command run in `~/project`, and CI fails if the table drifts:
 
@@ -188,8 +188,8 @@ scenarios for a command run in `~/project`, and CI fails if the table drifts:
 |---|---|---|
 | `rm -rf build` | DENY | not an allowlisted generated dir |
 | `rm -rf node_modules` | allow | allowlisted |
-| `rm -rf "$DIR"` | DENY | unresolvable word; loud |
-| `rm -rf dist{,2}` | DENY | brace expansion unresolved; loud |
+| `rm -rf "$DIR"` | allow | unresolvable word; silent |
+| `rm -rf dist{,2}` | allow | brace expansion unresolved; silent |
 | `sh -c "rm -rf build"` | DENY | nested text scanned |
 | `find build -delete` | DENY | rule covers find -delete |
 | `python3 -c "shutil.rmtree('build')"` | allow | no rule; silent (known gap) |
@@ -208,7 +208,7 @@ A command over 64 KB, or nested too deeply to parse quickly, is denied unread.
 ## Not a sandbox
 
 Languette checks commands before they run. It can't see what a script does
-once it starts.
+once it starts. The guards assume good intent. They're for [Homer Simpson](docs/design/who-the-guards-are-for.md): good-natured but clumsy, naive, often self-centered, and always trusted with due caution. Contrast with Montgomery Burns, where we would assume bad intent; zero trust.
 
 A [sandbox](https://code.claude.com/docs/en/sandboxing) limits what any
 program can reach. It doesn't judge commands, so one that deletes your
@@ -431,10 +431,10 @@ The contract is written as "[gherkin](https://en.wikipedia.org/wiki/Cucumber_(so
 rule. They're still completely deterministic tests, just easy for non-technical folks to read.
 
 ```gherkin
-Scenario: a target the guard cannot resolve is denied on sight
+Scenario: a target the guard cannot resolve passes
   Given the working directory is "$HOME/project"
   When the agent runs `rm -rf "$DIR"`
-  Then the guard denies, naming "variable or command substitution"
+  Then the guard is silent
 ```
 
 ## Working on it

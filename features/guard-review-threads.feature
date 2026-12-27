@@ -13,8 +13,8 @@ Feature: guard-review-threads
   fill it. A file a `-F` field or `--input` names is read, when gh runs alone
   in the call. A graphql query the guard cannot read otherwise (built at run
   time, a file it cannot open, stdin with no heredoc) or a thread it cannot
-  identify is a deny that says so; GitHub that cannot be read is an ask, as
-  for the other guards that ask GitHub.
+  identify passes with a note that says so, and so does GitHub that cannot be
+  read.
 
   Why. An agent reversed an instruction it had been given; the review bot
   flagged it, and the agent replied that the replacement was intended,
@@ -42,9 +42,9 @@ Feature: guard-review-threads
   resolve through one is judged as one through gh, except that its login
   stands in for the gh login, whose own replies no longer count. The guard
   reads the thread through gh and never runs the command. It counts only where
-  it runs, not where its path is another command's operand. An entry the guard
-  cannot read denies every resolve, through gh or any command it names, until
-  the setting is fixed.
+  it runs, not where its path is another command's operand. With an entry the
+  guard cannot read, a resolve gets a note that names the entry: one through a
+  command it names passes unchecked, and one through gh is judged as ever.
 
   Background:
     Given the stub "gh" is first on PATH, for a Python guard
@@ -239,9 +239,9 @@ Feature: guard-review-threads
     Then the guard denies, naming "PRRT_t2"
     And the stub "gh" was called with "id=PRRT_t1"
 
-  Scenario Outline: a thread the guard cannot identify is denied without asking GitHub
+  Scenario Outline: a thread the guard cannot identify passes with a note, without asking GitHub
     When the agent runs `<command>`
-    Then the guard denies, naming "cannot tell which review thread"
+    Then the guard warns about "guard-review-threads: allowed, but unchecked"
     And the stub "gh" was not called
 
     Examples:
@@ -253,7 +253,12 @@ Feature: guard-review-threads
     Examples:
       | command                                                                                                       | note                    |
       | gh api graphql -f query='mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{id}}}' -F id=@ids.txt | the id read from a file |
-      | gh api graphql -f query='mutation{resolveReviewThread(input:{threadId:"PRRT_t1"}){thread{id}}}' --field=note=@n.txt | another field from a file |
+
+  @also_guard-bypass-labels
+  Scenario: a thread id beside a field read from a file is still looked up
+    When the agent runs `gh api graphql -f query='mutation{resolveReviewThread(input:{threadId:"PRRT_t1"}){thread{id}}}' --field=note=@n.txt`
+    Then the guard warns about "guard-review-threads: allowed, but unchecked"
+    And the stub "gh" was called with "id=PRRT_t1"
 
   Scenario Outline: a resolve through a mapped gh wrapper needs a reply from the login it acts as
     Given CLAUDE_PLUGIN_OPTION_REVIEW_THREAD_GH_WRAPPERS is "<setting>"
@@ -294,7 +299,7 @@ Feature: guard-review-threads
   Scenario Outline: a mapped wrapper is read where it runs, however it is started
     Given CLAUDE_PLUGIN_OPTION_REVIEW_THREAD_GH_WRAPPERS is "my-gh=my-app[bot]"
     When the agent runs `<command>`
-    Then the guard denies, naming "the thread id is built at run time"
+    Then the guard warns about "the thread id is built at run time"
     And the stub "my-gh" was not called
 
     Examples:
@@ -313,20 +318,20 @@ Feature: guard-review-threads
       | cp bin/my-gh "$tmp"          | copied |
       | shellcheck bin/my-gh $FILES  | linted |
 
-  Scenario Outline: a wrappers entry the guard cannot read denies a resolve, and says so
+  Scenario Outline: a wrappers entry the guard cannot read passes a resolve with a note
     Given CLAUDE_PLUGIN_OPTION_REVIEW_THREAD_GH_WRAPPERS is "<setting>"
     And review thread "PRRT_t1" holds:
       | author       | body               |
       | coderabbitai | Consider a rename. |
       | me           | Fixed in 3f2a9c1.  |
     When the agent runs `<client> api graphql -f query='mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{isResolved}}}' -f id=PRRT_t1`
-    Then the guard denies, naming "review_thread_gh_wrappers setting holds `<entry>`"
+    Then the guard warns about "review_thread_gh_wrappers setting holds `<entry>`"
     And the stub "my-gh" was not called
 
     Examples:
       | setting                 | client | entry                | note                               |
       | my-gh                   | my-gh  | my-gh                | no login                           |
-      | my-gh                   | gh     | my-gh                | gh's own resolves too              |
+      | my-gh                   | gh     | my-gh                | gh's own is noted too              |
       | my-gh=                  | my-gh  | my-gh=               | an empty login                     |
       | my-gh:my-app[bot]       | my-gh  | my-gh:my-app[bot]    | not an equals sign                 |
       | bin/my-gh=my-app        | my-gh  | bin/my-gh=my-app     | a path, not a name                 |
@@ -334,6 +339,20 @@ Feature: guard-review-threads
       | ok=my-app, my-gh=a b    | my-gh  | my-gh=a b            | a good entry does not hide the bad |
       | my-gh=one, my-gh=two    | my-gh  | my-gh=two            | one command, two logins            |
       | gh=my-app               | gh     | gh=my-app            | gh's login is read from GitHub     |
+
+  Scenario Outline: beside a wrappers entry the guard cannot read, only what it names goes unchecked
+    Given CLAUDE_PLUGIN_OPTION_REVIEW_THREAD_GH_WRAPPERS is "ok=my-app, my-gh"
+    And review thread "PRRT_t1" holds:
+      | author       | body               |
+      | coderabbitai | Consider a rename. |
+    When the agent runs `<client> api graphql -f query='mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{isResolved}}}' -f id=PRRT_t1`
+    Then the guard <outcome>
+
+    Examples:
+      | client | outcome                              | note                |
+      | my-gh  | warns about "allowed, but unchecked" | its login is unsaid |
+      | gh     | denies, naming "no reply from me"    | gh's own login      |
+      | ok     | denies, naming "no reply from my-app" | a good entry       |
 
   Scenario: a wrappers entry the guard cannot read leaves a read alone
     Given CLAUDE_PLUGIN_OPTION_REVIEW_THREAD_GH_WRAPPERS is "my-gh"
@@ -355,10 +374,9 @@ Feature: guard-review-threads
       | gh-agent[bot]  | gh-agent      | an app's token, which GraphQL gives no [bot]  |
       | gh-agent       | gh-agent[bot] | the other way round                           |
 
-  @also_guard-github-issues
-  Scenario Outline: a graphql call whose query cannot be read is denied
+  Scenario Outline: a graphql call whose query cannot be read passes with a note
     When the agent runs `<command>`
-    Then the guard denies, naming "cannot tell which review thread"
+    Then the guard warns about "guard-review-threads: allowed, but unchecked"
     And the stub "gh" was not called with "PullRequestReviewThread"
 
     Examples:
@@ -386,7 +404,7 @@ Feature: guard-review-threads
       | command                                                                                                      | note                      |
       | gh api graphql -f query="mutation{addComment(input:{subjectId:\"$S\",body:\"x\"}){clientMutationId}}"    | a mutation built at run time |
 
-  @also_guard-bypass-labels @also_guard-signed-comments @also_guard-github-issues
+  @also_guard-bypass-labels @also_guard-signed-comments
   Scenario: a heredoc fed to another command does not make --input FILE readable
     When the agent runs:
       """
@@ -395,9 +413,9 @@ Feature: guard-review-threads
       EOF
       gh api graphql --input m.json -f id=PRRT_t1
       """
-    Then the guard denies, naming "cannot tell which review thread"
+    Then the guard warns about "guard-review-threads: allowed, but unchecked"
 
-  @also_guard-signed-comments @also_guard-github-issues @also_guard-bypass-labels
+  @also_guard-signed-comments @also_guard-bypass-labels
   Scenario: a heredoc fed to another command does not make piped stdin readable
     When the agent runs:
       """
@@ -406,7 +424,7 @@ Feature: guard-review-threads
       EOF
       echo '{"query":"mutation{resolveReviewThread(input:{threadId:\"PRRT_t1\"}){thread{id}}}"}' | gh api graphql --input -
       """
-    Then the guard denies, naming "cannot tell which review thread"
+    Then the guard warns about "guard-review-threads: allowed, but unchecked"
 
   Scenario: quotes inside the api word do not hide the call
     Given review thread "PRRT_t1" holds:
@@ -446,9 +464,21 @@ Feature: guard-review-threads
       """
     Then the guard denies, naming "no reply from me after"
 
-  Scenario Outline: an endpoint built at run time that could be graphql is denied
+  Scenario Outline: a graphql call behind a run-time host or subcommand passes with a note
     When the agent runs `<command>`
-    Then the guard denies, naming "cannot tell which review thread"
+    Then the guard warns about "guard-review-threads: allowed, but unchecked"
+
+    Examples:
+      | command                                                                                          |
+      | gh api "https://$HOST/api/graphql" -f query='mutation{resolveReviewThread(input:{threadId:"PRRT_t1"}){thread{id}}}' |
+
+    Examples:
+      | command                                                                                          |
+      | gh "$S" graphql -f query='mutation{resolveReviewThread(input:{threadId:"PRRT_t1"}){thread{id}}}'  |
+
+  Scenario Outline: an endpoint built at run time that could be graphql passes
+    When the agent runs `<command>`
+    Then the guard is silent
 
     Examples:
       | command                                                                                          |
@@ -456,15 +486,9 @@ Feature: guard-review-threads
       | E=graph; gh api "${E}ql" -f id=PRRT_t1                                                           |
       | gh api -X POST "$URL" -f body=x                                                                  |
       | gh api "$BASE/graphql" -f query='mutation{resolveReviewThread(input:{threadId:"PRRT_t1"}){thread{id}}}' |
-      | gh api "https://$HOST/api/graphql" -f query='mutation{resolveReviewThread(input:{threadId:"PRRT_t1"}){thread{id}}}' |
       | gh api "${BASE}/v4/graphql" -f id=PRRT_t1                                                        |
       | gh api "$BASE/graphql/" -f id=PRRT_t1                                                            |
       | gh api "$BASE/graphql?x=1" -f id=PRRT_t1                                                         |
-
-    @also_guard-bypass-ruleset
-    Examples:
-      | command                                                                                          |
-      | gh "$S" graphql -f query='mutation{resolveReviewThread(input:{threadId:"PRRT_t1"}){thread{id}}}'  |
 
   Scenario Outline: a REST path built at run time is not this guard's
     When the agent runs `<command>`
@@ -482,17 +506,16 @@ Feature: guard-review-threads
     Then the guard is silent
     And the stub "gh" was not called
 
-  Scenario Outline: GitHub that cannot be read is a deny that says so
+  Scenario Outline: GitHub that cannot be read passes with a note that says so
     Given <setup>
     When the agent runs `gh api graphql -f query='mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{isResolved}}}' -f id=PRRT_t9`
-    Then the guard asks, naming "GitHub could not be read"
+    Then the guard warns about "GitHub could not be read"
 
     Examples:
       | setup                                  | note                                  |
       | GH_FAIL is "1"                         | gh fails: signed out, offline         |
       | GH_LOGIN is "me"                       | no such thread                        |
 
-    @also_guard-worktrees
     Examples:
       | setup                                  | note                                  |
       | PATH holds only "sh"                   | no gh at all                          |
@@ -539,15 +562,14 @@ Feature: guard-review-threads
       | command                                                                              | verdict                                    | note                                    |
       | my-gh api graphql -F query=@resolve.graphql -f id=PRRT_t1 --jq '.data \| .x'         | denies, naming "no reply from my-app[bot]" | a quoted argument with a space beside it |
 
-    @also_guard-github-issues
     Examples:
       | command                                                                              | verdict                                    | note                                    |
       | cd /x/my-gh && gh api graphql -F query=@{PROJ}/resolve.graphql -f id=PRRT_t1        | is silent                                  | my-gh only names a directory            |
 
-    @also_guard-github-issues @also_guard-bypass-labels
+    @also_guard-bypass-labels
     Examples:
       | command | verdict | note |
-      | my-gh api graphql -F query=@resolve.graphql -f id=PRRT_t1 && gh api graphql -F query=@resolve.graphql -f id=PRRT_t1 | denies, naming "another command in the call could rewrite" | gh does not run alone |
+      | my-gh api graphql -F query=@resolve.graphql -f id=PRRT_t1 && gh api graphql -F query=@resolve.graphql -f id=PRRT_t1 | warns about "another command in the call could rewrite" | gh does not run alone |
 
   Scenario Outline: a file a field or --input names is read, when gh runs alone
     Given a project directory
@@ -582,23 +604,22 @@ Feature: guard-review-threads
       | command                                                                                         | verdict                                          | note                       |
       | gh api graphql -f query='mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{id}}} # PRRT_ok' -F id=@ids.txt | denies, naming "PRRT_t1" | the id from a file, past a decoy |
 
-    @also_guard-github-issues
     Examples:
       | command                                                                                         | verdict                                          | note                       |
       | gh api graphql -F query=@resolve.graphql -f id=PRRT_t1                                         | denies, naming "no reply from me after"          | a resolve from a file      |
       | gh api graphql --input resolve.json                                                            | denies, naming "no reply from me after"          | a resolve from --input     |
 
-    @also_guard-signed-comments @also_guard-github-issues
+    @also_guard-signed-comments
     Examples:
       | command                                                                                         | verdict                                          | note                       |
       | gh api graphql -F query=@reply.graphql -f id=PRRT_t1 -F b=@ids.txt                             | is silent                                        | a reply from a file        |
       | gh api graphql -F query=@reply.graphql -f id="$T" -F b=@ids.txt                                | is silent                                        | a reply, whatever its id   |
 
-    @also_guard-bypass-labels @also_guard-signed-comments @also_guard-github-issues
+    @also_guard-bypass-labels @also_guard-signed-comments
     Examples:
       | command                                                                                         | verdict                                          | note                       |
-      | cd sub && gh api graphql -F query=@../resolve.graphql -f id=PRRT_t1                            | denies, naming "cannot tell which review thread" | a cd moves the file        |
-      | echo x > resolve.graphql; gh api graphql -F query=@resolve.graphql -f id=PRRT_t1               | denies, naming "cannot tell which review thread" | another command could rewrite it |
+      | cd sub && gh api graphql -F query=@../resolve.graphql -f id=PRRT_t1                            | warns about "guard-review-threads: allowed, but unchecked" | a cd moves the file        |
+      | echo x > resolve.graphql; gh api graphql -F query=@resolve.graphql -f id=PRRT_t1               | warns about "guard-review-threads: allowed, but unchecked" | another command could rewrite it |
 
   Scenario: a payload without an absolute working directory is denied before the guard judges
     Given the working directory is "relative/dir"

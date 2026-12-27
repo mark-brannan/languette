@@ -2,7 +2,9 @@
 Feature: require-well-formed
   A Bash command the parser refuses is denied, whole, naming shfmt's line:col
   and what it found, and saying nothing ran. The other guards skip such a
-  command rather than deny it again. Without shfmt, a lower rung reads it:
+  command rather than deny it again. One a parser ran out of time on passes
+  here and the other guards judge it; one over the size or nesting limit is
+  denied. Without shfmt, a lower rung reads it:
   `bash -n`, else the awk lexer, which refuses only a quote that never closes;
   a pip parser, if installed, adds the column. The line:col deny rows run on
   the shfmt rung only.
@@ -117,13 +119,14 @@ Feature: require-well-formed
       """
     Then the guard denies, naming "2:10: reached EOF without closing quote"
 
-  Scenario Outline: a command over the size or nesting limit is denied before any parser reads it
+  Scenario Outline: a command over the size or nesting limit is denied with a note on splitting it, before any parser reads it
     # A parser's time grows with nesting, so a timeout alone gives a verdict
     # that turns on the machine's load. A limit on the text gives the same
     # verdict everywhere. 10,000 is about 450 ms of shfmt on a quarter CPU;
     # the heaviest of 83,430 past agent commands weighs 1,022.
     When the agent nests `<template>` <n> deep
     Then the guard denies, naming "<found>"
+    And the guard denies, naming "Split it into several smaller commands"
 
     Examples:
       | template       | n   | found                                     | note                                 |
@@ -132,11 +135,11 @@ Feature: require-well-formed
       | if x; then {}; fi | 141 | its nesting weighs 10,152, over the limit | nested ifs                        |
       | echo {}{}      | 14  | bytes, over the limit of 65,536           | 98 KB of plain words                 |
 
-  Scenario Outline: a command with more nested shell strings than the guards read is denied
+  Scenario Outline: a command with more nested shell strings than the guards read passes with a note
     # The guards read the command and 63 strings in it that may run as shell;
-    # one past that could be the rm -rf, so the cap denies rather than skip it.
+    # one past that could be the rm -rf, but not known to be, so it passes.
     When the agent runs `<head>`, `<filler>` <n> times, then `<tail>`
-    Then the guard denies, naming "more than 63 nested shell strings"
+    Then the guard warns about "more than 63 nested shell strings"
 
     Examples:
       | head         | filler    | n  | tail                  | note                                   |
@@ -148,7 +151,7 @@ Feature: require-well-formed
     # Each level is read again inside the one around it, so the count grows
     # faster than the depth: 6 deep is 29 to 47 strings, 7 deep 42 or past the cap.
     When the agent nests `echo "$({})"` 8 deep
-    Then the guard denies, naming "more than 63 nested shell strings"
+    Then the guard warns about "more than 63 nested shell strings"
 
   Scenario: a command at the cap reads as usual
     When the agent runs `eval`, `"true x"` 63 times, then `true`
