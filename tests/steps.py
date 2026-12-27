@@ -13,7 +13,7 @@ from pathlib import Path
 from hamcrest import assert_that, equal_to
 from pytest_bdd import given, parsers, then, when
 
-from harness import IN_PROCESS, ROOT, real_path, fixture_text, hooks_json_commands, hooks_json_event_command
+from harness import IN_PROCESS, ROOT, real_path, fixture_text
 from matchers import asks, denies, is_silent, warns_about
 from languette import run, scan, terms, world
 
@@ -388,12 +388,13 @@ def _bare_path(ctx, tools, gh):
 
 @given(parsers.parse('the hook is the hooks.json command for "{guard}"'))
 def _hooks_json(ctx, guard):
-    ctx.hook, ctx.wired = hooks_json_commands()[guard], guard
+    assert guard in run.GUARD
+    ctx.hook, ctx.wired = "PreToolUse", guard
 
 
 @given(parsers.parse('the hook is the hooks.json {event} command for "{guard}"'))
 def _hooks_json_event(ctx, event, guard):
-    ctx.hook = hooks_json_event_command(event)
+    ctx.hook = event
 
 
 def _fire(ctx, event, **fields):
@@ -409,7 +410,7 @@ def _fires(ctx, event, tool):
 @given(parsers.parse('the plugin\'s script for "{guard}" crashes'))
 def _crash(ctx, guard):
     root = Path(ctx.mkdtemp())
-    assert "languette/run.py" in hooks_json_commands()[guard]
+    assert guard in run.GUARD
     (root / "languette").mkdir()
     (root / "languette/run.py").write_text("raise SystemExit(3)\n")
     ctx.env["CLAUDE_PLUGIN_ROOT"] = str(root)
@@ -420,7 +421,7 @@ def _load_deny(ctx, guard):
     """run.py's own answer when a guard will not import: a deny, exit 0, before it
     knows the event, so a state hook must read any output as a failure."""
     root = Path(ctx.mkdtemp())
-    assert "languette/run.py" in hooks_json_commands()[guard]
+    assert guard in run.GUARD
     (root / "languette").mkdir()
     (root / "languette/run.py").write_text(
         "print('{\"hookSpecificOutput\": {\"permissionDecision\": \"deny\"}}')\n")
@@ -538,6 +539,12 @@ def _recorded_command(ctx, command):
     lines = (Path(ctx.expand("{TMP}")) / "state/languette/decisions.jsonl").read_text().splitlines()
     assert len(lines) == 1, lines
     assert json.loads(lines[0])["command"] == json.loads(command)
+
+
+@then(parsers.parse('the decision record holds a call to "{tool}"'))
+def _recorded_tool(ctx, tool):
+    lines = (Path(ctx.expand("{TMP}")) / "state/languette/decisions.jsonl").read_text().splitlines()
+    assert [json.loads(ln)["tool"] for ln in lines] == [tool]
 
 
 @when(parsers.re(r"the agent starts `(?P<command>.*)`", flags=re.S))
@@ -733,20 +740,17 @@ def scanned(ctx, mode):
 # --- Then ----------------------------------------------------------------
 
 def _from_the_wired_guard(ctx):
-    """A wiring row's verdict is its own guard's, or the hook's fail-closed deny: the one
+    """A wiring row's verdict is its own guard's, or the hook's fail-closed deny: a
     hooks.json command runs every guard, so another's finding could stand in for a guard
     that never ran. The same call through the command narrowed to that guard must agree."""
     if not ctx.wired or "fails closed" in (ctx.verdict.reason or ""):
         return
-    run_py = 'python3 -I "${CLAUDE_PLUGIN_ROOT}/languette/run.py"'
-    assert ctx.hook.count(run_py) == 1, ctx.hook
-    hook, whole = ctx.hook, ctx.verdict
-    ctx.hook = hook.replace(run_py, f"{run_py} --guard {ctx.wired}")
+    whole, ctx.only = ctx.verdict, ctx.wired
     try:
         ctx.run(ctx.stdin)
         alone = ctx.verdict
     finally:
-        ctx.hook, ctx.verdict = hook, whole
+        ctx.only, ctx.verdict = None, whole
     assert (alone.decision, alone.reason) == (whole.decision, whole.reason), \
         f"want {ctx.wired}'s own verdict ({alone.decision}: {alone.reason}), got {whole.decision}: {whole.reason}"
 
