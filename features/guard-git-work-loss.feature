@@ -922,7 +922,9 @@ Feature: guard-git-work-loss
       When the agent runs `git add -A src/x.py`
       Then the guard denies
 
-    # guard-worktrees takes a worktree a subagent's brief names as its own; the relaxation here does not.
+    # guard-worktrees takes a worktree a subagent's brief names as its own; this guard's two
+    # relaxations do not. They also let `git reset --hard <upstream>` run, and a handed-over
+    # worktree can hold commits an earlier agent made and never pushed.
     Scenario: -A with paths is denied in a linked worktree only the subagent's brief names
       Given subagent "agent-1" was briefed in "{TMP}/repo" with "Work in {TMP}/repo/.claude/worktrees/feat"
       And the call comes from subagent "agent-1"
