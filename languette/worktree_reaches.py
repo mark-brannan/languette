@@ -839,19 +839,34 @@ def reaches(doc):
     return None if home is None and words is None else {"home": home, "reaches": words}
 
 
-def _made_by_a_call(doc, top):
-    """A past Bash call of this agent's own names the linked worktree `top` by its whole path, and
-    top's .git file was written while that call ran, whatever program the call ran to make it."""
-    names = re.compile(r"(?<![^\s'\"=])" + re.escape(top) + r"(?![\w.-])")
+def _made_by_a_call(doc, top, home=""):
+    """A past Bash call of this agent's own names the linked worktree `top` (a word of it resolves,
+    from the call's cwd, to that directory), and top's .git file was written while that call ran,
+    whatever program the call ran to make it."""
+    base = os.path.basename(top)
     try:
         past = yield Need("history", "calls", "self")
         got = yield Need("gitfile", top)
     except Exception:  # noqa: BLE001 -- no transcript: no call made it
         return False
-    return bool(got) and any(
-        c.name == "Bash" and c.ran and c.done is not None and isinstance(c.input, dict)
-        and names.search(str(c.input.get("command"))) and c.at * 1e9 <= got[0] <= (c.done + SLACK) * 1e9
-        for c in past)
+    if not got:
+        return False
+    for c in past:
+        if not (c.name == "Bash" and c.ran and c.done is not None and isinstance(c.input, dict)
+                and isinstance(c.cwd, str) and c.cwd
+                and c.at * 1e9 <= got[0] <= (c.done + SLACK) * 1e9):
+            continue
+        try:
+            words = _foreign_words(Document({"tool_name": "Bash", "tool_input": c.input, "cwd": c.cwd}, doc.env))
+        except Exception:  # noqa: BLE001 -- a command that will not read names nothing
+            continue
+        for ev in words:
+            if ev[0] not in ("C", "W") or base not in ev[1]:
+                continue
+            d, rest = yield from _resolve_dir(ev[1], c.cwd, home)
+            if d == top and not rest:
+                return True
+    return False
 
 
 def in_own_place(doc, top, linked, made=False):
@@ -867,7 +882,7 @@ def in_own_place(doc, top, linked, made=False):
         return True
     if not linked:
         return False
-    return (yield from sess.recorded(top, stood=not made)) or (made and (yield from _made_by_a_call(doc, top)))
+    return (yield from sess.recorded(top, stood=not made)) or (made and (yield from _made_by_a_call(doc, top, home)))
 
 
 def own_places(doc, guard, found):
