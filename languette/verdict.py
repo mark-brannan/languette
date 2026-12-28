@@ -68,7 +68,8 @@ class Need:
         scratchpad    sid                 -> the session's scratchpad directory, or None
         history       op, scope           -> the session's own transcripts, before this call
                                              (world.World._history): calls -> [world.Past]; first
-                                             -> the first entry's (cwd, time); subagents -> [agent ids]
+                                             -> the first entry's (cwd, time); subagents -> [agent ids];
+                                             brief -> (cwd, text) a subagent was started with, or None
         approvals     {label: runs}       -> {label: [AskUserQuestion ids]}: the user's yeses to
                                              each label that no earlier call spent, from the
                                              transcripts alone (world.World._replay); read only
