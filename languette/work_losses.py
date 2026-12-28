@@ -15,7 +15,8 @@ and the default branches turn on, from git in the payload's cwd, and gives the v
                     beside them (a moved HEAD adds a branch, never removes one)
   discard           git checkout . / git restore . / git clean -f / git reset --hard
                     (allowed when `git status --porcelain` (config-proof) in the payload's cwd is empty;
-                    reset --hard to <remote>/<current branch> too, where an agent works)
+                    reset --hard to <remote>/<current branch> too, where an agent works or in a linked
+                    worktree one of its calls made, in the directory a cd or git -C puts it in: _reset_at)
   branch -D         and --delete --force
   stow --adopt      asks: it moves each conflicting file from the target into the package,
                     overwriting the repo's copy; -D and -R alone only touch links
@@ -256,10 +257,10 @@ def _own_command(s, a, b, g):
             and all(s.k[i] == "w" and sw._ASSIGN.match(s.w[i]) for i in range(c + 1, g)))
 
 
-def _where_agents_work(doc, cwd):
+def _where_agents_work(doc, cwd, made=False):
     """True when cwd's toplevel is this session's own: inside its scratchpad, or a linked
-    worktree that is its own (in_own_place), and is not $HOME's: then the toplevel, else "". Another session's
-    worktree, a repo's main checkout outside the scratchpad, and $HOME, are the user's. Any failure to ask is "", as is a toplevel of /."""
+    worktree that is its own (in_own_place, which reads `made`), and is not $HOME's: then the
+    toplevel, else "". Another session's worktree, a repo's main checkout outside the scratchpad, and $HOME, are the user's. Any failure to ask is "", as is a toplevel of /."""
     home = (doc.env or {}).get("HOME") or ""
     if not home.startswith("/"):
         return ""
@@ -274,7 +275,7 @@ def _where_agents_work(doc, cwd):
         if top in ("", "/") or top == (yield Need("path", "realpath", home)):
             return ""
         linked = (yield Need("path", "realpath", gdir)) != (yield Need("path", "realpath", common))
-        return top if (yield from in_own_place(doc, top, linked)) else ""
+        return top if (yield from in_own_place(doc, top, linked, made)) else ""
     except Exception:  # noqa: BLE001
         return ""
 
@@ -304,17 +305,17 @@ def _own_upstream(cwd, remote, branch):
     return rc == 0 and out.strip() in ("", f"refs/remotes/{remote}/{branch}")
 
 
-def _nothing_to_lose(doc, sub, args):
+def _nothing_to_lose(doc, sub, args, at=None):
     """True when the discard `sub args` loses nothing uncommitted: no word of the command moves
-    or re-aims the tree, no other segment of it can run before the discard and dirty the
-    tree (the status is read before the command runs), the payload's cwd is a git work
+    or re-aims the tree (or `at` is the directory they put it in, from _reset_at, and is read
+    in place of the cwd), no other segment of it can run before the discard and dirty the tree (the status is read before the command runs), the payload's cwd is a git work
     tree with a clean status and no file marked assume-unchanged or skip-worktree, and
     the discard is not one that reaches past the status (clean -x) or drops a commit
     (reset to a ref). The one reset to a ref that passes is to <remote>/<current branch>,
     where agents work (_where_agents_work, _own_upstream); it drops any commit the branch
     has ahead of that remote, which this check does not look for (the reflog keeps them).
     Any failure to ask is False."""
-    cwd = doc.payload.get("cwd")
+    cwd = at or doc.payload.get("cwd")
     if not isinstance(cwd, str) or not cwd.startswith("/"):
         return False
     upstream = _upstream_target(args) if sub == "reset" else None
@@ -323,12 +324,12 @@ def _nothing_to_lose(doc, sub, args):
     if sub == "clean" and any(_short(t, "x") or _short(t, "X") or _short(t, "e") or _exclude(t) for t in args):
         return False  # -x/-X, and -e '!pat' un-ignoring, reach files the status does not list
     scans = [(doc.scan(text), nested) for text, nested in doc.texts()]
-    if paths.moves_directory(scans) or not sw.alone(scans, sw.GIT):
+    if not sw.alone(scans, sw.GIT):
         return False
-    if _reaimed(scans):
+    if at is None and (paths.moves_directory(scans) or _reaimed(scans)):
         return False
     try:
-        if upstream and not ((yield from _where_agents_work(doc, cwd)) and (yield from _own_upstream(cwd, *upstream))):
+        if upstream and not ((yield from _where_agents_work(doc, cwd, made=True)) and (yield from _own_upstream(cwd, *upstream))):
             return False
         rc, out, _ = yield Need("run", cwd, STATUS_TIMEOUT, "git", "-c", "status.showUntrackedFiles=all", "status", "--porcelain",
                            "--untracked-files=all", "--ignore-submodules=none")
@@ -519,11 +520,9 @@ def _joined(s, segs, i, j):
     return "||" not in ops[k] and all(op == "&&" for op in ops[i + 1:j + 1])
 
 
-def _made(doc, s, a, b):
-    """For the blanket staging in segment a..b of scan s: (the directories it may run in, whether
-    the `git init` is sure to have made its one directory a repository first), when every cd
-    working puts it in the very directory a `git init` earlier in the text names. Read from the
-    words alone; else None. What is there before is the disk's to say (_only_made_here)."""
+def _shell_start(doc):
+    """(cwd, home, whether CDPATH is set) that the command's top level starts from, or None when
+    something other than its own cds and git -C may choose the tree git works in."""
     env, cwd = doc.env or {}, doc.payload.get("cwd")
     if not isinstance(cwd, str) or not cwd.startswith("/") or env.get("GIT_DIR") or env.get("GIT_WORK_TREE"):
         return None
@@ -532,7 +531,31 @@ def _made(doc, s, a, b):
     if any(_AIM_ANY.match(w) for w in words) or paths.moves_directory([x for x in scans if x[1]]):
         return None
     home = None if any(w.startswith("HOME=") for w in words) else env.get("HOME")
-    cdpath = bool(env.get("CDPATH")) or any(w.startswith("CDPATH=") for w in words)
+    return cwd, home, bool(env.get("CDPATH")) or any(w.startswith("CDPATH=") for w in words)
+
+
+def _reset_at(doc, s, a, b):
+    """The one directory the `git reset` in segment a..b of scan s runs in, every cd before it
+    working and its own -C followed, or None when the words do not say."""
+    start = _shell_start(doc)
+    if start is None:
+        return None
+    cwd, home, cdpath = start
+    at = _git_at(s, a, b, cwds(s, cwd, home, cdpath, landed=True)[a], home)
+    if at is None or at[0].configs or len(at[1]) != 1:
+        return None
+    return next(iter(at[1]))
+
+
+def _made(doc, s, a, b):
+    """For the blanket staging in segment a..b of scan s: (the directories it may run in, whether
+    the `git init` is sure to have made its one directory a repository first), when every cd
+    working puts it in the very directory a `git init` earlier in the text names. Read from the
+    words alone; else None. What is there before is the disk's to say (_only_made_here)."""
+    start = _shell_start(doc)
+    if start is None:
+        return None
+    cwd, home, cdpath = start
     meant, may = (cwds(s, cwd, home, cdpath, landed=x) for x in (True, False))
     at, every = (_git_at(s, a, b, dirs[a], home) for dirs in (meant, may))
     if at is None or every is None or len(at[1]) != 1:
@@ -604,6 +627,8 @@ def losses(doc):
                 seg = {"git": _git(s, a, b, nested, env), "stow": _stow(s, a, b, nested, env)}
                 if seg["git"] and seg["git"]["rule"] == "BLANKET_STAGING" and not nested:
                     seg["git"]["made"] = _made(doc, s, a, b)
+                if seg["git"] and seg["git"]["sub"] == "reset" and not nested and _upstream_target(seg["git"]["args"]):
+                    seg["git"]["at"] = _reset_at(doc, s, a, b)
                 if seg["git"] or seg["stow"]:
                     found.append(seg)
     return {"segments": found} if found else None
@@ -629,7 +654,7 @@ def _judge(doc, f):
             return
         raise Refuse(say("wl_add_all_paths"))
     except Refuse as r:
-        if f["rule"] == "DISCARD" and f["mine"] and (yield from _nothing_to_lose(doc, f["sub"], f["args"])):
+        if f["rule"] == "DISCARD" and f["mine"] and (yield from _nothing_to_lose(doc, f["sub"], f["args"], f.get("at"))):
             return
         if f["sub"] == "reset" and _upstream_target(f["args"]):
             raise Refuse(say("wl_reset_upstream", why=r))

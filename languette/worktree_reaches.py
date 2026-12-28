@@ -810,19 +810,35 @@ def reaches(doc):
     return None if home is None and words is None else {"home": home, "reaches": words}
 
 
-def in_own_place(doc, top, linked):
+def _made_by_a_call(doc, top):
+    """A past Bash call of this agent's own names the linked worktree `top` by its whole path, and
+    top's .git file was written while that call ran, whatever program the call ran to make it."""
+    names = re.compile(r"(?<![^\s'\"=])" + re.escape(top) + r"(?![\w.-])")
+    try:
+        past = yield Need("history", "calls", "self")
+        got = yield Need("gitfile", top)
+    except Exception:  # noqa: BLE001 -- no transcript: no call made it
+        return False
+    return bool(got) and any(
+        c.name == "Bash" and c.ran and c.done is not None and isinstance(c.input, dict)
+        and names.search(str(c.input.get("command"))) and c.at * 1e9 <= got[0] <= (c.done + SLACK) * 1e9
+        for c in past)
+
+
+def in_own_place(doc, top, linked, made=False):
     """`top` (a real path, not $HOME) is under this session's scratchpad, or is a linked
     worktree (`linked`, git's own answer) that is the session's own: one its transcript
     shows it reached by a route guard-worktrees vouches for, with a cwd of the session's
-    inside it (_Session.recorded, stood). For a guard that relaxes only where this session
-    works; it reads the same answer whether guard-worktrees is on or off."""
+    inside it (_Session.recorded, stood). With `made`, a worktree one of its calls made counts
+    too, stood in or not: `git -C` never stands in one. For a guard that relaxes only where
+    this session works; it reads the same answer whether guard-worktrees is on or off."""
     home = (doc.env or {}).get("HOME") or ""
     sess = _Session(doc.payload, doc.env or {}, "", home, doc)
     if (yield from sess.in_pad(top)):
         return True
     if not linked:
         return False
-    return (yield from sess.recorded(top, stood=True))
+    return (yield from sess.recorded(top, stood=not made)) or (made and (yield from _made_by_a_call(doc, top)))
 
 
 def own_places(doc, guard, found):
