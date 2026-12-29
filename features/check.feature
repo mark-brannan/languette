@@ -52,15 +52,29 @@ Feature: check
     When the action checks `*.sh`
     Then it annotates "ci/clean.sh" with an error naming "guard-recursive-delete"
     And it says nothing of "ok.sh"
-    And it prints "2 judged, 1 refused"
+    And it prints "2 of 2 judged, 1 refused"
     And the doctor exits 1
 
   Scenario: the action passes scripts the guards let run
     Given the repo tracks "ok.sh" holding `ls -l`
     And the repo tracks "ci/clean.sh" holding `rm -rf build`
     When the action checks `ok.sh`
-    Then it prints "1 judged, 0 refused"
+    Then it prints "1 of 1 judged, 0 refused"
     And the doctor exits 0
+
+  Scenario Outline: a script with no verdict is a warning, and a job that judged nothing fails
+    Given the repo tracks "a.sh" holding `ls -l`
+    And the repo tracks "b.sh" holding `ls -l`
+    And languette check crashes on <files>
+    When the action checks `*.sh`
+    Then it annotates "a.sh" with a warning naming "no verdict"
+    And it prints "<count> of 2 judged, 0 refused"
+    And the doctor exits <code>
+
+    Examples:
+      | files         | count | code |
+      | the first     | 1     | 0    |
+      | every file    | 0     | 1    |
 
   Scenario: a pattern that matches nothing is a failure, never a green check
     Given the repo tracks "ok.sh" holding `ls -l`

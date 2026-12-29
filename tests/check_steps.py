@@ -5,6 +5,7 @@ so pytest-bdd finds them."""
 import json
 import os
 import subprocess
+import sys
 
 from hamcrest import assert_that, contains_string, equal_to, has_entries, is_not
 from pytest_bdd import given, parsers, then, when
@@ -36,6 +37,14 @@ def _tracks(doctor, name, text):
     (repo / name).write_text(text.replace("\\n", "\n") + "\n")
     subprocess.run(["git", "init", "-q", str(repo)], check=True)
     subprocess.run(["git", "-C", str(repo), "add", "--", name], check=True)
+
+
+@given(parsers.re(r"languette check crashes on (?P<which>the first|every file)"))
+def _crashes(doctor, which):
+    """A python3 first on PATH that exits 2, as a check with no verdict does, once or every time."""
+    ran = doctor.aside / "python3-ran"
+    once = f'[ ! -e "{ran}" ] || exec "{sys.executable}" "$@"\n: >"{ran}"\n' if which == "the first" else ""
+    doctor.stub("python3", f"{once}echo boom >&2\nexit 2")
 
 
 @when(parsers.re(r"the action checks `(?P<files>[^`]*)`"))
