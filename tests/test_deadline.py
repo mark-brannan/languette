@@ -8,7 +8,8 @@ import time
 
 import pytest
 
-from languette import run, world
+from harness import hooks_json
+from languette import ladder, run, world
 from languette.messages import say
 from languette.verdict import Need, ask, context, deny
 from languette.world import World
@@ -47,6 +48,14 @@ def test_a_fact_is_cut_to_what_the_deadline_leaves(ran):
 
 def test_the_run_deadline_is_under_the_shortest_known_host_limit():
     assert world.RUN_DEADLINE < 60
+
+
+def test_every_hook_has_a_timeout_a_slow_run_still_answers_inside():
+    # Past it Claude Code lets the call through and says nothing; its default is 600 s. A run
+    # reads the command before its deadline starts: shfmt's version, its parse, bash -n's.
+    longest = world.RUN_DEADLINE + 2 * ladder.SHFMT_TIMEOUT + ladder.BASH_TIMEOUT
+    timeouts = [h.get("timeout") for entries in hooks_json().values() for e in entries for h in e["hooks"]]
+    assert all(t is not None and longest < t <= 60 for t in timeouts), timeouts
 
 
 def test_facts_after_the_deadline_fail_as_timed_out_facts_do(ran):
