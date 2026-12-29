@@ -73,6 +73,15 @@ Open a new shell so `~/.local/bin` is on your PATH, then:
 languette install && languette doctor
 ```
 
+### Nix
+
+```
+nix --extra-experimental-features 'nix-command flakes' profile install github:mark-brannan/languette/release
+languette install && languette doctor
+```
+
+It brings `python3`, `shfmt` and `gh`; a copy already in your profile stays in use.
+
 ### Windows without WSL
 
 Languette protects Claude Code inside WSL: run `wsl --install`, then the Claude Code block above. An agent running natively in PowerShell is not protected.
@@ -105,7 +114,7 @@ to Claude Code, and every command goes through. One entry, for Bash calls;
 ### Upgrading
 
 ```
-brew upgrade languette                      # or: pipx upgrade languette
+brew upgrade languette                      # or: pipx upgrade languette, nix profile upgrade languette
 claude plugin update languette@languette    # the guards; then restart Claude Code
 ```
 
