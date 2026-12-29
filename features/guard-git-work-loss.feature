@@ -407,6 +407,7 @@ Feature: guard-git-work-loss
       | pytest -k "git reset --hard"                 | is silent | a test's name           |
       | npm test -- -t "git stash pop"               | is silent | a test's name           |
       | timeout 60 git stash pop                     | denies    | the wrapper runs git    |
+      | timeout 60 git submodule foreach "git checkout ." | denies | git runs its quoted text |
       | timeout 60 bash -c "git stash pop"           | denies    | the wrapper runs a shell |
       | ls \| xargs -I{} sh -c 'git stash pop'       | denies    | xargs runs a shell      |
       | gitleaks protect --staged         | is silent |                         |

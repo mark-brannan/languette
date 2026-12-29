@@ -9,8 +9,8 @@ from functools import lru_cache
 
 from . import lexer                            # lexer.Scan, so a stand-in for it reaches these calls too
 from .quoting import strip_heredocs, _ASSIGN, _heredocs
-from .lexicon import (basename, EXEC, GIT, LOOP, PASSES_ON, PM, PROSE, RUN, SHELL, TEST_NAMES, WRAP,
-                      JS_NAMES)
+from .lexicon import (basename, EXEC, GIT, LOOP, PASSES_ON, PM, PROSE, PROSE_RUNNERS, RUN, SHELL,
+                      TEST_NAMES, WRAP, JS_NAMES)
 from .ladder import TooMany
 from .git_calls import git_wrapper
 from .lexer import seg_cmd
@@ -88,9 +88,12 @@ def _any_of(words):
 
 def _is_data(s, a, b, prose):
     """Is segment a..b led by a prose consumer, past any wrapper (`timeout 60 grep`, `xargs grep`),
-    with no executor among the words from it on?"""
+    with no executor among the words from it on? One that can run its quoted argument (PROSE_RUNNERS)
+    counts only unwrapped."""
     c = cmd_index(s, a, b, _any_of(prose), True, wraps=PASSES_ON, number=_DURATION)
-    return c is not None and not any(s.k[j] == "w" and s.w[j] in EXEC for j in range(c, b + 1))
+    if c is None or (s.w[c] in PROSE_RUNNERS and c != seg_cmd(s, a, b)):
+        return False
+    return not any(s.k[j] == "w" and s.w[j] in EXEC for j in range(c, b + 1))
 
 
 def _test_name(s, a, j):

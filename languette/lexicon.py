@@ -52,6 +52,9 @@ GIT_SUB_VALUE = {
 }
 PROSE = frozenset("grep egrep fgrep rg ag ack echo printf gh glab sed awk jq yq "
                   "cat tee test [ diff sort head tail wc tr cut less more".split()) | frozenset(GIT_WRAPPERS)
+# Prose consumers that can run a quoted argument of theirs: git (`submodule foreach`, `rebase -x`),
+# awk's system(), sed's e, `gh codespace ssh`, and the --pager of ag and ack or less's +!.
+PROSE_RUNNERS = frozenset("awk sed gh ag ack less".split()) | frozenset(GIT_WRAPPERS)
 # Process tools name a script to find it, not to run it.
 PROSE_PROCESS = PROSE | frozenset("pkill pgrep killall ps lsof fuser which type".split())
 LAUNCH = frozenset("npx bunx pnpm yarn bun".split())

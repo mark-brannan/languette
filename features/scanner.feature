@@ -85,6 +85,12 @@ Feature: scanner
       | timeout 60 git bisect run sh -c "rm -rf x"       | ["0:timeout 60 git bisect run sh -c \"rm -rf x\"\\n", "1:rm -rf x"]        | the wrapped program starts a shell            |
       | env -S "rm -rf x" grep y                         | ["0:env -S \"rm -rf x\" grep y\\n", "1:rm -rf x"]                          | env -S runs its value                         |
       | watch grep "rm -rf x" f                          | ["0:watch grep \"rm -rf x\" f\\n", "1:rm -rf x"]                           | watch hands its words to a shell              |
+      | timeout 60 git submodule foreach "rm -rf x"      | ["0:timeout 60 git submodule foreach \"rm -rf x\"\\n", "1:rm -rf x"]       | git can run its quoted argument               |
+      | sudo yadm submodule foreach "rm -rf x"           | ["0:sudo yadm submodule foreach \"rm -rf x\"\\n", "1:rm -rf x"]            | so can yadm                                   |
+      | timeout 60 vcsh foreach "rm -rf x"               | ["0:timeout 60 vcsh foreach \"rm -rf x\"\\n", "1:rm -rf x"]                | and vcsh                                      |
+      | timeout 60 awk 'BEGIN{system("rm -rf x")}'       | ["0:timeout 60 awk 'BEGIN{system(\"rm -rf x\")}'\\n", "1:BEGIN{system(\"rm -rf x\")}", "1:rm -rf x"] | awk runs its program's system() |
+      | ls \| xargs sed 's/a/rm -rf x/e'                 | ["0:ls \| xargs sed 's/a/rm -rf x/e'\\n", "1:s/a/rm -rf x/e"]              | sed's e runs a command                        |
+      | git log --grep "rm -rf x"                        | ["0:git log --grep \"rm -rf x\"\\n"]                                       | unwrapped, git's quoted text is data          |
 
   Scenario Outline: a test's name is text
     When the scanner reads `<command>`

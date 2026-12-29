@@ -2237,6 +2237,7 @@
  "tests/test_features.py::test_git_inside_a_substitution_or_a_group_is_still_git_prose_about_it_is_not[pytest -k \"git reset --hard\"-is silent-a test's name]": {"git": 1},
  "tests/test_features.py::test_git_inside_a_substitution_or_a_group_is_still_git_prose_about_it_is_not[timeout 60 bash -c \"git stash pop\"-denies-the wrapper runs a shell]": {"git": 1},
  "tests/test_features.py::test_git_inside_a_substitution_or_a_group_is_still_git_prose_about_it_is_not[timeout 60 git stash pop-denies-the wrapper runs git]": {"git": 1},
+ "tests/test_features.py::test_git_inside_a_substitution_or_a_group_is_still_git_prose_about_it_is_not[timeout 60 git submodule foreach \"git checkout .\"-denies-git runs its quoted text]": {"git": 3},
  "tests/test_features.py::test_git_inside_a_substitution_or_a_group_is_still_git_prose_about_it_is_not[timeout 60 grep -rn \"git stash pop\" docs-is silent-so it is behind a wrapper]": {"git": 1},
  "tests/test_features.py::test_git_inside_a_substitution_or_a_group_is_still_git_prose_about_it_is_not[x=$(git add -A)-denies-command substitution]": {"git": 1},
  "tests/test_features.py::test_git_inside_a_substitution_or_a_group_is_still_git_prose_about_it_is_not[x=$(git checkout .)-denies-command substitution]": {"git": 3},
