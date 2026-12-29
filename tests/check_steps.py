@@ -39,6 +39,11 @@ def _tracks(doctor, name, text):
     subprocess.run(["git", "-C", str(repo), "add", "--", name], check=True)
 
 
+@given(parsers.re(r'the repo tracks "(?P<name>[^"]+)", more nested than the guards read'))
+def _tracks_unread(doctor, name):
+    _tracks(doctor, name, "rm -rf build\n" + 'echo "$(date)"\n' * 100)
+
+
 @given(parsers.re(r"languette check crashes on (?P<which>the first|every file)"))
 def _crashes(doctor, which):
     """A python3 first on PATH that exits 2, as a check with no verdict does, once or every time."""
