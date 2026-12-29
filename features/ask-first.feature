@@ -147,7 +147,7 @@ Feature: ask-first
       Examples:
         | mode              | says                                     |
         | dontAsk           | ask-first: `e2e`                         |
-        | dontAsk           | in dontAsk no one is there to approve it |
+        | dontAsk           | In dontAsk no one is there to approve it |
         | bypassPermissions | call AskUserQuestion                     |
         | bypassPermissions | No one at the prompt? Don't work around it |
         | dontAsk           | the user makes it themselves             |
@@ -156,6 +156,17 @@ Feature: ask-first
       Given the permission mode is "dontAsk"
       When the agent runs `npm run e2e`
       Then the guard denies, not naming "call AskUserQuestion"
+
+    Scenario Outline: a subagent, which has no AskUserQuestion, is told to hand the call back
+      Given the call comes from subagent "a1"
+      When the agent runs `npm run e2e`
+      Then the guard denies, <says>
+
+      Examples:
+        | says                                               |
+        | naming "A subagent can't ask for that approval"    |
+        | naming "The session that started you can ask"      |
+        | not naming "call AskUserQuestion"                  |
 
     Scenario Outline: a listed command is denied however it is reached
       When the agent runs `<command>`

@@ -232,6 +232,23 @@ Feature: guard-infra
       When the agent runs `terraform destroy`
       Then the guard denies, not naming "call AskUserQuestion"
 
+    Scenario Outline: a subagent, which has no AskUserQuestion, is told to hand the call back
+      Given the call comes from subagent "a1"
+      When the agent runs `terraform destroy`
+      Then the guard denies, <says>
+
+      Examples:
+        | says                                               |
+        | naming "A subagent can't ask for that approval"    |
+        | naming "The session that started you can ask"      |
+        | not naming "call AskUserQuestion"                  |
+
+    Scenario: in dontAsk a subagent's deny leaves the call to the user, since no session can ask
+      Given the call comes from subagent "a1"
+      And the permission mode is "dontAsk"
+      When the agent runs `terraform destroy`
+      Then the guard denies, naming "the user makes it themselves"
+
     Scenario: approved once
       Given the transcript holds:
         """

@@ -4,7 +4,7 @@ as the question showed it, through AskUserQuestion."""
 
 from languette.messages import say
 from languette.secrets import quote
-from languette.verdict import NO_PROMPT, approve, bound, deny
+from languette.verdict import approve, bound, deny, no_approver
 
 
 def run_approval(doc, guard, found, rules):
@@ -27,18 +27,18 @@ def run_approval(doc, guard, found, rules):
                       then="Ask the user to run it themselves."))
     if done:
         return done[0]
-    parts = []
+    parts, alone = [], no_approver(doc)
     for r in found:
         label, what, cost, instead = rules[r]
         n, have = len(found[r]), len(approved[key[r]])
         if have >= n:
             continue
-        if doc.mode in NO_PROMPT:  # any other mode, unknown or missing included, stays an ask
+        if alone:
             parts.append(say("infra_unattended", cmd=shown, what=what, rule=r, cost=cost,
-                             instead=instead.format(tool=found[r][0]), mode=doc.mode))
+                             instead=instead.format(tool=found[r][0]), nobody=alone[0]))
             continue
         parts.append(say("infra_need", cmd=shown, what=what, rule=r,
                          times=(say("infra_times", n=n, have=have) if n > 1 else ""),
                          cost=cost, instead=instead.format(tool=found[r][0]), label=label))
-    parts.append(say("unattended_way") if doc.mode in NO_PROMPT else say("ask_way"))
+    parts.append(alone[1] if alone else say("ask_way"))
     return deny(say("judged", guard=guard, why="\n\n".join(parts)))
