@@ -38,6 +38,7 @@ if hasattr(pytest_bdd.gherkin_parser, "_to_raw_string"):
 
 import harness
 import pipeline_checks
+from check_steps import *  # noqa: F401,F403  (features/check.feature)
 from config_steps import *  # noqa: F401,F403  (features/config.feature)
 from doctor_steps import *  # noqa: F401,F403  (features/doctor.feature)
 from install_steps import *  # noqa: F401,F403  (features/install.feature)

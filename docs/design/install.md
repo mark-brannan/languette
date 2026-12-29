@@ -16,7 +16,7 @@ shape, and its own install does not ask for an exception.
 
 ## The two halves
 
-The package puts `languette` on PATH: the doctor, `scan` and the guards'
+The package puts `languette` on PATH: the doctor, `check`, `scan` and the guards'
 runner. The wiring is `languette install [host…]`. For Claude Code it goes
 through the plugin marketplace, so the host owns the hooks and their
 options. A host with no plugin system gets the fail-closed hook entries
@@ -56,5 +56,5 @@ Each rung builds on the one below: the Claude Code plugin; the PyPI wheel,
 stdlib only, which `pipx` and `uv tool` install as is; the Homebrew tap,
 which brings `shfmt` and `gh` with it; a devcontainer feature, in the repo
 until a features registry carries it; then a single-file `.pyz` on each
-release, then a Nix flake and a GitHub Action (planned: #102). Every rung pins to
+release and a GitHub Action, then a Nix flake (planned: #102). Every rung pins to
 a release tag, and every deny names its version.
