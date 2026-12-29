@@ -117,6 +117,29 @@ Feature: guard-databases
         | psql -c "DELETE FROM users WHERE id IN (SELECT user_id FROM banned)"                                             | is silent |
         | psql -c "UPDATE t SET x = s.y FROM (SELECT id, y FROM u) s WHERE s.id = t.id"                                    | is silent |
 
+    Scenario Outline: an ALTER TABLE is denied for a drop that takes values with it
+      When the agent runs `<command>`
+      Then the guard <verdict>
+
+      Examples:
+        | command                                                    | verdict   |
+        | psql -c "ALTER TABLE users DROP email"                     | denies    |
+        | psql -c "ALTER TABLE users DROP IF EXISTS email"           | denies    |
+        | mysql -e "ALTER TABLE logs DROP PARTITION p0"              | denies    |
+        | psql -c "ALTER TABLE users ALTER COLUMN email DROP NOT NULL" | is silent |
+        | psql -c "ALTER TABLE users ALTER email DROP DEFAULT"       | is silent |
+        | mysql -e "ALTER TABLE users DROP PRIMARY KEY"              | is silent |
+        | mysql -e "ALTER TABLE users DROP INDEX by_email"           | is silent |
+
+    Scenario Outline: a rollback to a savepoint undoes only what came after it
+      When the agent runs `<command>`
+      Then the guard <verdict>
+
+      Examples:
+        | command                                                                             | verdict   |
+        | psql -c "BEGIN; DELETE FROM users; SAVEPOINT s; ROLLBACK TO s; COMMIT"              | denies    |
+        | psql -c "BEGIN; SAVEPOINT s; DELETE FROM users; ROLLBACK TO SAVEPOINT s; COMMIT"    | is silent |
+
     Scenario: a psql meta-command before the statement does not hide it
       When the agent runs:
         """

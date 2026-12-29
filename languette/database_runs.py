@@ -17,7 +17,8 @@ The second masks the strings, quoted names and comments in that SQL and reads th
 of each statement:
 
   rule          statement
-  sql-drop      DROP TABLE, DATABASE, SCHEMA or OWNED; ALTER TABLE ... DROP COLUMN
+  sql-drop      DROP TABLE, DATABASE, SCHEMA or OWNED; ALTER TABLE ... DROP of a
+                column, the word COLUMN or not, or of a partition
   sql-truncate  TRUNCATE
   sql-delete    DELETE FROM with no WHERE, LIMIT or JOIN outside a subquery
   sql-update    UPDATE ... SET with none of them either
@@ -192,6 +193,9 @@ _META = re.compile(r"^[ \t]*(?:[\\.][^\n]*|USE\b[^;\n]*|(DELIMITER)\b[^\n]*)$", 
 _HEAD = re.compile(r"[\s(/]*(?=[A-Za-z])")
 _ROUTINE = frozenset("TRIGGER PROCEDURE FUNCTION EVENT PACKAGE".split())
 _ROWS = frozenset("TABLE DATABASE SCHEMA OWNED".split())     # what a DROP takes stored rows with
+# What an ALTER TABLE drops that holds no rows; any other word after its DROP is a column or a partition.
+_NO_ROWS = frozenset("CONSTRAINT INDEX KEY PRIMARY FOREIGN UNIQUE CHECK DEFAULT NOT IDENTITY EXPRESSION SYSTEM "
+                     "CLUSTERING ROW TAG MASKING PROJECTION SEARCH AGGREGATION ALL".split())
 _BOUNDED = frozenset("WHERE LIMIT JOIN".split())
 
 
@@ -218,7 +222,8 @@ def _erases(stmt, words, live, d):
     head, rest = words[0], words[1:]
     if head == "DROP" and rest[:1] and rest[0] in _ROWS:
         return "sql-drop"
-    if head == "ALTER" and rest[:1] == ["TABLE"] and ("DROP", "COLUMN") in zip(rest, rest[1:]):
+    if head == "ALTER" and rest[:1] == ["TABLE"] and any(w == "DROP" and n not in _NO_ROWS
+                                                         for w, n in zip(rest, rest[1:])):
         return "sql-drop"
     if head == "TRUNCATE" and rest:
         return "sql-truncate"
@@ -234,7 +239,7 @@ def _erases(stmt, words, live, d):
 def erased(sql, live, d):
     """The rule the first statement of `sql` that erases stored data breaks, or None. `live`
     says the shell still expands something in it."""
-    in_transaction, pending, in_body = False, None, False
+    in_transaction, pending, in_body, marks = False, None, False, {}
     for stmt in _META.sub(lambda m: ";" if m[1] else "", _masked(sql, live, d)).split(";"):
         m = _HEAD.match(stmt)
         if not m:
@@ -247,8 +252,12 @@ def erased(sql, live, d):
             in_body = True
         elif words[0] == "BEGIN" or words[:2] == ["START", "TRANSACTION"]:
             in_transaction = True
+        elif words[0] == "SAVEPOINT":
+            marks[words[-1]] = pending
+        elif words[0] == "ROLLBACK" and "TO" in words:
+            pending = marks.get(words[-1])     # what came before the savepoint stands
         elif words[0] in ("ROLLBACK", "ABORT"):
-            pending, in_transaction = None, in_transaction and "TO" in words
+            pending, in_transaction = None, False
         elif words[0] in ("COMMIT", "END"):
             if pending:
                 return pending

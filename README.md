@@ -148,7 +148,7 @@ turns one off:
 - [`deny-always`](#deny-always): a command the repo forbids, every time
 - [`guard-sudo`](features/guard-sudo.feature): opt-in; `sudo`, `su`, `doas`, `pkexec`, `run0`, `sudoedit`, `dzdo`
 - [`require-well-formed`](features/require-well-formed.feature): a Bash command that doesn't parse; the other guards skip it
-- [`guard-databases`](features/guard-databases.feature): opt-in; `DROP TABLE`, `TRUNCATE`, and `DELETE` or `UPDATE` with no `WHERE`, typed to a database client, until you approve that one run
+- [`guard-databases`](features/guard-databases.feature): opt-in; `DROP TABLE`, `TRUNCATE`, `DELETE` or `UPDATE` with no `WHERE`, until you approve that one run
 - [`guard-disks`](features/guard-disks.feature): `dd`, `mkfs`, `wipefs`, `shred` onto disks
 - [`guard-github-issues`](features/guard-github-issues.feature): a second issue create, transfer or delete in one human turn, or any in a loop
 - [`guard-host-availability`](features/guard-host-availability.feature): shutdown, reboot, fork bomb, `systemctl stop sshd`
