@@ -80,16 +80,17 @@ habits, because that is where it is tested. This document is the line.
 
 The guards cover parts of the hazards rule 9 describes: a branch switch or
 discard over the home, a forced apply or teardown, and an adopt that
-overwrites the source. The hazards below are not guarded. The first three
-wait for an incident on record (current thinking).
+overwrites the source. The hazards below are not guarded. A guard for any of
+them starts as `docs/decisions.md`, "New guards", says: from an issue that
+names an incident.
 
 | Hazard | For example |
 |---|---|
 | Mass unlink | `stow -D` |
 | Reverse sync, which copies the target over the source | `chezmoi re-add`, `dotdrop update -f`, `mackup backup` |
 | Decrypted text printed or written out | `chezmoi decrypt`, `chezmoi cat` on an encrypted file, `yadm decrypt` |
-| A forced install or unlink in a manager with no row | `dotdrop install -f`, `mackup link uninstall` |
-| A forced apply behind a wrapper | `nix run home-manager -- switch`, dotbot's `./install`; dotbot's `force`, `relink` and `clean` config keys are not read |
+| A forced install or unlink in a manager no guard reads | `dotdrop install -f`, `mackup link uninstall` |
+| A forced apply behind a wrapper | `nix run home-manager -- switch`, dotbot's `./install` |
 | A bare repository over the home, reached by an alias | `config checkout other` |
 | An edit that the next apply discards, or an apply over an edited target | an edit to a file chezmoi or home-manager writes |
 | A link replaced by a plain file | a write that unlinks and recreates a symlinked dotfile (whether an agent's own file tools do is unchecked) |
