@@ -124,7 +124,10 @@ def _piped(s, a):
     """(text, live) the echo or printf before the pipe that feeds segment a writes, or None."""
     if a - 1 not in s.pipes:
         return None
-    lo, hi = next((x, y) for x, y in s.segments() if y == a - 2)
+    seg = next(((x, y) for x, y in s.segments() if y == a - 2), None)
+    if seg is None:
+        return None
+    lo, hi = seg
     c = sw.seg_cmd(s, lo, hi)
     name = None if c is None else sw.basename(s.w[c])
     if name not in ("echo", "printf"):
@@ -255,7 +258,7 @@ def erased(sql, live, d):
         elif words[0] == "SAVEPOINT":
             marks[words[-1]] = pending
         elif words[0] == "ROLLBACK" and "TO" in words:
-            pending = marks.get(words[-1])     # what came before the savepoint stands
+            pending = marks.get(words[-1], pending)     # what came before the savepoint stands
         elif words[0] in ("ROLLBACK", "ABORT"):
             pending, in_transaction = None, False
         elif words[0] in ("COMMIT", "END"):
