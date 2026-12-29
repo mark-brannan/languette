@@ -329,7 +329,7 @@ Feature: guard-github-issues
     Examples:
       | mode              | says                                   |
       | dontAsk           | the door is shut                       |
-      | dontAsk           | In dontAsk no one is there to say yes  |
+      | dontAsk           | In dontAsk no one is there to approve it |
       | dontAsk           | the user makes it themselves           |
       | bypassPermissions | call AskUserQuestion                   |
       | bypassPermissions | No one at the prompt? Don't work around it |
@@ -338,6 +338,17 @@ Feature: guard-github-issues
     Given the permission mode is "dontAsk"
     When the agent runs `gh issue create -t t -b b`
     Then the guard denies, not naming "call AskUserQuestion"
+
+  Scenario Outline: a subagent, which has no AskUserQuestion, is told to hand the call back
+    Given the call comes from subagent "a1"
+    When the agent runs `gh issue create -t t -b b`
+    Then the guard denies, <says>
+
+    Examples:
+      | says                                               |
+      | naming "A subagent can't ask for that approval"    |
+      | naming "The session that started you can ask"      |
+      | not naming "call AskUserQuestion"                  |
 
   Scenario: this door and another plugin's door do not spend each other
     Given another plugin's door file is already present

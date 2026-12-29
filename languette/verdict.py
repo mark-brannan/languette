@@ -40,6 +40,17 @@ def option_key(var):
     return var[len(OPTION):].lower()
 
 
+def no_approver(doc):
+    """(why, the way on) where no AskUserQuestion from this call reaches the user: a mode in
+    NO_PROMPT, or a subagent, which lacks the tool. None anywhere else, an unknown or missing
+    mode included. It words a deny and never decides one."""
+    if doc.mode in NO_PROMPT:
+        return say("no_approver_mode", mode=doc.mode), say("unattended_way")
+    if doc.subagent:
+        return say("no_approver_subagent"), say("subagent_way")
+    return None
+
+
 class Refuse(Exception):
     pass
 
