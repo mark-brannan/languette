@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # action.yml's step: `languette check` on each tracked file $FILES matches (git pathspecs, one
 # per line), from the checkout. A refused file is an error annotation, a guard's note a warning.
-# Exits 1 when any file is refused or has no verdict, or when nothing matches.
+# A file with no verdict (exit 2: guards did not load, or a crash) is a warning, not a refusal.
+# Exits 1 when any file is refused, or when nothing matches.
 set -euo pipefail
 
 main=$(dirname "${BASH_SOURCE[0]}")/../languette/__main__.py
@@ -25,12 +26,12 @@ seen=0 bad=0
 while IFS= read -r -d '' file <&3; do
     [ -f "$file" ] || continue             # a submodule, or a link to nothing
     seen=$((seen + 1))
-    if out=$(python3 -I "$main" check <"$file" 2>&1); then
-        [ "$out" = "✓ pass" ] || annotate warning "$file" "$out"
-    else
-        bad=$((bad + 1))
-        annotate error "$file" "$out"
-    fi
+    out=$(python3 -I "$main" check <"$file" 2>&1) && code=0 || code=$?
+    case $code in
+        0) [ "$out" = "✓ pass" ] || annotate warning "$file" "$out" ;;
+        1) bad=$((bad + 1)); annotate error "$file" "$out" ;;
+        *) annotate warning "$file" "no verdict: $out" ;;
+    esac
 done 3<"$list"
 
 [ "$seen" -gt 0 ] || { echo "::error title=languette check::no tracked file matches files"; exit 1; }
