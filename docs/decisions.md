@@ -54,6 +54,11 @@ line is the maintainer's (@mark-brannan) unless it says otherwise.
   crashes, and refuses only a broken command or when it can't tell either:
   "merge #507, then add the backup and fuzz test"
   ([#507](https://github.com/mark-brannan/languette/pull/507#discussion_r5068341972)).
+- 2026-12-28: a backup that times out or is killed lets the command run, with
+  a note of its own, because that says the machine was busy and nothing about
+  the command. It still denies when neither program is installed or the backup
+  itself crashes
+  ([#509](https://github.com/mark-brannan/languette/pull/509#discussion_r5068464595)).
 
 ## Python 3.9 and its tests stay: 2026-12-20
 

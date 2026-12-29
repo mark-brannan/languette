@@ -9,7 +9,7 @@ allows it). An unreadable payload is a deny, a Bash command the parser refuses i
 a deny (require-well-formed, whichever guard --guard names; the other guards skip
 it), and one over the size or nesting limit is a deny too. A guard that raises passes,
 with a note naming it; require-well-formed raising is a deny unless its backup
-(scan.backup_parse) reads the command as well formed. No guard matched, or none objected, is exit 0 with no output;
+(scan.backup_parse) reads the command as well formed, or times out or is killed. No guard matched, or none objected, is exit 0 with no output;
 a deny outranks an ask.
 Standard library only.
 
@@ -161,16 +161,17 @@ def drive(r, world, acts):
 def _finding(g, doc, world, acts):
     """(g's finding on `doc`, the exception it crashed with or False). A crash is languette's
     bug and says nothing about the call, so it is a note. The syntax check's own crash asks
-    the backup, which denies a broken command, and denies too when it cannot tell
-    (docs/decisions.md, "When a guard crashes")."""
+    the backup, which denies a broken command, and denies too when it cannot tell, unless it
+    timed out or was killed (docs/decisions.md, "When a guard crashes")."""
     try:
         return named(g.NAME, drive(g.check(doc), world, acts)), False
     except Exception as e:  # noqa: BLE001
         kind = type(e).__name__
         if g is require_well_formed:
             why = doc.backup()
-            if why == "":
-                return context(say("syntax_check_backed_up", kind=kind, err=e)), e
+            if doc.backup_passes:
+                return context(say("backup_timed_out", kind=kind, err=e, why=why) if why
+                               else say("syntax_check_backed_up", kind=kind, err=e)), e
             return deny(say("backup_refused", kind=kind, err=e, why=why) if why
                         else say("syntax_check_crashed", kind=kind, err=e)), e
         return context(say("guard_crashed", guards=g.NAME, kind=kind, err=e)), e
@@ -178,7 +179,7 @@ def _finding(g, doc, world, acts):
 
 def _crash_notes(findings):
     """One note for all the guards that crashed with the same error and let the call by, after
-    the syntax check's own, which says its backup did check the command."""
+    the syntax check's own, which says what its backup made of the command."""
     same, own = {}, [r["additionalContext"] for name, r, e in findings
                      if e and name == require_well_formed.NAME and "permissionDecision" not in r]
     for name, r, e in findings:
@@ -269,7 +270,7 @@ def _respond(payload, env, only):
             refused = doc.refusal
             its_own = _on(require_well_formed, env) and (isinstance(refused, TooBig) or doc.malformed)
         except Exception:  # noqa: BLE001 -- require-well-formed's own check meets the crash
-            refused, its_own = None, _on(require_well_formed, env) and doc.backup() != ""
+            refused, its_own = None, _on(require_well_formed, env) and not doc.backup_passes
         if its_own:
             guards = [require_well_formed]
         elif isinstance(refused, TooBig):      # with require-well-formed off, no guard can read it

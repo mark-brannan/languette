@@ -20,7 +20,8 @@ across a step's edge, and one place turns a crash into a note or a deny.
 > - A pure step's own exceptions are raised and caught inside it; none
 >   leaves the step.
 > - Any other exception is a bug. The runner's catch-all turns it into a note,
->   or a deny when require-well-formed's backup does not clear the command.
+>   or a deny when require-well-formed crashed and its backup calls the command
+>   broken or cannot tell.
 
 ## The classes kept
 
@@ -69,7 +70,9 @@ guards still judge the call. A crash is languette's bug and says nothing
 about the command, so it passes. When require-well-formed crashes, a backup
 that shares almost none of its code asks `shfmt`, else `bash -n`, whether the
 command is broken: a broken one is denied, a well-formed one goes on to the
-other guards, and one the backup cannot read is denied. A
+other guards, and one the backup cannot read is denied. A backup that times
+out or is killed says nothing about the command, so it passes with its own
+note. A
 second catch-all, inside a guard, can only say the same note in other words or
 swallow the bug. Guards that do not load and a payload that cannot be read
 still deny: there no guard judges at all.

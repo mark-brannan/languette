@@ -343,10 +343,11 @@ def parse(text, words=False):
 
 def backup_parse(text):
     """What shfmt, else `bash -n`, says of `text`, for when the ladder or its readers crashed:
-    "" when it is well formed, why when it is broken, None when neither could tell. Kept
+    "" when it is well formed, why when it is broken, the RunFailed when neither answered and
+    one timed out or was killed, None when neither could tell. Kept
     apart from the rungs on purpose, sharing only _run: it reads an exit code and no tree,
     so a bug above is not a bug here. It raises nothing."""
-    path = {"PATH": os.environ.get("PATH", "/usr/bin:/bin")}
+    path, failed = {"PATH": os.environ.get("PATH", "/usr/bin:/bin")}, None
     for argv, timeout in ((["shfmt", "-ln=bash"], SHFMT_TIMEOUT), (["bash", "-n"], BASH_TIMEOUT)):
         try:
             r = _run(argv, text, timeout, env=path)
@@ -358,9 +359,11 @@ def backup_parse(text):
             why = re.sub(r"^(?:\S*bash: )+", "", why[0]) if why else "syntax error"
             if argv[0] == "bash" or re.match(r"(?:<standard input>:)?\d+:\d+: ", why):
                 return f"{argv[0]}: {why}"
+        except RunFailed as e:
+            failed = e
         except Exception:  # noqa: BLE001 -- the last word on a crash: it cannot tell, so the next one is asked
             continue
-    return None
+    return failed
 
 
 def check(command):

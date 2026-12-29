@@ -79,6 +79,10 @@ MESSAGES = {
         "require-well-formed: crashed ({kind}: {err}), but its backup reads this command as well formed, so it may go "
         "ahead. The bug is in languette, not in the command: tell the user."
     ),
+    "backup_timed_out": (
+        "require-well-formed: crashed ({kind}: {err}), and its backup did not finish ({why}), so nothing checked whether "
+        "this command is broken. It may go ahead. The crash is a bug in languette, not in the command: tell the user."
+    ),
     "backup_refused": (
         "require-well-formed: crashed ({kind}: {err}), and its backup says this command is broken ({why}). Nothing "
         "ran. If part of it is meant as plain text, quote or escape it; otherwise fix it and run it again. The crash "
