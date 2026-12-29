@@ -1,0 +1,33 @@
+name: A wrong deny
+description: languette stopped or asked about a command that does no harm.
+title: "false deny: "
+body:
+  - type: markdown
+    attributes:
+      value: This is public. Take out secrets and private names first.
+  - type: textarea
+    id: command
+    attributes:
+      label: The command or call
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: message
+    attributes:
+      label: What languette said
+      description: The whole message; it names the guard and the version.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why it should pass
+    validations:
+      required: true
+  - type: input
+    id: mode
+    attributes:
+      label: Permission mode and platform
+      placeholder: default, macOS

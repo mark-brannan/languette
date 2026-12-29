@@ -7,7 +7,8 @@ What install wrote is the user-scope languette@languette plugin and the
 languette marketplace added from this repo, both through the `claude` command,
 so uninstall asks `claude` to remove those two and nothing else. An install at
 project or local scope, a marketplace of the same name from elsewhere, the
-terms files are left. Uninstall writes nothing to the user's
+user's files, the logs and the command itself are left, and listed before the
+question. Uninstall writes nothing to the user's
 settings itself: Claude Code's own uninstall drops the plugin's options from
 settings.json, and the plan says so before asking.
 Like install, it sits outside the guard pipeline. Standard library only.
@@ -16,9 +17,11 @@ Like install, it sits outside the guard pipeline. Standard library only.
 import os
 import shutil
 import sys
+from pathlib import Path
 
-from languette import host
+from languette import host, paths, terms
 from languette.host import FAIL, MARKETPLACE, OK, PLUGIN, REPO, WARN
+from languette.world import RECORDS, SPENT
 
 
 def plan(claude, cwd):
@@ -55,8 +58,31 @@ def plan(claude, cwd):
     return steps, left, None
 
 
+def left_files(cwd):
+    """What languette has on this machine that uninstall does not remove, one line each. Read
+    before anything is removed: the plugin's options, which can move a terms file, go with it."""
+    env = host.guard_env(host.installed_options(cwd))
+    state = env.get("XDG_STATE_HOME") or os.path.join(env["HOME"], ".local", "state")
+    records = os.path.join(state, "languette", RECORDS)
+    found = [terms.where(kind, env)[0] for kind in terms.KINDS]
+    found += [paths.user_config(env, name) for name in ("ask-first.json", "deny-always.json")]
+    found += [records, records + ".1"]
+    lines = [host.tilde(p) for p in found if p and os.path.lexists(p)]
+    transcripts = host.config_dir() / "projects"
+    spends = sum(1 for _ in Path(transcripts).rglob("*" + SPENT))
+    if spends:
+        lines.append(f"approval logs, {spends} *{SPENT} under {host.tilde(transcripts)}")
+    return lines + ["the languette command: remove it with what installed it (pipx, uv, brew, nix)"]
+
+
 def _ask():
     return host.confirm("Remove them?")
+
+
+def _print_left(lines):
+    print("Leaves on this machine:")
+    for line in lines:
+        print(f"    {line}")
 
 
 def claude_rows(cwd, ask=_ask):
@@ -68,14 +94,16 @@ def claude_rows(cwd, ask=_ask):
     steps, left, problem = plan(claude, cwd)
     if problem:
         return [problem]
+    stays = left_files(cwd)
     if not steps:
+        _print_left(stays)
         return left + [(OK, "uninstall", "nothing install wrote is here; nothing removed")]
     print("Will remove from Claude Code:")
     for label, text, _ in steps:
         print(f"    {label:<13} {text}")
     if any(args[1] == "uninstall" for _, _, args in steps):
         print("Claude Code's uninstall also removes your languette options from settings.json.")
-    print("Leaves the terms files as they are.")
+    _print_left(stays)
     if not ask():
         return left + [(WARN, "uninstall", "nothing removed")]
     rows = list(left)
