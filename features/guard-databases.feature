@@ -76,6 +76,47 @@ Feature: guard-databases
         | cat <<'EOF' \| mysql app   |       |
         | psql app -c "$(cat <<'EOF' | )"    |
 
+    Scenario Outline: SQL in a heredoc the shell expands is read, statement by statement
+      When the agent runs:
+        """
+        <opener>
+        <statement>
+        INSERT INTO audit VALUES ('$USER');
+        EOF
+        <after>
+        """
+      Then the guard <verdict>
+
+      Examples:
+        | opener                       | statement                           | after | verdict   |
+        | psql app <<EOF               | DROP TABLE users;                   |       | denies    |
+        | psql app <<EOF               | DROP TABLE $T;                      |       | denies    |
+        | cat <<EOF \| psql app        | DROP TABLE $T;                      |       | denies    |
+        | psql app -c "$(cat <<EOF     | DROP TABLE $T;                      | )"    | denies    |
+        | psql app <<EOF               | DELETE FROM users $FILTER;          |       | is silent |
+        | psql app <<EOF               | DELETE FROM users WHERE id = $ID;   |       | is silent |
+
+    Scenario Outline: sqlite3 reads stdin after a -cmd
+      When the agent runs `<command>`
+      Then the guard <verdict>
+
+      Examples:
+        | command                                                              | verdict   |
+        | echo 'DROP TABLE users;' \| sqlite3 -cmd '.timeout 5000' app.db      | denies    |
+        | sqlite3 -cmd '.timeout 5000' app.db <<< 'DELETE FROM users;'         | denies    |
+        | sqlite3 -cmd '.timeout 5000' app.db 'SELECT 1' <<< 'DROP TABLE a;'   | is silent |
+
+    Scenario Outline: a WHERE bounds its own statement, not the one around it
+      When the agent runs `<command>`
+      Then the guard <verdict>
+
+      Examples:
+        | command                                                                                                         | verdict   |
+        | psql -c "UPDATE orders SET total = (SELECT SUM(price) FROM items WHERE items.order_id = orders.id)"              | denies    |
+        | psql -c "UPDATE orders SET total = (SELECT SUM(price) FROM items WHERE items.order_id = orders.id) WHERE id = 7" | is silent |
+        | psql -c "DELETE FROM users WHERE id IN (SELECT user_id FROM banned)"                                             | is silent |
+        | psql -c "UPDATE t SET x = s.y FROM (SELECT id, y FROM u) s WHERE s.id = t.id"                                    | is silent |
+
     Scenario: a psql meta-command before the statement does not hide it
       When the agent runs:
         """

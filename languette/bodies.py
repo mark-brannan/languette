@@ -42,10 +42,12 @@ class Bodies:
     """The command's heredocs, numbered where its text uses them, and the paths it
     writes: what a body source is read against. `text` is the command with heredoc
     bodies stripped and each marker numbered (HEREDOC0, HEREDOC1, ...); `docs` is
-    [(body, live)] per heredoc, None when the markers would not pair with the bodies."""
+    [(body, live)] per heredoc, None when the markers would not pair with the bodies.
+    `expanded` is for a caller that reads a live body too, and its flag in `docs`: a heredoc
+    the shell expands is then ("doc", k) like any other."""
 
-    def __init__(self, doc, command):
-        self.doc = doc
+    def __init__(self, doc, command, expanded=False):
+        self.doc, self.expanded = doc, expanded
         self.buf = command + "\n"
         docs = doc.heredocs(self.buf)
         # A typed HEREDOC must not pass for scan's mark (the bodies are read from the command as written).
@@ -76,7 +78,7 @@ class Bodies:
     def heredoc(self, k):
         if self.docs is None or k >= len(self.docs):
             return ("opaque", say("body_unpaired"))
-        if self.docs[k][1]:
+        if self.docs[k][1] and not self.expanded:
             return ("opaque", say("body_heredoc_live"))
         return ("doc", k)
 

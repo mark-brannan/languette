@@ -19,8 +19,8 @@ of each statement:
   rule          statement
   sql-drop      DROP TABLE, DATABASE, SCHEMA or OWNED; ALTER TABLE ... DROP COLUMN
   sql-truncate  TRUNCATE
-  sql-delete    DELETE FROM with no WHERE, LIMIT or JOIN
-  sql-update    UPDATE ... SET with no WHERE, LIMIT or JOIN
+  sql-delete    DELETE FROM with no WHERE, LIMIT or JOIN outside a subquery
+  sql-update    UPDATE ... SET with none of them either
 
 What it cannot know erases data passes: a drop of what holds no rows (an index, a view), a
 statement in a transaction the same SQL does not commit, a `$` that may hold the WHERE, a
@@ -82,7 +82,7 @@ def _mysql(words):
 
 
 def _sqlite3(words):
-    given, database, i = [], None, 0
+    given, database, typed, i = [], None, False, 0
     while i < len(words):
         w = words[i]
         if w.startswith("-") and len(w) > 1:
@@ -94,10 +94,11 @@ def _sqlite3(words):
             database = w
         else:
             given.append((i, w))
+            typed = True
         i += 1
     if not database or database == ":memory:" or (database.startswith("/tmp/") and ".." not in database):
         return [], False                       # nothing stored, or the agent's own scratch file
-    return given, not given
+    return given, not typed                    # -cmd runs first, and stdin is still read
 
 
 def _bq(words):
@@ -146,7 +147,7 @@ def _stdin(bodies, s, a, b):
     if fed:
         return fed
     src = bodies.stdin(s, a, b)
-    return (bodies.docs[src[1]][0], False) if src[0] == "doc" else None
+    return bodies.docs[src[1]] if src[0] == "doc" else None
 
 
 def _run_comments(sql):
@@ -194,6 +195,24 @@ _ROWS = frozenset("TABLE DATABASE SCHEMA OWNED".split())     # what a DROP takes
 _BOUNDED = frozenset("WHERE LIMIT JOIN".split())
 
 
+def _words(stmt):
+    return [w.upper() for w in re.findall(r"[A-Za-z_][\w$]*", stmt)]
+
+
+def _outer(stmt):
+    """`stmt` less what its parentheses hold; one with no partner stays, with what follows it."""
+    out, opened = [], []
+    for part in re.split(r"([()])", stmt):
+        if part == ")" and opened:
+            del out[opened.pop():]
+            out.append(" ")
+            continue
+        if part == "(":
+            opened.append(len(out))
+        out.append(part)
+    return "".join(out)
+
+
 def _erases(stmt, words, live, d):
     """The rule one statement breaks, or None."""
     head, rest = words[0], words[1:]
@@ -203,7 +222,7 @@ def _erases(stmt, words, live, d):
         return "sql-drop"
     if head == "TRUNCATE" and rest:
         return "sql-truncate"
-    if d.needs_where or _BOUNDED & set(rest) or (live and re.search(r"[$`]", stmt)):
+    if d.needs_where or _BOUNDED & set(_words(_outer(stmt))) or (live and re.search(r"[$`]", stmt)):
         return None
     if head == "DELETE" and "FROM" in rest:
         return "sql-delete"
@@ -220,7 +239,7 @@ def erased(sql, live, d):
         m = _HEAD.match(stmt)
         if not m:
             continue
-        words = [w.upper() for w in re.findall(r"[A-Za-z_][\w$]*", stmt[m.end():])]
+        words = _words(stmt[m.end():])
         if in_body:
             in_body = words != ["END"]
             continue
@@ -251,7 +270,7 @@ def _judge(bodies, s, i, a, b):
     for j, sql in given:
         live = s.live[at[j]]
         src = bodies.value(sql, live)          # "$(cat <<EOF ...)" is that heredoc's text
-        sqls.append((bodies.docs[src[1]][0], False) if src[0] == "doc" else (sql, live))
+        sqls.append(bodies.docs[src[1]] if src[0] == "doc" else (sql, live))
     if reads_stdin:
         sqls += filter(None, [_stdin(bodies, s, a, b)])
     if name == "bq":                           # each word alone: a flag's value may be among them
@@ -265,7 +284,7 @@ def runs(doc):
     command has a loop word}, or None when it breaks no rule. A segment is one run."""
     if not doc.text or not _NAMED.search(doc.text):
         return None
-    bodies = sw.Bodies(doc, doc.text)
+    bodies = sw.Bodies(doc, doc.text, expanded=True)
     segs, loop = sw.segments(doc, sw.PROSE_PROCESS, bodies.texts(sw.PROSE_PROCESS))
     found = {}
     for s, a, b, nested in segs:
