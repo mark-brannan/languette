@@ -137,7 +137,7 @@ def main(argv=None):
                                      "A call that needs your yes in a session is a deny here. "
                                      "Exits 0 on a pass, 1 on a deny or an ask, 2 when there is no verdict.")
     chk.add_argument("text", nargs="?", metavar="COMMAND",
-                     help="the command, quoted as one argument; read from stdin when left out")
+                     help="the command, quoted as one argument, after -- when it begins with -; read from stdin when left out")
     chk.add_argument("--json", action="store_true",
                      help="(experimental) print the verdict, its reason and any note as one JSON document")
     sc = sub.add_parser("scan", help="(experimental) read a shell command on stdin and print its segments as JSON",

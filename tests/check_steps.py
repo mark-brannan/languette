@@ -41,8 +41,9 @@ def _tracks(doctor, name, text):
 @when(parsers.re(r"the action checks `(?P<files>[^`]*)`"))
 def _action(doctor, files):
     doctor.write_installs()
-    env = {**os.environ, "HOME": str(doctor.home), "FILES": files.replace("\\n", "\n"),
-           "PATH": f"{doctor.bin}{os.pathsep}{os.environ['PATH']}"}
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE_", "LANGUETTE_"))}
+    env.update(HOME=str(doctor.home), FILES=files.replace("\\n", "\n"),
+               PATH=f"{doctor.bin}{os.pathsep}{os.environ['PATH']}")
     r = subprocess.run(["bash", str(ROOT / "action/check-files.sh")], cwd=doctor.home / "project", env=env,
                        capture_output=True, text=True, timeout=60)
     doctor.out, doctor.err, doctor.code = r.stdout, r.stderr, r.returncode

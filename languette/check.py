@@ -46,6 +46,9 @@ def main(command=None, as_json=False):
     except SystemExit:
         print("languette check: the guards did not load; languette doctor says why", file=sys.stderr)
         return NO_VERDICT
+    except Exception as e:  # noqa: BLE001 -- a crash while judging is no verdict, never a deny
+        print(f"languette check: no verdict ({type(e).__name__}: {e})", file=sys.stderr)
+        return NO_VERDICT
     if as_json:
         print(json.dumps(doc, indent=2))
     else:
