@@ -1226,6 +1226,7 @@
  "tests/test_features.py::test_a_reset_to_the_branchs_own_remote_passes_in_a_clean_linked_worktree[git reset --hard origin/feat-no upstream set]": {"git": 3, "run": 5},
  "tests/test_features.py::test_a_reset_to_the_branchs_own_remote_passes_in_a_clean_linked_worktree[git reset -q --hard origin/feat--q beside it]": {"git": 3, "run": 5},
  "tests/test_features.py::test_a_reset_to_the_branchs_own_remote_passes_in_a_repo_in_the_sessions_scratchpad": {"git": 2, "run": 5},
+ "tests/test_features.py::test_a_reset_to_the_branchs_own_remote_passes_in_a_worktree_a_call_of_the_sessions_made[./new-tree --at .claude/worktrees/made-is silent-a script given a relative path]": {"git": 1, "run": 5},
  "tests/test_features.py::test_a_reset_to_the_branchs_own_remote_passes_in_a_worktree_a_call_of_the_sessions_made[./new-tree --at {TMP}/repo/.claude/worktrees/made-2-denies-the call named another path]": {"git": 1, "run": 1},
  "tests/test_features.py::test_a_reset_to_the_branchs_own_remote_passes_in_a_worktree_a_call_of_the_sessions_made[./new-tree --at {TMP}/repo/.claude/worktrees/made-is silent-a script given the path]": {"git": 1, "run": 5},
  "tests/test_features.py::test_a_reset_to_the_branchs_own_remote_passes_in_a_worktree_a_call_of_the_sessions_made[git worktree add {TMP}/repo/.claude/worktrees/made-is silent-git itself]": {"git": 2, "run": 5},

@@ -467,7 +467,7 @@ user_config_nowhere: neither $HOME nor $XDG_CONFIG_HOME is set, so the user's {n
 
 ```
 wl_add_all_paths: `git add -A <paths>` is blocked here: it passes only in a linked worktree or the session's scratchpad, run from there with no cd or -C. Drop the -A: `git add <paths>` stages the same changes, deletions included.
-wl_reset_upstream: {why} `git reset --hard <remote>/<this branch>` passes only as the one git call of its command (a cd before it or git -C may name the tree), in a linked worktree this session made or in its scratchpad, on a clean tree, and the branch tracks that same name or nothing.
+wl_reset_upstream: {why} `git reset --hard <remote>/<this branch>` passes only as the one git call of its command (a cd before it or git -C may name the tree), in a linked worktree of this session's or in its scratchpad, on a clean tree, and the branch tracks that same name or nothing.
 wl_stow_adopt: `stow --adopt` moves each file that conflicts from the target directory into the package, overwriting the repo's copy; it survives only if committed. Commit or stash the package first; if adopting is meant, the user confirms it.
 wl_add_unknown: `git add {t}` is blocked: the guard does not know that option, so it cannot tell its value from a path. Spell it as `git add -h` lists it.
 wl_add_no_value: `git add {t}` is blocked: that option takes no value.

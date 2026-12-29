@@ -1070,6 +1070,7 @@ Feature: guard-git-work-loss
       Examples:
         | make                                                       | verdict   | note                           |
         | ./new-tree --at {TMP}/repo/.claude/worktrees/made          | is silent | a script given the path        |
+        | ./new-tree --at .claude/worktrees/made                     | is silent | a script given a relative path |
         | git worktree add {TMP}/repo/.claude/worktrees/made         | is silent | git itself                     |
         | ./new-tree --at {TMP}/repo/.claude/worktrees/made-2        | denies    | the call named another path    |
         | ls                                                         | denies    | the call named no path         |

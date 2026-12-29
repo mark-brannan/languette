@@ -302,7 +302,7 @@ MESSAGES = {
     ),
     "wl_reset_upstream": (
         "{why} `git reset --hard <remote>/<this branch>` passes only as the one git call of its command "
-        "(a cd before it or git -C may name the tree), in a linked worktree this session made or in its "
+        "(a cd before it or git -C may name the tree), in a linked worktree of this session's or in its "
         "scratchpad, on a clean tree, and the branch tracks that same name or nothing."
     ),
     "wl_stow_adopt": (
