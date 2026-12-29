@@ -218,6 +218,15 @@ Feature: guard-databases
         | git commit -m "never psql -c 'DROP TABLE users'"                                                         | commit message prose            |
         | docker run -d --name mysql -e MYSQL_ROOT_PASSWORD=x mysql:8                                              | docker's -e, not the client's   |
 
+    Scenario: an escaped quote in a MySQL string does not hide the WHERE after it
+      When the agent runs:
+        """
+        mysql app <<'EOF'
+        UPDATE users SET note = "{\"say\": \"it's\"}" WHERE id = 7;
+        EOF
+        """
+      Then the guard is silent
+
     Scenario: a statement written to a file is not run
       When the agent runs:
         """

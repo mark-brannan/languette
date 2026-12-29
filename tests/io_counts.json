@@ -1660,6 +1660,7 @@
  "tests/test_features.py::test_an_escaped_backtick_inside_a_backtick_substitution_inside_double_quotes_is_run": {"git": 1},
  "tests/test_features.py::test_an_escaped_blank_before__in_a_kept_substitution_does_not_hide_the_commands_after_it": {"git": 1},
  "tests/test_features.py::test_an_escaped_quote_in__on_the_opener_line_does_not_close_it_so_the_body_starts_after_its_end": {"git": 1},
+ "tests/test_features.py::test_an_escaped_quote_in_a_mysql_string_does_not_hide_the_where_after_it": {"git": 1},
  "tests/test_features.py::test_an_everyday_command_passes_every_guard[cargo test]": {"git": 1},
  "tests/test_features.py::test_an_everyday_command_passes_every_guard[cat README.md]": {"git": 1},
  "tests/test_features.py::test_an_everyday_command_passes_every_guard[chmod +x scripts/build.sh]": {"git": 2},

@@ -175,7 +175,7 @@ def _masked(sql, live, d):
              ("escaped", r"\b[eE]'(?:[^'\\]|\\.|'')*(?:'|\Z)"),
              ("string", r"'(?:[^'\\]|\\.|'')*(?:'|\Z)" if d.backslash else r"'(?:[^']|'')*(?:'|\Z)"),
              ("dollar", r"\$(?P<tag>(?:[A-Za-z_]\w*)?)\$.*?(?:\$(?P=tag)\$|\Z)"),
-             ("name", r'"(?:[^"]|"")*(?:"|\Z)')]
+             ("name", r'"(?:[^"\\]|\\.|"")*(?:"|\Z)' if d.backslash else r'"(?:[^"]|"")*(?:"|\Z)')]
     parts += [("hash", r"#[^\n]*")] if d.hash else []
     parts += [("tick", r"`[^`]*(?:`|\Z)")] if d.backtick and not live else []
     mask = {"comment": " ", "block": " ", "hash": " ", "name": " x ", "tick": " x "}
