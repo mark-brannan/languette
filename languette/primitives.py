@@ -13,8 +13,8 @@ import inspect
 import os
 import re
 
-from languette import (branch_deletions, comment_posts, hook_skips, infra_runs, issue_writes, labels, listed_runs,
-                       opened_prs, paths, posts, pushes, secrets, thread_resolves, untrusted_reads,
+from languette import (branch_deletions, comment_posts, database_runs, hook_skips, infra_runs, issue_writes, labels,
+                       listed_runs, opened_prs, paths, posts, pushes, secrets, thread_resolves, untrusted_reads,
                        work_losses, worktree_reaches)
 from languette import scan as sw
 from languette.cd_tracking import cwds
@@ -889,7 +889,7 @@ TESTS = {"power-word": power_word, "fork-bomb": fork_bomb, "pipe-to-shell": pipe
          "recursive-delete": recursive_delete, "permissions": permissions, "secrets": pasted_secret,
          "bypass-labels": bypass_label, "private-terms": private_terms,
          "skips-hooks": hook_skips.skips, "branch-deletions": branch_deletions.deleted,
-         "infra-runs": infra_runs.runs, "command": command, "disks": disks,
+         "infra-runs": infra_runs.runs, "database-runs": database_runs.runs, "command": command, "disks": disks,
          "ruleset-pushes": pushes.pushed,
          "send-elsewhere": untrusted_reads.sent,
          "issue-writes": issue_writes.written, "pr-opens": opened_prs.opened,
@@ -901,7 +901,8 @@ TESTS = {"power-word": power_word, "fork-bomb": fork_bomb, "pipe-to-shell": pipe
 # the guard's name for its sentences and the fields the rule's match found (none, for an event
 # a rule set's `on` names); it yields Needs and Acts and gives a verdict, or None.
 HANDLERS = {"hooks-approval": hook_skips.approval, "open-prs": branch_deletions.open_prs,
-            "infra-approval": infra_runs.approval, "listed-approval": listed_runs.approval,
+            "infra-approval": infra_runs.approval, "database-approval": database_runs.approval,
+            "listed-approval": listed_runs.approval,
             "branch-rules": pushes.branch_rules,
             "send-door": untrusted_reads.door,
             "issue-door": issue_writes.door, "issue-timelines": opened_prs.timelines,

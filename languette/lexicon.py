@@ -96,6 +96,19 @@ def getopt(words, options, abbreviate=False, ends=("--",)):
         yield opt, w
 
 
+def option_values(words, options, names, ends=("--",)):
+    """(index of the word that holds it, value) of each option in `names` that `words` sets, read
+    as getopt reads them: `-c v`, `-cv`, `-xc v`, `--command v`, `--command=v`."""
+    for i, opt, w in _getopt(words, options, False, ends):
+        if opt not in names:
+            continue
+        glued = w.partition("=")[2] if w.startswith("--") else w[w.index(opt[1], 1) + 1:]
+        if glued or (w.startswith("--") and "=" in w):
+            yield i, glued
+        elif i + 1 < len(words):
+            yield i + 1, words[i + 1]
+
+
 def _getopt(words, options, abbreviate, ends):
     """getopt's reading, each item led by the index of its word."""
     i, n = 0, len(words)

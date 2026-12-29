@@ -25,10 +25,10 @@ GUARDS = {"guard-git-work-loss", "guard-recursive-delete", "guard-git-stacked-ba
           "guard-permissions", "guard-pipe-to-shell", "guard-disks",
           "guard-host-availability", "guard-protected-services", "guard-scheduled-jobs", "guard-cross-session-send",
           "guard-secrets", "guard-review-threads", "guard-signed-comments",
-          "guard-duplicate-prs", "deny-always", "guard-sudo"}
+          "guard-duplicate-prs", "deny-always", "guard-sudo", "guard-databases"}
 # Guards that are off unless the user turns them on: their option defaults to false.
 OPT_IN = {"guard_worktrees", "guard_review_threads", "guard_signed_comments", "guard_sudo",
-          "guard_cross_session_send"}
+          "guard_cross_session_send", "guard_databases"}
 # Options that are not a guard's on/off toggle: name -> type.
 OTHER_OPTIONS = {"redacted_terms_file": "file", "blocked_terms_file": "file", "private_repos": "string", "bypass_labels": "string", "review_thread_logins": "string",
                  "protected_services": "string",
@@ -250,6 +250,7 @@ def test_every_call_to_a_guard_generator_is_a_yield_from():
     # answer, and nothing else fails: the ports' likeliest bug (#79).
     files = sorted((ROOT / "languette" / "guards").glob("*.py")) + [
         ROOT / "languette" / f"{m}.py" for m in ("hook_skips", "branch_deletions", "infra_runs", "listed_runs",
+                                                 "database_runs", "run_approvals",
                                                  "pushes", "untrusted_reads", "issue_writes", "opened_prs",
                                                  "work_losses", "worktree_reaches", "thread_resolves",
                                                  "comment_posts")]

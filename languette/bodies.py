@@ -10,12 +10,13 @@ heredoc feeds | ("opaque", why), built at run time.
 
 import re
 
+from .lexicon import PROSE
 from .messages import say
 from .quoting import VAR_REF
 from .texts import shell_heredocs, writes
 
 _MARK = " HEREDOC "
-_DOC = re.compile(r"HEREDOC(\d+)")
+HEREDOC = re.compile(r"HEREDOC(\d+)")                # a heredoc's mark in Bodies.text, by its number
 _FROM_DOC = re.compile(r"""\$\(\s*cat\s+(?:-\s+)?HEREDOC(\d+)\s*\)""")
 _SEP = re.compile(r"(\|\||&&|[;&|])")
 # A builtin that assigns the variables its words name, and the words a builtin's options take.
@@ -64,12 +65,12 @@ class Bodies:
             for p, k in _copied(line):
                 self.fed.setdefault(p, k)
 
-    def texts(self):
+    def texts(self, prose=PROSE):
         """[(text, nested)] the command runs, as Document.texts reads them, its own
         text with the heredocs numbered."""
-        out = list(self.doc.texts(text=self.text))
+        out = list(self.doc.texts(prose, text=self.text))
         for body in shell_heredocs(self.buf, self.doc.scan):
-            out += [(t, True) for t, _ in self.doc.texts(text=body)]
+            out += [(t, True) for t, _ in self.doc.texts(prose, text=body)]
         return out
 
     def heredoc(self, k):
@@ -118,12 +119,12 @@ class Bodies:
     def stdin(self, s, lo, hi):
         """The body gh reads from stdin: the one heredoc on words lo..hi of scan s, or
         the heredoc a `cat <<EOF |` before them pipes in unchanged."""
-        ks = [int(m.group(1)) for w in s.w[lo:hi + 1] if (m := _DOC.fullmatch(w))]
+        ks = [int(m.group(1)) for w in s.w[lo:hi + 1] if (m := HEREDOC.fullmatch(w))]
         if not ks and lo - 1 in s.pipes:
             a = next((x for x, y in s.segments() if y == lo - 2), None)
             words = [s.w[i] if s.k[i] == "w" else None for i in range(a, lo - 1)] if a is not None else []
             if words and _COPIES.match(words[0] or "") and words[0].endswith("cat"):
-                ks = [int(m.group(1)) for w in words[1:] if w and (m := _DOC.fullmatch(w))]
+                ks = [int(m.group(1)) for w in words[1:] if w and (m := HEREDOC.fullmatch(w))]
                 if len(ks) != 1 or len(words) - 1 != len(ks) + words[1:].count("-"):
                     ks = []
         if len(ks) == 1:
@@ -167,12 +168,12 @@ def _copied(line):
         words = [w for w in re.split(r"\s+", part) if w]
         while words and re.match(r"[A-Za-z_][A-Za-z0-9_]*=", words[0]):
             words = words[1:]
-        ks = [int(m.group(1)) for w in words if (m := _DOC.fullmatch(w))]
+        ks = [int(m.group(1)) for w in words if (m := HEREDOC.fullmatch(w))]
         k = ks[0] if len(ks) == 1 else piped if op == "|" and not ks else None
         copies = bool(words) and _COPIES.match(words[0].strip("\"'")) is not None
         piped = None
         if k is not None and copies:
-            args = [w for w in words[1:] if not _DOC.fullmatch(w) and w not in ("-", "-a", "--append")]
+            args = [w for w in words[1:] if not HEREDOC.fullmatch(w) and w not in ("-", "-a", "--append")]
             dests = writes(part, False)
             # Nothing but the heredoc goes in: no file operand beside the ones written.
             rest = [w for w in args if not re.fullmatch(r"\d*>>?", w) and w.strip("\"'") not in dests

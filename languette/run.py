@@ -80,7 +80,7 @@ try:
     STATE_EVENTS = engine.STATE_EVENTS
     _WIRING = (
         ("PreToolUse", re.compile(r"Bash\Z"), ("require-well-formed", "guard-git-work-loss", "guard-recursive-delete",
-                                               "ask-first", "deny-always", "guard-bypass-hooks", "guard-infra",
+                                               "ask-first", "deny-always", "guard-bypass-hooks", "guard-infra", "guard-databases",
                                                "guard-bypass-labels", "guard-bypass-ruleset", "guard-permissions",
                                                "guard-pipe-to-shell", "guard-disks", "guard-host-availability",
                                                "guard-protected-services", "guard-scheduled-jobs", "guard-sudo",
