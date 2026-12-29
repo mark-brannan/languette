@@ -76,6 +76,26 @@ habits, because that is where it is tested. This document is the line.
    works with the category without prejudice; a rule names the hazard,
    and a named program is one row of a table, never the rule itself.
 
+## Dotfile managers: what is not guarded
+
+The guards cover parts of the hazards rule 9 describes: a branch switch or
+discard over the home, a forced apply or teardown, and an adopt that
+overwrites the source. The hazards below are not guarded. The first three
+wait for an incident on record (current thinking).
+
+| Hazard | For example |
+|---|---|
+| Mass unlink | `stow -D` |
+| Reverse sync, which copies the target over the source | `chezmoi re-add`, `dotdrop update -f`, `mackup backup` |
+| Decrypted text printed or written out | `chezmoi decrypt`, `chezmoi cat` on an encrypted file, `yadm decrypt` |
+| A forced install or unlink in a manager with no row | `dotdrop install -f`, `mackup link uninstall` |
+| A forced apply behind a wrapper | `nix run home-manager -- switch`, dotbot's `./install`; dotbot's `force`, `relink` and `clean` config keys are not read |
+| A bare repository over the home, reached by an alias | `config checkout other` |
+| An edit that the next apply discards, or an apply over an edited target | an edit to a file chezmoi or home-manager writes |
+| A link replaced by a plain file | a write that unlinks and recreates a symlinked dotfile (whether an agent's own file tools do is unchecked) |
+| Templates rendered to the terminal, secrets included | `chezmoi execute-template`, a dotdrop dry run |
+| Scripts run on apply | chezmoi `run_*`, a yadm bootstrap, hooks and activation scripts |
+
 ## What enforces it
 
 A test holds rule 1: a denylist of the maintainer's identifiers and
