@@ -905,3 +905,6 @@ heading is the UTC stamp, so `agent_decisions.md#<stamp>` links one entry.
 
 ### 20261227t215626z
 - hooks.json: with python3 or run.py missing, a call no enabled guard reads passes rather than denies Undo: revert PR 512 ([#512](https://github.com/mark-brannan/languette/pull/512))
+
+### 20261229t011223z
+- In dontAsk a subagent gets the dontAsk words, not the subagent's One shared no-one-can-be-asked sentence for the four approval guards The stash-pop deny names a detached worktree for testing without the changes Undo: revert languette#519 ([#519](https://github.com/mark-brannan/languette/pull/519))
