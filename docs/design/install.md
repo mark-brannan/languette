@@ -55,6 +55,6 @@ role in configuration is its own design (#274).
 Each rung builds on the one below: the Claude Code plugin; the PyPI wheel,
 stdlib only, which `pipx` and `uv tool` install as is; the Homebrew tap,
 which brings `shfmt` and `gh` with it; a devcontainer feature, in the repo
-until a features registry carries it; then a single-file `.pyz` on each
-release and a GitHub Action, then a Nix flake (planned: #102). Every rung pins to
-a release tag, and every deny names its version.
+until a features registry carries it; a single-file `.pyz` on each release; a
+GitHub Action; a Nix flake, which brings `shfmt`, `gh` and `python3`. Every
+rung pins to a release tag, and every deny names its version.
