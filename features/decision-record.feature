@@ -12,6 +12,24 @@ Feature: decision record
     Given the hook is the hooks.json command for "guard-recursive-delete"
     And XDG_STATE_HOME is "{TMP}/state"
 
+  # No guard reads an Edit by default, so its hook starts run.py for the record alone.
+  Scenario Outline: a call no enabled guard reads is recorded all the same
+    Given CLAUDE_PLUGIN_OPTION_RECORD_DECISIONS is "<record>"
+    When the agent calls tool "Edit" with input `{}`
+    Then the guard is silent
+    And the decision record <kept>
+
+    Examples:
+      | record | kept                    |
+      | false  | is empty                |
+      | true   | holds a call to "Edit"  |
+
+  Scenario: a record that cannot be kept denies no call
+    Given CLAUDE_PLUGIN_OPTION_RECORD_DECISIONS is "true"
+    And CLAUDE_PLUGIN_ROOT is "/nonexistent"
+    When the agent calls tool "Edit" with input `{}`
+    Then the guard is silent
+
   Scenario Outline: each record option, on and off
     Given CLAUDE_PLUGIN_OPTION_RECORD_DECISIONS is "<record>"
     And CLAUDE_PLUGIN_OPTION_RECORD_RAW_COMMANDS is "<raw>"

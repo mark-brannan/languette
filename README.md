@@ -33,9 +33,7 @@ few words in a shell command that can do damage. When it hears one, it tells the
 
 ## Install
 
-The guards run as `PreToolUse` hooks in Claude Code today, on shell commands,
-`gh` and GitHub MCP calls, and messages to other sessions; other agent hosts
-are planned ([#5](https://github.com/mark-brannan/languette/issues/5)).
+The guards run as `PreToolUse` hooks in Claude Code today, on shell commands, `gh` and GitHub MCP calls, and messages to other sessions; other agent hosts are planned ([#5](https://github.com/mark-brannan/languette/issues/5)).
 
 It is in beta: versions are patch-only; configuration keys stay but may gain aliases ([#153](https://github.com/mark-brannan/languette/issues/153)).
 
@@ -46,9 +44,7 @@ It is in beta: versions are patch-only; configuration keys stay but may gain ali
 /plugin install languette@languette
 ```
 
-It needs `python3` 3.9 or newer, standard library only: macOS's own is enough. `shfmt` (the parser it trusts
-most) and `gh` (for the guards that ask GitHub) are optional. Without
-`python3`, every Bash call is denied: the guards fail closed.
+It needs `python3` 3.9 or newer, standard library only: macOS's own is enough. `shfmt` (the parser it trusts most) and `gh` (for the guards that ask GitHub) are optional. Without `python3`, every Bash call is denied: the guards fail closed.
 With no GitHub lookup, a Bash call waits a median 166-219 ms (p90 up to 318 ms) for the
 guards: one hook process, on 16 cores of WSL2 under load. A lookup adds a network round trip.
 
@@ -73,6 +69,15 @@ Open a new shell so `~/.local/bin` is on your PATH, then:
 languette install && languette doctor
 ```
 
+### Nix
+
+```
+nix --extra-experimental-features 'nix-command flakes' profile install github:mark-brannan/languette/release
+languette install && languette doctor
+```
+
+It brings `python3`, `shfmt` and `gh`.
+
 ### Windows without WSL
 
 Languette protects Claude Code inside WSL: run `wsl --install`, then the Claude Code block above. An agent running natively in PowerShell is not protected.
@@ -90,12 +95,7 @@ A registry and a CI Action are planned ([#102](https://github.com/mark-brannan/l
 
 ### If you cannot run the installer
 
-Clone the repo and add one entry per guard to `settings.json`, shaped like
-the one below. Replace `$HOME/languette` with the path to your clone, and
-keep the wrapper. The wrapper is what makes a missing or
-broken install a deny: without it, a missing script is a non-blocking error
-to Claude Code, and every command goes through. One entry, for Bash calls;
-`hooks/hooks.json` lists the other tools and events the plugin wires:
+Clone the repo and add one entry per guard to `settings.json`, shaped like the one below. Replace `$HOME/languette` with the path to your clone, and keep the wrapper. The wrapper is what makes a missing or broken install a deny: without it, a missing script is a non-blocking error to Claude Code, and every command goes through. One entry, for Bash calls; `hooks/hooks.json` lists the other tools and events the plugin wires:
 
 ```json
 {"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command",
@@ -105,7 +105,7 @@ to Claude Code, and every command goes through. One entry, for Bash calls;
 ### Upgrading
 
 ```
-brew upgrade languette                      # or: pipx upgrade languette
+brew upgrade languette                      # or: pipx upgrade languette, nix profile upgrade languette
 claude plugin update languette@languette    # the guards; then restart Claude Code
 ```
 
@@ -158,7 +158,7 @@ turns one off:
 - [`guard-recursive-delete`](#allowing-more-for-guard-recursive-delete): a recursive `rm` or `find -delete` outside a generated or agent-owned directory
 - [`guard-scheduled-jobs`](features/guard-scheduled-jobs.feature): `crontab -r`
 - [`guard-secrets`](features/guard-secrets.feature): a pasted credential
-- [`guard-worktrees`](features/guard-worktrees.feature): opt-in; a branch switch when `$HOME` is a worktree, or a reach into another session's worktree
+- [`guard-worktrees`](features/guard-worktrees.feature): opt-in; a branch switch when `$HOME` is a worktree, or, with a warning only, a reach into another session's worktree
 - [`guard-bypass-hooks`](features/guard-bypass-hooks.feature): `--no-verify` and `git -c core.hooksPath=`, until you approve that one run
 - [`guard-bypass-labels`](features/guard-bypass-labels.feature): a session applying a label the `bypass_labels` setting names (none by default)
 - [`guard-bypass-ruleset`](features/guard-bypass-ruleset.feature): a push direct to main, past a pull-request rule your credentials can bypass
@@ -422,7 +422,7 @@ for beyond the command, it declares:
 | `guard-signed-comments` | the files a comment's body is read from, its two settings, and the gh login, from GitHub through `gh` |
 | `guard-bypass-labels` | the `bypass_labels` setting, and a file `gh api --input` names |
 | `guard-cross-session-send` | `session_id`, `permission_mode`, the transcripts for reads and own subagents, the agent-team config |
-| `guard-worktrees` | `$HOME`; git, for the repo's top level and where each path lands; the transcript, for the worktrees reached |
+| `guard-worktrees` | `$HOME`; git, for the repo's top level and where each path lands; the transcripts, for the worktrees reached and a subagent's brief |
 
 A guard that crashes lets the call through with a note naming it, except the
 syntax check, `require-well-formed`: a backup then denies a broken command, or one it cannot read, and lets one through with a note if it times out or is killed. The runner holds that rule.

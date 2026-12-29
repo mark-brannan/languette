@@ -442,9 +442,14 @@ def test_with_no_bashlex_package_the_refusal_stands(monkeypatch):
     assert str(e.value) == "line 1: unexpected EOF"
 
 
+# The table columns whose cells are shell. A cell under any other heading is
+# data (a value, a line of a file) and is read only where it is backticked.
+SHELL_COLUMNS = {"command", "shell", "add", "again", "other"}
+
+
 def feature_commands(files=None):
-    """Every command a scenario names: backticked, in a docstring, or in an
-    Examples table's first column."""
+    """Every command a scenario names: backticked, in a docstring, or in a
+    table column headed as one of SHELL_COLUMNS."""
     out = set()
     for f in files or sorted((ROOT / "features").glob("*.feature")):
         t = f.read_text()
@@ -472,7 +477,15 @@ def feature_commands(files=None):
         t = re.sub(r"^[ \t]*\|.*\| *note *\|\n(?:[ \t]*\|.*\n?)+",
                    lambda m: re.sub(r"(?<!\\)\|(?:\\\||[^|\n])*\|$", "|", m[0], flags=re.M), t, flags=re.M)
         out |= set(re.findall(r"`([^`\n]+)`", t))
-        out |= {c.strip().replace("\\|", "|") for c in re.findall(r"^\s*\|\s*((?:\\\||[^|])+?)\s*\|", t, re.M)}
+        head = []
+        for line in map(str.strip, t.split("\n")):
+            if line.startswith("|"):
+                cells = [c.strip().replace("\\|", "|") for c in re.split(r"(?<!\\)\|", line)[1:-1]]
+                if head:
+                    out |= {c for h, c in zip(head, cells) if h in SHELL_COLUMNS and c}
+                head = head or cells
+            elif not line.startswith("#"):              # a comment does not end a table
+                head = []
     return sorted(c for c in out if not re.search(r"<[a-z]+>", c))   # Outline placeholders
 
 
@@ -483,6 +496,19 @@ def test_a_steps_command_is_read_whole_past_its_backticks(tmp_path):
                  "    And the agent runs `echo `d``, which fails\n"
                  "    And the agent runs `ls`, `true` 3 times, then `pwd`\n")
     assert feature_commands([f]) == ["echo 'a `b` c'", "echo `d`", "ls", "pwd", "true"]
+
+
+def test_only_a_shell_columns_cells_are_read_as_commands(tmp_path):
+    f = tmp_path / "x.feature"
+    f.write_text("Feature: x\n  Scenario Outline: y\n    Examples:\n"
+                 "      | line        | command      |\n"
+                 "      | P[\"a\"] = {} | echo a \\| sh |\n"
+                 "      # a comment inside the table\n"
+                 "      | x = f(1)    | ls           |\n"
+                 "    Examples:\n"
+                 "      | value |\n"
+                 "      | a = ( |\n")
+    assert feature_commands([f]) == ["echo a | sh", "ls"]
 
 
 @pytest.mark.full
@@ -503,10 +529,8 @@ def test_shfmt_reads_every_feature_command_into_the_awk_rungs_tokens_and_operato
             differ.append(c)
     # require-well-formed's deny rows are refused by design, and so is a heredoc
     # opener alone in an Examples cell, whose body is the scenario's next
-    # lines. Otherwise, a GraphQL query, never run as a command, wiring.feature's
-    # unclosed quote, there to be denied, or an Examples cell that is no command
-    # at all: config.feature's `config` argument, and wiring.feature's Given
-    # steps.
+    # lines. Otherwise, a GraphQL query, never run as a command, or one of
+    # wiring.feature's unclosed quotes, there to be denied.
     by_design = set(feature_commands([ROOT / "features/require-well-formed.feature"]))
     refused = [c for c in refused if c not in by_design and not re.fullmatch(r"[^\n]*<<'?EOF'?[^\n]*", c)]
     assert sorted(refused) == sorted([
@@ -515,10 +539,8 @@ def test_shfmt_reads_every_feature_command_into_the_awk_rungs_tokens_and_operato
         "mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{id}}}",
         "mutation($id:ID!,$b:String!){addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:$id,body:$b})"
         "{comment{url}}}",
-        "rm -rf / 'unclosed",
-        "signed_comments_signature=(",
-        "the plugin's script for \"guard-private-terms\" crashes",
-        "the plugin's script for \"guard-private-terms\" prints a deny"])
+        'echo "unterminated',
+        "rm -rf / 'unclosed"])
     # A ' in a heredoc body: the awk lexer, reading the raw command, opens a
     # quote to the end; the shfmt rung resumes at the next Word. Every guard
     # strips heredoc bodies first, so neither reading reaches one. A " inside

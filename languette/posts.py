@@ -38,7 +38,7 @@ valid. A cloud session or CI job is provisioned its list, never excused.
 Fires on Bash `gh issue|pr create|comment|edit|review|close|reopen|merge`,
 `gh api` writing to repos/*/*/issues|pulls or a graphql mutation that comments
 on or opens an issue or PR, and the GitHub MCP tools that create or edit an
-issue, PR, comment or review. A body posted from a script file, `curl` or
+issue, PR, comment or review, on a forge's server alone (languette.forges.mcp_forge). A body posted from a script file, `curl` or
 `python -c` is not seen. The text judged is only what is posted: literal
 --body/--title/--comment/--subject/--label values, gh api field values, every
 heredoc body, and the contents of a --body-file/--comment-file/-F/--input file,
@@ -427,7 +427,7 @@ def check(doc):
             return None
         # An OPAQUE value's literal part is read too: a term written in it is known.
         text_cmd = "".join((v[1] if k == "OPAQUE" else v) + "\n" for k, v in meta if k in ("T", "HDTXT", "OPAQUE"))
-    elif _MCP_TOOL.match(tool):
+    elif _MCP_TOOL.match(tool) and sw.mcp_forge(tool, ti):
         owner, repo = ti.get("owner"), ti.get("repo")
         meta = [("R", f"{owner}/{repo}" if owner not in (None, "") and repo not in (None, "") else "-")]
         text_cmd = "\n".join(_strings(ti)) + "\n"

@@ -27,7 +27,8 @@ user instead of sending the agent to ask.
 Counts as an identifier write: `gh issue create|new|transfer|delete`; `gh api`
 POST to repos/o/r/issues; a graphql createIssue, transferIssue or deleteIssue;
 the MCP create_issue, transfer_issue, delete_issue, and issue_write with
-method create. On GitLab, through `glab`: `glab issue create|new|delete|del`;
+method create, on a forge's server alone (languette.forges.mcp_forge): a Linear
+issue is not one. On GitLab, through `glab`: `glab issue create|new|delete|del`;
 `glab api` POST to projects/:id/issues or its issue's clone or move, DELETE
 of an issue; a graphql createIssue, workItemCreate, issueMove or
 workItemDelete. A graphql call whose query the command does not write out (an
@@ -41,7 +42,7 @@ import re
 
 from languette import scan as sw
 from languette.messages import say
-from languette.verdict import NO_PROMPT, Need, approve, deny, spend
+from languette.verdict import Need, approve, deny, no_approver, spend
 
 # The tools hooks.json wires this guard to; the MCP ones by their name's tail.
 TOOLS = re.compile(r"(?:Bash|mcp__.*__(?:create_issue|issue_write|transfer_issue|delete_issue))\Z")
@@ -167,6 +168,8 @@ def _writes(doc):
             return [], False
         w = _Writes(doc)
         return w.found, w.loop
+    if not sw.mcp_forge(tool, ti):
+        return [], False
     if isinstance(tool, str) and _MCP_WRITE.match(tool):
         verb = re.search(r"(create|transfer|delete)_issue\Z", tool)[1]
         number = ti.get("issue_number")
@@ -204,7 +207,7 @@ def door(doc, guard, found):
         return deny(say("gi_loop", guard=guard))
     why, take = yield from _door(doc.payload, _session(doc.payload))
     label = _label(*found["writes"][0])
-    ask = _ask(doc.mode, label)
+    ask = _ask(doc, label)
     if take:
         # Lost after the verdict, the door is another write's: the user's yes is the way left.
         return spend("door", *take, lost=say("gi_door", guard=guard, why=IN_FLIGHT, ask=ask))
@@ -213,11 +216,12 @@ def door(doc, guard, found):
     return done[0] if done else deny(say("gi_door", guard=guard, why=why, ask=ask))
 
 
-def _ask(mode, label):
-    """How a deny sends the agent to the user's yes; where no one can say yes (NO_PROMPT),
-    it leaves the write to the user instead."""
-    if mode in NO_PROMPT:  # any other mode, unknown or missing included, stays an ask
-        return say("gi_ask_unattended", mode=mode, way=say("unattended_way"))
+def _ask(doc, label):
+    """How a deny sends the agent to the user's yes; where no one can be asked (no_approver),
+    it says so, and the way on, instead."""
+    alone = no_approver(doc)
+    if alone:
+        return say("gi_ask_unattended", nobody=alone[0], way=alone[1])
     return say("gi_ask", label=label, way=say("ask_way"))
 
 

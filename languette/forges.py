@@ -4,6 +4,7 @@ fields, and the forge and repo a git remote's URL names (docs/design/forges.md).
 
 import re
 from collections import namedtuple
+from urllib.parse import unquote
 
 from .quoting import UNREADABLE
 from .lexer import word
@@ -68,6 +69,26 @@ _REMOTE_URL = re.compile(r"(?:[A-Za-z][A-Za-z0-9+.-]*://(?:[^@/]*@)?(?P<url>[^/:
                          r"|(?:[^@/:]*@)?(?P<scp>[^/:@]+):)(?P<path>.+)\Z")
 
 Remote = namedtuple("Remote", "forge host repo")
+
+# A forge's name in an MCP server's name: its row's key, its host's first label, or a self-hosted one's.
+_SERVER = re.compile("|".join(sorted({n for k, row in FORGES.items()
+                                      for n in (k, row["host"].split(".")[0], *row["labels"])})), re.I)
+
+
+def mcp_forge(tool, tool_input):
+    """Whether an MCP call is to a forge's server: the server's name names a forge, or the
+    input names a repo as a forge's tools do, whatever the server is called: by owner and
+    repo (GitHub, Forgejo), or by a project_id that is a path or comes with an issue_iid
+    (GitLab). A tracker's create_issue (Linear, Jira) has none, and may have a bare project_id."""
+    if not isinstance(tool, str) or not tool.startswith("mcp__"):
+        return False
+    if _SERVER.search(tool[len("mcp__"):].rpartition("__")[0]):
+        return True
+    ti = tool_input if isinstance(tool_input, dict) else {}
+    if all(isinstance(ti.get(k), str) and ti[k] for k in ("owner", "repo")):
+        return True
+    project = ti.get("project_id")
+    return bool(project) and ("issue_iid" in ti or isinstance(project, str) and "/" in unquote(project))
 
 
 def remote(url):

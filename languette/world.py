@@ -361,8 +361,11 @@ class World:
         transcript order, from every file (scope "session": the main transcript and each
         subagent's) or from the one this call's agent writes (scope "self"). `first`: (cwd, time)
         of the first entry of that one file that carries a cwd, or None. `subagents`: the ids of the session's
-        subagents, by their transcript files and the ids its Agent calls' results gave. Raises OSError when the payload names no transcript
-        or it cannot be read."""
+        subagents, by their transcript files and the ids its Agent calls' results gave. `brief`: (cwd, text)
+        of what this call's subagent was started with (_brief), or None. Raises OSError when the payload
+        names no transcript or it cannot be read."""
+        if op == "brief":
+            return self._brief()
         hist = self._scan()
         if op == "subagents":
             return [os.path.basename(f)[len("agent-"):-len(".jsonl")] for f in hist.files[1:]
@@ -382,6 +385,35 @@ class World:
             done, after = hist.results.get(rest[0], (None, None))
             out.append(Past(rest[0], rest[1], rest[2], rest[3], key[0], rest[0] not in hist.never_ran, done, after))
         return out
+
+    def _brief(self):
+        """(cwd, text) of the user entries that open this call's subagent's own transcript, up to
+        its first answer; None for the main thread, or with no such file. A workflow's subagent has
+        its file in a directory below the others (observed in Claude Code 2.1.358)."""
+        aid = self.payload.get("agent_id")
+        if not (isinstance(aid, str) and aid) or "/" in aid:
+            return None
+        base = self._transcript().removesuffix(".jsonl")
+        name = glob.escape(f"agent-{aid}.jsonl")
+        path = next(iter(glob.glob(os.path.join(glob.escape(base), "subagents", "**", name), recursive=True)), None)
+        if path is None:
+            return None
+        cwd, said = "", []
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                try:
+                    rec = json.loads(line)
+                except ValueError:
+                    continue
+                if not isinstance(rec, dict):
+                    continue
+                if rec.get("type") == "assistant":
+                    break
+                msg = rec.get("message")
+                if rec.get("type") == "user" and isinstance(msg, dict):
+                    cwd = cwd or (rec["cwd"] if isinstance(rec.get("cwd"), str) else "")
+                    said.append(_text(msg.get("content")))
+        return cwd, "\n".join(said)
 
     def _rank(self, hist):
         """The index in hist.files of the transcript this call's agent writes: the main one,

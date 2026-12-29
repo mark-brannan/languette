@@ -1,6 +1,6 @@
 @hook
 Feature: wiring
-  Each command in hooks/hooks.json, run the way Claude Code runs it (sh -c,
+  The command hooks/hooks.json has for a call's tool, run the way Claude Code runs it (sh -c,
   CLAUDE_PLUGIN_ROOT set to this repo), judges a payload and fails closed.
   A plain `sh missing.sh` exits 127, which Claude Code reads as a
   non-blocking error, so a missing or crashing script has to come out as a
@@ -101,8 +101,8 @@ Feature: wiring
       | guard-duplicate-prs | gh pr create -t t -b "Closes #1" |
       | guard-bypass-labels       | gh pr edit 4 --add-label churn-ok |
 
-  # One command runs every guard, so with python3 absent it denies every call
-  # and says why instead of blaming the plugin directory. Without python3 it
+  # One command runs every guard Bash has, so with python3 absent it denies every
+  # Bash call and says why instead of blaming the plugin directory. Without python3 it
   # reads no one guard's option, so turning one guard off does not lift it;
   # with every guard off it stays silent, as an install with no guard on would.
   Scenario: with python3 absent from PATH, the hooks.json command denies and says python3 is required
@@ -145,6 +145,53 @@ Feature: wiring
       | CLAUDE_PLUGIN_OPTION_GUARD_WORKTREES      | true  | PATH holds only "sh cat printf dirname" | python3 is required for the languette guards |
       | CLAUDE_PLUGIN_OPTION_ASK_FIRST            | no    | CLAUDE_PLUGIN_ROOT is "/nonexistent"    | languette/run.py is missing                   |
       | CLAUDE_PLUGIN_OPTION_GUARD_REVIEW_THREADS | true  | CLAUDE_PLUGIN_ROOT is "/nonexistent"    | languette/run.py is missing                   |
+
+  # A tool only some guards read has an entry of its own. With those off, run.py
+  # does not start: a script that crashes would deny if it did.
+  Scenario Outline: a call no enabled guard reads does not start run.py
+    Given the hook is the hooks.json command for "<guard>"
+    And <option> is "false"
+    And the plugin's script for "<guard>" crashes
+    When the agent calls tool "<tool>" with input `{}`
+    Then the guard is silent
+
+    Examples:
+      | guard                    | option                                        | tool          |
+      | guard-worktrees          | CLAUDE_PLUGIN_OPTION_GUARD_WORKTREES          | Edit          |
+      | guard-worktrees          | CLAUDE_PLUGIN_OPTION_GUARD_WORKTREES          | Write         |
+      | guard-worktrees          | CLAUDE_PLUGIN_OPTION_GUARD_WORKTREES          | MultiEdit     |
+      | guard-worktrees          | CLAUDE_PLUGIN_OPTION_GUARD_WORKTREES          | NotebookEdit  |
+      | guard-worktrees          | CLAUDE_PLUGIN_OPTION_GUARD_WORKTREES          | EnterWorktree |
+      | guard-cross-session-send | CLAUDE_PLUGIN_OPTION_GUARD_CROSS_SESSION_SEND | SendMessage   |
+
+  Scenario: an MCP call does not start run.py with every guard off
+    Given the hook is the hooks.json command for "guard-bypass-labels"
+    And every guard's option is off
+    And the plugin's script for "guard-bypass-labels" crashes
+    When the agent calls MCP tool "mcp__github__update_issue" with input `{}`
+    Then the guard is silent
+
+  Scenario Outline: a call one enabled guard reads starts run.py
+    Given the hook is the hooks.json command for "<guard>"
+    And every guard's option is off
+    And <option> is "true"
+    And the plugin's script for "<guard>" crashes
+    When the agent calls tool "<tool>" with input `{}`
+    Then the guard denies
+
+    Examples:
+      | guard                    | option                                        | tool                              |
+      | guard-worktrees          | CLAUDE_PLUGIN_OPTION_GUARD_WORKTREES          | Edit                              |
+      | guard-worktrees          | CLAUDE_PLUGIN_OPTION_GUARD_WORKTREES          | Write                             |
+      | guard-worktrees          | CLAUDE_PLUGIN_OPTION_GUARD_WORKTREES          | MultiEdit                         |
+      | guard-worktrees          | CLAUDE_PLUGIN_OPTION_GUARD_WORKTREES          | NotebookEdit                      |
+      | guard-worktrees          | CLAUDE_PLUGIN_OPTION_GUARD_WORKTREES          | EnterWorktree                     |
+      | guard-cross-session-send | CLAUDE_PLUGIN_OPTION_GUARD_CROSS_SESSION_SEND | SendMessage                       |
+      | guard-bypass-labels      | CLAUDE_PLUGIN_OPTION_GUARD_BYPASS_LABELS      | mcp__github__update_issue         |
+      | guard-github-issues      | CLAUDE_PLUGIN_OPTION_GUARD_GITHUB_ISSUES      | mcp__github__create_issue         |
+      | guard-private-terms      | CLAUDE_PLUGIN_OPTION_GUARD_PRIVATE_TERMS      | mcp__github__add_issue_comment    |
+      | guard-duplicate-prs      | CLAUDE_PLUGIN_OPTION_GUARD_DUPLICATE_PRS      | mcp__github__create_pull_request  |
+      | guard-signed-comments    | CLAUDE_PLUGIN_OPTION_GUARD_SIGNED_COMMENTS    | mcp__github__add_issue_comment    |
 
   Scenario Outline: a script that crashes is a deny
     Given the hook is the hooks.json command for "<guard>"
@@ -380,7 +427,7 @@ Feature: wiring
 
   # guard-worktrees runs two parts; each has its own off switch under the
   # guard's.
-  Scenario: with the opt-in guard on, a reach into another worktree is a deny
+  Scenario: with the opt-in guard on, a reach into another worktree gets a warning
     Given the hook is the hooks.json command for "guard-worktrees"
     And a git repository at "{TMP}/repo"
     And a linked worktree "{TMP}/repo/.claude/worktrees/mine" of the repository at "{TMP}/repo"
@@ -388,7 +435,7 @@ Feature: wiring
     And the working directory is "{TMP}/repo/.claude/worktrees/mine"
     And CLAUDE_PLUGIN_OPTION_GUARD_WORKTREES is "true"
     When the agent runs `git -C {TMP}/repo/.claude/worktrees/theirs status`
-    Then the guard denies
+    Then the guard warns about "a git worktree this session does not own"
 
   Scenario: the foreign part set to false lets a reach into another worktree through
     Given the hook is the hooks.json command for "guard-worktrees"

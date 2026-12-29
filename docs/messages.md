@@ -24,7 +24,7 @@ ask_first_invalid: ask-first: {path} is invalid: {err}. Every Bash command is de
 ask_first_times: ; this command runs it {n} times and has {have} unspent
 ask_first_cheaper:  Cheaper forms: {cheaper}.
 ask_first_need: `{id}` ({path}) needs the user's approval for each run{times}. Cost: {cost}.{cheaper} If a cheaper form answers the question, use it instead. Otherwise call AskUserQuestion: give the exact command, whole and in backticks (`{cmd}`; a fenced block if it holds a backtick), why it must run now, and the cost above, with one option labelled exactly "{label}" and one to skip. One approval is one run of the command the question shows; ask again before running it again.
-ask_first_unattended: `{id}` ({path}) needs the user's approval for each run, and in {mode} no one is there to approve it: AskUserQuestion is denied unseen. Cost: {cost}.{cheaper} If a cheaper form answers the question, use it instead; otherwise leave `{cmd}` for the user to run.
+ask_first_unattended: `{id}` ({path}) needs the user's approval for each run. {nobody} Cost: {cost}.{cheaper} If a cheaper form answers the question, use it instead; otherwise leave `{cmd}` unrun.
 ask_way: No one at the prompt? Don't work around it: if the call still needs making, the user makes it themselves. Say what it is for and hand them the exact call.
 ```
 
@@ -128,7 +128,7 @@ dup_open: PR {named} is open and already references {issue}, which this PR would
 
 ```
 gi_ask: Show the human the draft and wait for their yes: call AskUserQuestion with the title or number and the repo, one option labelled exactly "{label}" and one to decline. One yes is one write; ask again for the next. {way}
-gi_ask_unattended: In {mode} no one is there to say yes: AskUserQuestion is denied unseen. {way}
+gi_ask_unattended: {nobody} {way}
 gi_batch: {guard}: {n} issue creates, transfers or deletes in one call. One per human turn, never a batch.
 gi_loop: {guard}: an issue create, transfer or delete inside a loop. One per human turn, never a batch.
 gi_transcript: {guard}: cannot read the session transcript to look for the user's yes, or record it as spent ({err}). {why} {ask}
@@ -146,7 +146,7 @@ guard_crashed: {guards}: crashed ({kind}: {err}), so this call was not checked f
 
 ```
 hooks_skipped: {guard}: --no-verify, -n or core.hooksPath skips this repo's hooks, and that is the user's call, not yours: a hook that blocks a commit, push or merge is telling you something. `{cmd}` skips them {runs} time{runs_s} and has {have} unspent approval{have_s}. Better, fix what the blocking hook reported and run it without the flag. If the user must have the hooks skipped, call AskUserQuestion: give the exact command and why it cannot pass the hooks, with one option labelled exactly "{label}" and one to decline. One approval is one run; ask again before skipping the hooks again. {way}
-hooks_skipped_unattended: {guard}: --no-verify, -n or core.hooksPath skips this repo's hooks, and that is the user's call, not yours: a hook that blocks a commit, push or merge is telling you something. `{cmd}` skips them {runs} time{runs_s}. In {mode} no one is there to approve skipping them: AskUserQuestion is denied unseen. Fix what the blocking hook reported and run it without the flag. {way}
+hooks_skipped_unattended: {guard}: --no-verify, -n or core.hooksPath skips this repo's hooks, and that is the user's call, not yours: a hook that blocks a commit, push or merge is telling you something. `{cmd}` skips them {runs} time{runs_s}. {nobody} Fix what the blocking hook reported and run it without the flag. {way}
 ```
 
 ## host
@@ -163,7 +163,7 @@ host_fork_bomb: `:(){{ :|:& }};:` is blocked: that is the fork-bomb shape, a fun
 ```
 infra_times: ; it runs the rule {n} times and has {have} unspent approvals
 infra_need: `{cmd}` {what} (`{rule}`){times}. Cost: {cost}. Instead, look first: {instead}. If the user then wants this run, call AskUserQuestion: give the exact command, whole and in backticks (a fenced block if it holds a backtick), why it must run now and the cost above, with one option labelled exactly "{label}" and one to skip. One approval is one run of the command the question shows; ask again before running it again.
-infra_unattended: `{cmd}` {what} (`{rule}`). Cost: {cost}. Instead, look first: {instead}. In {mode} no one is there to approve it: AskUserQuestion is denied unseen.
+infra_unattended: `{cmd}` {what} (`{rule}`). Cost: {cost}. Instead, look first: {instead}. {nobody}
 ```
 
 ## json
@@ -196,6 +196,8 @@ loop_hooks: {guard}: skipping the hooks inside a loop, xargs, parallel or watch 
 
 ```
 no_cwd: languette: the hook payload has no working directory, or only a relative one, so no path in the call can be resolved. This is a gate and fails closed.
+no_approver_mode: In {mode} no one is there to approve it: AskUserQuestion is denied unseen.
+no_approver_subagent: A subagent can't ask for that approval: it has no AskUserQuestion.
 ```
 
 ## not
@@ -403,6 +405,12 @@ signature_also:  It is not signed as an agent's either: {problems}. {shape}
 spend_failed: {guard}: cannot record the user's approval as spent (wanted by {guards}: {err}), so this call is denied. Ask the user to run it themselves.
 ```
 
+## subagent
+
+```
+subagent_way: Don't work around it: finish what doesn't need it, then say in your report what the call is for, with the exact call. The session that started you can ask the user.
+```
+
 ## sudo
 
 ```
@@ -481,7 +489,7 @@ wl_add_unknown: `git add {t}` is blocked: the guard does not know that option, s
 wl_add_no_value: `git add {t}` is blocked: that option takes no value.
 wl_add_u: `git add -u` with no path is blocked: stage by path.
 wl_commit_a: `git commit -a` is blocked: it is `git add -u` in disguise. Stage by path, then commit.
-wl_stash_pop: `git stash pop` is blocked: the stash stack is shared across worktrees and pop can take another session's entry. Use `git stash apply <sha>` and drop the entry afterwards.
+wl_stash_pop: `git stash pop` is blocked: the stash stack is shared across worktrees and pop can take another session's entry. To test without your changes, skip the stash: `git worktree add --detach <new dir> HEAD` and run the test there. To put back what you already stashed, find it with `git stash list --format='%H %gd %gs'` and `git stash apply <sha>`; then list again and `git stash drop stash@{{n}}` for that sha.
 wl_stash_clear: `git stash clear` is blocked: the stash stack is shared across worktrees; it is not all yours to clear.
 wl_stash_drop: bare `git stash drop` drops stash@{{0}}, which may be another session's. Name the entry: `git stash drop stash@{{n}}` after finding it by tag.
 wl_force_push: bare `git push --force` is blocked. Rebasing a session branch is the one legitimate force: use `--force-with-lease <remote> <branch>`, never to the default branch ({branches}).
@@ -508,12 +516,12 @@ wt_home_ask: {guard}: {said}
 wt_chezmoi: {hits} overwrites or removes files in $HOME without chezmoi's own prompt: a forced apply replaces every file changed there since the last sync, destroy removes the target, its source entry and its state, and purge deletes the source directory, uncommitted edits included.
 wt_dotfiles: {hits} overwrites or removes files in $HOME without a prompt: a forced rcup or homeshick link replaces the files already there, rcdn and home-manager uninstall remove what they installed, home-manager switch replaces the managed files with links into the read-only Nix store, and dotbot applies a config whose link `force` or `relink` and `clean` do either. An edit made to one of them is lost.
 wt_dir_unclear_note: {guard}: allowed, but unchecked: can't tell which directory or repository this git checkout/switch runs in (a variable, a $( ), `cd -` or a path that doesn't exist yet). Make sure it is not $HOME, a repo's main checkout or another session's worktree. An absolute path with git -C lets the guard check it.
-wt_foreign: {guard}: `{word}` is inside {ft}, a git worktree this session does not own. A hand-off carries a branch, an issue and a PR -- never a directory; another session may still be running in there, and it may be archived out from under you mid-turn.
+wt_foreign: {guard}: allowed, but `{word}` is inside {ft}, a git worktree this session does not own. Another session may still be running in there, and it may be archived out from under you mid-turn. Unless you were sent there, change nothing in it.
     To read that branch, stay here: `git log/diff/show <branch>`, `git show <branch>:<path>` -- worktrees of a repo share objects and refs.
     To work on it, take your own worktree, one command, from anywhere: `{recipe}`, then `git merge --ff-only {branch}` inside it. If --ff-only fails, the histories have diverged: report that and stop.
-    If you made this worktree yourself, a worktree is yours when it lives under your scratchpad, or your transcript shows you starting in it, entering it with EnterWorktree(name=...), or making it with a `git worktree add` of your own; one a script or another session made is not, nor is one made again since. The recipe above is yours both ways.
+    If you made this worktree yourself, a worktree is yours when it lives under your scratchpad, the brief you were started with as a subagent names its path, or your transcript shows you starting in it, entering it with EnterWorktree(name=...), or making it with a `git worktree add` of your own; one a script or another session made is not, nor is one made again since. The recipe above is yours both ways.
     Worktree hygiene is the user's call, not a session's.
-wt_enter_existing: {guard}: EnterWorktree(path=...) enters a worktree that already exists, with no check on whose it is -- the tool only requires that the path appear in `git worktree list`. The session that owns it may be archived mid-turn, and the directory goes away underneath the session that attached to it.
-    Take your own instead, one command, from anywhere: `{recipe}`, then `git merge --ff-only <branch>` inside it to bring the branch you are resuming into your own directory. If --ff-only fails, the histories have diverged: report that and stop.
-    Nothing needs the other directory -- worktrees of a repo share objects and refs, so `git log/diff/show <branch>` and `git show <branch>:<path>` read it from here.
+wt_enter_existing: {guard}: allowed, but EnterWorktree(path=...) enters a worktree that already exists, with no check on whose it is -- the tool only requires that the path appear in `git worktree list`. The session that owns it may be archived mid-turn, and the directory goes away underneath the session that attached to it.
+    Unless you were sent there, take your own instead, one command, from anywhere: `{recipe}`, then `git merge --ff-only <branch>` inside it to bring the branch you are resuming into your own directory. If --ff-only fails, the histories have diverged: report that and stop.
+    Reading needs no other directory -- worktrees of a repo share objects and refs, so `git log/diff/show <branch>` and `git show <branch>:<path>` read it from here.
 ```
