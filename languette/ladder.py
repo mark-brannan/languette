@@ -181,8 +181,8 @@ def shfmt():
 
 @functools.lru_cache(maxsize=256)
 def _shfmt_tree(text):
-    """shfmt's AST of `text`, or None when shfmt is missing or crashed on this
-    text. Raises Unparseable when shfmt reports a syntax error (exit 1,
+    """shfmt's AST of `text`, or None when shfmt is missing, crashed on this
+    text or gave a tree too deep to load. Raises Unparseable when shfmt reports a syntax error (exit 1,
     "line:col: why") or the run failed (_run)."""
     path = shfmt()
     if not path:
@@ -197,7 +197,7 @@ def _shfmt_tree(text):
         return None
     try:
         tree = json.loads(r.stdout)
-    except ValueError:
+    except (ValueError, RecursionError):       # Python 3.11 and older: a tree some 1,000 deep
         return None
     return tree if isinstance(tree, dict) and tree.get("Type") == "File" else None
 
@@ -339,6 +339,31 @@ def parse(text, words=False):
         if rung == "awk" or tree is not None:
             return rung, tree
     raise RuntimeError(f"no parser rung read the text (rungs: {', '.join(RUNGS)})")
+
+
+def backup_parse(text):
+    """What shfmt, else `bash -n`, says of `text`, for when the ladder or its readers crashed:
+    "" when it is well formed, why when it is broken, the RunFailed when neither answered and
+    one timed out or was killed, None when neither could tell. Kept
+    apart from the rungs on purpose, sharing only _run: it reads an exit code and no tree,
+    so a bug above is not a bug here. It raises nothing."""
+    path, failed = {"PATH": os.environ.get("PATH", "/usr/bin:/bin")}, None
+    for argv, timeout in ((["shfmt", "-ln=bash"], SHFMT_TIMEOUT), (["bash", "-n"], BASH_TIMEOUT)):
+        try:
+            r = _run(argv, text, timeout, env=path)
+            if r is None:
+                continue
+            if r.returncode == 0:
+                return ""
+            why = r.stderr.decode("utf-8", "replace").strip().splitlines()
+            why = re.sub(r"^(?:\S*bash: )+", "", why[0]) if why else "syntax error"
+            if argv[0] == "bash" or re.match(r"(?:<standard input>:)?\d+:\d+: ", why):
+                return f"{argv[0]}: {why}"
+        except RunFailed as e:
+            failed = e
+        except Exception:  # noqa: BLE001 -- the last word on a crash: it cannot tell, so the next one is asked
+            continue
+    return failed
 
 
 def check(command):

@@ -20,7 +20,8 @@ across a step's edge, and one place turns a crash into a note or a deny.
 > - A pure step's own exceptions are raised and caught inside it; none
 >   leaves the step.
 > - Any other exception is a bug. The runner's catch-all turns it into a note,
->   or a deny when the guard is require-well-formed.
+>   or a deny when require-well-formed crashed and its backup calls the command
+>   broken or cannot tell.
 
 ## The classes kept
 
@@ -32,7 +33,7 @@ across a step's edge, and one place turns a crash into a note or a deny.
 | `scan.TooBig` | the text is past the size or nesting limit | parse | require-well-formed | denies, naming the limit and how to split the command |
 | `scan.TooMany` | the text holds more nested shell strings than the guards read | parse | require-well-formed | passes with a note naming the limit |
 | a library's own (`ValueError` from `json`, `re.error`, `OSError`) | the call failed | the standard library | the line that made the call | turns it into a value |
-| anything else | a bug | anywhere | the runner, once per guard | a note naming the guard, and the call passes; require-well-formed's denies |
+| anything else | a bug | anywhere | the runner, once per guard | a note naming the guard, and the call passes; require-well-formed's asks its backup |
 
 ## A fact that cannot be had
 
@@ -66,8 +67,12 @@ have is false: a guard maps `Unavailable` to its own fail-closed finding.
 The runner wraps each guard's run in one `except Exception` and turns what
 escapes into a note naming the guard, to the agent and the user; the other
 guards still judge the call. A crash is languette's bug and says nothing
-about the command, so it passes. One guard's crash denies:
-require-well-formed's, since no one is then left to tell a broken command. A
+about the command, so it passes. When require-well-formed crashes, a backup
+that shares almost none of its code asks `shfmt`, else `bash -n`, whether the
+command is broken: a broken one is denied, a well-formed one goes on to the
+other guards, and one the backup cannot read is denied. A backup that times
+out or is killed says nothing about the command, so it passes with its own
+note. A
 second catch-all, inside a guard, can only say the same note in other words or
 swallow the bug. Guards that do not load and a payload that cannot be read
 still deny: there no guard judges at all.

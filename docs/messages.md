@@ -36,6 +36,13 @@ asks_unknown: {guard}: the asks setting `{rule}` is not one of {rules}, so this 
 asks_denied_way: No one will be asked. Where the hook says it can't tell or can't read something, write the call so it can and run it again: the branch, repo or path written out in place of a variable, no cd before it, one call in place of a loop. Where the call is the user's to approve, don't work around it: say what it is for and hand them the exact call.
 ```
 
+## backup
+
+```
+backup_timed_out: require-well-formed: crashed ({kind}: {err}), and its backup did not finish ({why}), so nothing checked whether this command is broken. It may go ahead. The crash is a bug in languette, not in the command: tell the user.
+backup_refused: require-well-formed: crashed ({kind}: {err}), and its backup says this command is broken ({why}). Nothing ran. If part of it is meant as plain text, quote or escape it; otherwise fix it and run it again. The crash is a bug in languette: tell the user
+```
+
 ## bl
 
 ```
@@ -425,7 +432,8 @@ symlink_out: `{what} {raw}` is blocked: {abs_} resolves through a symlink to {ph
 ## syntax
 
 ```
-syntax_check_crashed: require-well-formed: crashed ({kind}: {err}), so nothing can tell whether this command is broken, and it did not run. The bug is in languette, so rewriting the command will not help. Tell the user, who can turn this check off until it is fixed: languette config require_well_formed=false
+syntax_check_backed_up: require-well-formed: crashed ({kind}: {err}), but its backup reads this command as well formed, so it may go ahead. The bug is in languette, not in the command: tell the user.
+syntax_check_crashed: require-well-formed: crashed ({kind}: {err}), and its backup could not read this command either, so nothing can tell whether it is broken, and it did not run. The bug is in languette, so rewriting the command will not help. Tell the user, who can turn this check off until it is fixed: languette config require_well_formed=false
 ```
 
 ## too
