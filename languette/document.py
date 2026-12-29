@@ -100,6 +100,17 @@ class Document:
         e = self.refusal
         return None if isinstance(e, (sw.RunFailed, sw.TooBig)) else e
 
+    def backup(self):
+        """scan.backup_parse's word on the Bash command, asked once and only after a crash."""
+        return self._kept(("backup",), lambda: sw.backup_parse(self.command))
+
+    @property
+    def backup_passes(self):
+        """Whether the backup lets the command by: it read it as well formed, or its run failed,
+        which says nothing about the command."""
+        said = self.backup()
+        return said == "" or isinstance(said, sw.RunFailed)
+
     def reading(self):
         """(rung, the Unparseable that rung refused with or None) for the Bash
         command, from the one scan.parse of the call: require-well-formed and

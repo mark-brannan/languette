@@ -425,7 +425,7 @@ for beyond the command, it declares:
 | `guard-worktrees` | `$HOME`; git, for the repo's top level and where each path lands; the transcripts, for the worktrees reached and a subagent's brief |
 
 A guard that crashes lets the call through with a note naming it, except the
-syntax check, `require-well-formed`: its crash denies. The runner holds that rule.
+syntax check, `require-well-formed`: a backup then denies a broken command, or one it cannot read, and lets one through with a note if it times out or is killed. The runner holds that rule.
 
 The contract is written as "[gherkin](https://en.wikipedia.org/wiki/Cucumber_(software)#Gherkin_language)" scenarios, in the words a person uses to state the
 rule. They're still completely deterministic tests, just easy for non-technical folks to read.
