@@ -76,7 +76,7 @@ nix --extra-experimental-features 'nix-command flakes' profile install github:ma
 languette install && languette doctor
 ```
 
-It brings `python3`, `shfmt` and `gh`; a copy already in your profile stays in use.
+It brings `python3`, `shfmt` and `gh`.
 
 ### Windows without WSL
 
