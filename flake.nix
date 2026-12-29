@@ -31,13 +31,20 @@
 
             # Installed beside languette, not wrapped into it: the hooks look for them on the
             # agent's own PATH, and a wrapper would let the doctor find what the hooks cannot.
-            # postFixup drops the wrapper nixpkgs adds, which puts python3 first on PATH.
+            # The nixpkgs wrapper puts python3 first on PATH, so it is replaced by one that
+            # sets the module path and nothing else.
             propagatedUserEnvPkgs = [
               pkgs.python3
               pkgs.shfmt
               pkgs.gh
             ];
-            postFixup = "mv $out/bin/.languette-wrapped $out/bin/languette";
+            dontWrapPythonPrograms = true;
+            nativeBuildInputs = [ pkgs.makeWrapper ];
+            postFixup = ''
+              mv $out/bin/languette $out/bin/.languette-wrapped
+              makeWrapper $out/bin/.languette-wrapped $out/bin/languette \
+                --set NIX_PYTHONPATH "$out/${pkgs.python3.sitePackages}"
+            '';
 
             doCheck = false; # the suite runs in CI
             pythonImportsCheck = [ "languette" ];
