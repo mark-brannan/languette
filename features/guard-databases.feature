@@ -218,6 +218,25 @@ Feature: guard-databases
         | git commit -m "never psql -c 'DROP TABLE users'"                                                         | commit message prose            |
         | docker run -d --name mysql -e MYSQL_ROOT_PASSWORD=x mysql:8                                              | docker's -e, not the client's   |
 
+    Scenario Outline: SQL the client itself refuses is silent, and what it still runs is not
+      When the agent runs `<command>`
+      Then the guard <verdict>
+
+      Examples:
+        | command                                                          | verdict   | note                          |
+        | sqlite3 -readonly app.db "DELETE FROM users"                     | is silent | sqlite3 refuses every write   |
+        | sqlite3 app.db --readonly "DROP TABLE users"                     | is silent | the flag counts anywhere      |
+        | echo 'DROP TABLE users;' \| sqlite3 -readonly app.db             | is silent |                               |
+        | sqlite3 app.db "SELECT '-readonly'; DELETE FROM users"           | denies    | the flag's name in a string   |
+        | mysql --safe-updates -e "DELETE FROM users"                      | is silent | mysql wants a WHERE           |
+        | mysql -U app -e "UPDATE users SET active = 0"                    | is silent |                               |
+        | mysql --i-am-a-dummy app <<< "DELETE FROM users"                 | is silent |                               |
+        | mysql --safe-updates -e "DROP TABLE users"                       | denies    | safe updates let a DROP run   |
+        | mysql -U -e "TRUNCATE TABLE sessions"                            | denies    | and a TRUNCATE                |
+        | mysql -pU -e "DELETE FROM users"                                 | denies    | a password, not the flag      |
+        | mysql -u -U -e "DELETE FROM users"                               | denies    | a user name, not the flag     |
+        | psql -U app -c "DELETE FROM users"                               | denies    | psql's -U is the user         |
+
     Scenario: an escaped quote in a MySQL string does not hide the WHERE after it
       When the agent runs:
         """

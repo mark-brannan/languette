@@ -25,7 +25,8 @@ of each statement:
 
 What it cannot know erases data passes: a drop of what holds no rows (an index, a view), a
 statement in a transaction the same SQL does not commit, a `$` that may hold the WHERE, a
-trigger's or procedure's body, a sqlite3 database in memory or under /tmp. Not seen: a file
+trigger's or procedure's body, a sqlite3 database in memory, under /tmp or opened -readonly,
+a DELETE or UPDATE that `mysql --safe-updates` refuses. Not seen: a file
 (`psql -f`, `< wipe.sql`), SQL in a variable or a program, EXPLAIN ANALYZE, a DELETE inside
 WITH, a WHERE that is always true, a client's own verbs (`dropdb`, `bq rm`), NoSQL.
 """
@@ -54,6 +55,7 @@ RULES = {
 # needs_where: it refuses a DELETE or UPDATE with none.
 Dialect = namedtuple("Dialect", "backslash backtick hash ddl_commits needs_where")
 _MYSQL = Dialect(True, True, True, True, False)
+_MYSQL_SAFE = _MYSQL._replace(needs_where=True)       # under --safe-updates
 DIALECTS = {"psql": Dialect(False, False, False, False, False), "mysql": _MYSQL, "mariadb": _MYSQL,
             "sqlite3": Dialect(False, True, False, False, False), "bq": Dialect(True, True, True, False, True),
             "snow": Dialect(True, False, False, True, False)}
@@ -63,6 +65,7 @@ _NAMED = re.compile(r"\b(?:" + "|".join(DIALECTS) + r")\b")
 # Each client's options that take a value, and those whose value is SQL or a file of it.
 _PSQL = {**dict.fromkeys("-c -d -f -F -h -L -o -p -P -R -T -U -v".split(), 1), "--command": 1, "--file": 1}
 _MYSQL_OPTS = {**dict.fromkeys("-e -u -h -P -D -S".split(), 1), "--execute": 1}
+_SAFE_UPDATES = frozenset("-U --safe-updates --i-am-a-dummy".split())
 _SNOW = {**dict.fromkeys("-q -f -c -D".split(), 1), "--query": 1, "--filename": 1}
 _SQLITE = {"cmd": 1, "separator": 1, "newline": 1, "nullvalue": 1, "init": 1, "mmap": 1, "vfs": 1,
            "maxsize": 1, "heap": 1, "lookaside": 2, "pagecache": 2}
@@ -76,10 +79,22 @@ def _psql(words):
     return given, not given and all(f == "-" for f in files)
 
 
+def _no_password(words):
+    return ["-p" if re.match(r"-p.", w) else w for w in words]    # a glued password is no cluster
+
+
 def _mysql(words):
-    words = ["-p" if re.match(r"-p.", w) else w for w in words]   # a glued password is no cluster
-    given = list(sw.option_values(words, _MYSQL_OPTS, ("-e", "--execute")))
+    given = list(sw.option_values(_no_password(words), _MYSQL_OPTS, ("-e", "--execute")))
     return given, not given
+
+
+def _dialect(name, words):
+    """How client `name` reads SQL when called with `words`."""
+    d = DIALECTS[name]
+    if d is _MYSQL and any(o in _SAFE_UPDATES and "=" not in w
+                           for o, w in sw.getopt(_no_password(words), _MYSQL_OPTS)):
+        return _MYSQL_SAFE
+    return d
 
 
 def _sqlite3(words):
@@ -88,6 +103,8 @@ def _sqlite3(words):
         w = words[i]
         if w.startswith("-") and len(w) > 1:
             name = w.lstrip("-")
+            if name == "readonly":
+                return [], False               # sqlite3 refuses every write, wherever the flag is
             if name == "cmd" and i + 1 < len(words):
                 given.append((i + 1, words[i + 1]))
             i += _SQLITE.get(name, 0)
@@ -171,9 +188,10 @@ def _masked(sql, live, d):
     """`sql` with each comment a space, each string `''` and each quoted name `x`, so what is
     left is keywords, bare names and `;`. A quote left open takes the rest with it. In a live
     text a backtick is the shell's."""
-    if d is _MYSQL:
+    mysql = d in (_MYSQL, _MYSQL_SAFE)
+    if mysql:
         sql = _run_comments(sql)
-    parts = [("comment", r"--(?=\s|\Z)[^\n]*" if d is _MYSQL else r"--[^\n]*"),
+    parts = [("comment", r"--(?=\s|\Z)[^\n]*" if mysql else r"--[^\n]*"),
              ("block", r"/\*.*?(?:\*/|\Z)"),
              ("escaped", r"\b[eE]'(?:[^'\\]|\\.|'')*(?:'|\Z)"),
              ("string", r"'(?:[^'\\]|\\.|'')*(?:'|\Z)" if d.backslash else r"'(?:[^']|'')*(?:'|\Z)"),
@@ -277,7 +295,9 @@ def _judge(bodies, s, i, a, b):
     """The rule the client at word i of segment a..b breaks with the SQL it is given, or None."""
     name = sw.basename(s.w[i])
     at = [j for j in range(i + 1, b + 1) if not sw.HEREDOC.fullmatch(s.w[j])]
-    given, reads_stdin = READERS[name]([sw.word(s, j) for j in at])
+    words = [sw.word(s, j) for j in at]
+    given, reads_stdin = READERS[name](words)
+    d = _dialect(name, words)
     sqls = []
     for j, sql in given:
         live = s.live[at[j]]
@@ -286,9 +306,9 @@ def _judge(bodies, s, i, a, b):
     if reads_stdin:
         sqls += filter(None, [_stdin(bodies, s, a, b)])
     if name == "bq":                           # each word alone: a flag's value may be among them
-        return next(filter(None, (erased(t, live, DIALECTS[name]) for t, live in sqls)), None)
+        return next(filter(None, (erased(t, live, d) for t, live in sqls)), None)
     # One session runs them all, so a BEGIN in one holds for the next.
-    return erased(";\n".join(t for t, _ in sqls), any(live for _, live in sqls), DIALECTS[name])
+    return erased(";\n".join(t for t, _ in sqls), any(live for _, live in sqls), d)
 
 
 def runs(doc):
