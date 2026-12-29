@@ -115,6 +115,27 @@ Feature: guard-git-work-loss
       | git stash list --format="%H %gs" | is silent |                                            |
       | git stash drop stash@{0}         | is silent |                                            |
 
+  Scenario Outline: a pop's deny gives a way to run the test and a way to get a stash back
+    When the agent runs `<command>`
+    Then the guard denies, naming "git worktree add --detach"
+    And the guard denies, naming "git stash apply <sha>"
+
+    Examples:
+      | command                               |
+      | git stash pop                         |
+      | git stash && pytest -x; git stash pop |
+
+  Scenario Outline: each step a pop's deny names passes
+    When the agent runs `<command>`
+    Then the guard is silent
+
+    Examples:
+      | command                                   |
+      | git worktree add --detach /tmp/clean HEAD |
+      | git stash list --format='%H %gd %gs'      |
+      | git stash apply abc123                    |
+      | git stash drop stash@{1}                  |
+
   Scenario Outline: a force push is denied, a lease to main asks, a lease to any other branch passes
     When the agent runs `<command>`
     Then the guard <verdict>

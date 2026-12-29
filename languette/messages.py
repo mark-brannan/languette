@@ -37,6 +37,14 @@ MESSAGES = {
         "Don't work around it: if the call still needs making, the user makes it themselves. Say what "
         "it is for and hand them the exact call."
     ),
+    # Why no AskUserQuestion reaches the user from this call (languette.verdict.no_approver).
+    "no_approver_mode": "In {mode} no one is there to approve it: AskUserQuestion is denied unseen.",
+    "no_approver_subagent": "A subagent can't ask for that approval: it has no AskUserQuestion.",
+    # The way on after no_approver_subagent, as unattended_way is after no_approver_mode.
+    "subagent_way": (
+        "Don't work around it: finish what doesn't need it, then say in your report what the call is "
+        "for, with the exact call. The session that started you can ask the user."
+    ),
     # An ask under the asks option's deny (languette.verdict.ASKS), in any mode.
     "asks_denied": (
         "{guard}: the asks setting is `{rule}`, so this is denied instead of asked. What it would "
@@ -355,9 +363,8 @@ MESSAGES = {
         "One approval is one run of the command the question shows; ask again before running it again."
     ),
     "ask_first_unattended": (
-        "`{id}` ({path}) needs the user's approval for each run, and in {mode} no one is there to "
-        "approve it: AskUserQuestion is denied unseen. Cost: {cost}.{cheaper} If a cheaper form "
-        "answers the question, use it instead; otherwise leave `{cmd}` for the user to run."
+        "`{id}` ({path}) needs the user's approval for each run. {nobody} Cost: {cost}.{cheaper} If a "
+        "cheaper form answers the question, use it instead; otherwise leave `{cmd}` unrun."
     ),
     "hooks_skipped": (
         "{guard}: --no-verify, -n or core.hooksPath skips this repo's hooks, and that is the user's call, not "
@@ -370,12 +377,11 @@ MESSAGES = {
         "\"{label}\" and one to decline. One approval is one run; ask again "
         "before skipping the hooks again. {way}"
     ),
-    # hooks_skipped where no one can approve (languette.verdict.NO_PROMPT).
+    # hooks_skipped where no one can be asked (languette.verdict.no_approver).
     "hooks_skipped_unattended": (
         "{guard}: --no-verify, -n or core.hooksPath skips this repo's hooks, and that is the user's call, not "
         "yours: a hook that blocks a commit, push or merge is telling you something. "
-        "`{cmd}` skips them {runs} time{runs_s}. In {mode} no one is "
-        "there to approve skipping them: AskUserQuestion is denied unseen. Fix what the blocking hook "
+        "`{cmd}` skips them {runs} time{runs_s}. {nobody} Fix what the blocking hook "
         "reported and run it without the flag. {way}"
     ),
     "disks_way_out": (
@@ -506,8 +512,8 @@ MESSAGES = {
         "and the repo, one option labelled exactly \"{label}\" and one to decline. One yes is one write; "
         "ask again for the next. {way}"
     ),
-    # gi_ask where no one can say yes (languette.verdict.NO_PROMPT).
-    "gi_ask_unattended": "In {mode} no one is there to say yes: AskUserQuestion is denied unseen. {way}",
+    # gi_ask where no one can be asked (languette.verdict.no_approver).
+    "gi_ask_unattended": "{nobody} {way}",
     "gi_batch": "{guard}: {n} issue creates, transfers or deletes in one call. One per human turn, never a batch.",
     "gi_loop": "{guard}: an issue create, transfer or delete inside a loop. One per human turn, never a batch.",
     "gi_transcript": (
@@ -523,10 +529,9 @@ MESSAGES = {
         "and one to skip. One approval is one run of the command the question shows; ask again before "
         "running it again."
     ),
-    # infra_need where no one can approve (languette.verdict.NO_PROMPT); unattended_way follows once.
+    # infra_need where no one can be asked (languette.verdict.no_approver), whose way follows once.
     "infra_unattended": (
-        "`{cmd}` {what} (`{rule}`). Cost: {cost}. Instead, look first: {instead}. In {mode} no one is "
-        "there to approve it: AskUserQuestion is denied unseen."
+        "`{cmd}` {what} (`{rule}`). Cost: {cost}. Instead, look first: {instead}. {nobody}"
     ),
     "rd_not_allowed": (
         "`{what}` is blocked: only the scratchpad, /tmp, agent worktrees, generated directories "
@@ -674,7 +679,10 @@ MESSAGES = {
     "wl_commit_a": "`git commit -a` is blocked: it is `git add -u` in disguise. Stage by path, then commit.",
     "wl_stash_pop": (
         "`git stash pop` is blocked: the stash stack is shared across worktrees and pop can take another "
-        "session's entry. Use `git stash apply <sha>` and drop the entry afterwards."
+        "session's entry. To test without your changes, skip the stash: `git worktree add --detach "
+        "<new dir> HEAD` and run the test there. To put back what you already stashed, find it with "
+        "`git stash list --format='%H %gd %gs'` and `git stash apply <sha>`; then list again and "
+        "`git stash drop stash@{{n}}` for that sha."
     ),
     "wl_stash_clear": (
         "`git stash clear` is blocked: the stash stack is shared across worktrees; it is not all yours to "

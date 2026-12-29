@@ -29,7 +29,7 @@ import re
 from languette import scan as sw
 from languette.messages import say
 from languette.secrets import quote
-from languette.verdict import NO_PROMPT, approve, deny
+from languette.verdict import approve, deny, no_approver
 
 APPROVE_LABEL = "Skip hooks once"
 
@@ -103,9 +103,10 @@ def approval(doc, guard, found):
                       then="Fix what the blocking hook reported, or ask the user to run it themselves."))
     if done:
         return done[0]
-    if doc.mode in NO_PROMPT:  # any other mode, unknown or missing included, stays an ask
+    alone = no_approver(doc)
+    if alone:
         return deny(say("hooks_skipped_unattended", guard=guard, cmd=shown, runs=runs, runs_s="s" * (runs > 1),
-                         mode=doc.mode, way=say("unattended_way")))
+                         nobody=alone[0], way=alone[1]))
     have = len(approved[APPROVE_LABEL])
     return deny(say("hooks_skipped", guard=guard, cmd=shown, runs=runs, runs_s="s" * (runs > 1),
                     have=have, have_s="s" * (have != 1), label=APPROVE_LABEL,
