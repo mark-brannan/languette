@@ -130,6 +130,10 @@ Feature: guard-databases
         | psql -c "ALTER TABLE users ALTER email DROP DEFAULT"       | is silent |
         | mysql -e "ALTER TABLE users DROP PRIMARY KEY"              | is silent |
         | mysql -e "ALTER TABLE users DROP INDEX by_email"           | is silent |
+        | mysql -e "ALTER TABLE t DROP PERIOD FOR SYSTEM_TIME"       | is silent |
+        | snow sql -q "ALTER TABLE t DROP DATA METRIC FUNCTION f ON (c)" | is silent |
+        | mysql -e "ALTER TABLE t DROP period"                       | denies    |
+        | mysql -e "ALTER TABLE t DROP data"                         | denies    |
 
     Scenario Outline: a rollback to a savepoint undoes only what came after it
       When the agent runs `<command>`
@@ -236,6 +240,15 @@ Feature: guard-databases
         | mysql -pU -e "DELETE FROM users"                                 | denies    | a password, not the flag      |
         | mysql -u -U -e "DELETE FROM users"                               | denies    | a user name, not the flag     |
         | psql -U app -c "DELETE FROM users"                               | denies    | psql's -U is the user         |
+        | mysql -U -e "SET sql_safe_updates=0; DELETE FROM users"          | denies    | SQL turns it off again        |
+        | mysql -U -e "SET @@SESSION.SQL_SAFE_UPDATES = OFF; DELETE FROM users" | denies    | in any case                   |
+        | mysql -U --init-command="SET sql_safe_updates=0" -e "DELETE FROM users" | denies    | before the SQL                |
+        | echo 'SET sql_safe_updates=0; DELETE FROM users;' \| mysql -U app | denies    | on stdin                      |
+        | mysql -U --skip-safe-updates -e "DELETE FROM users"              | denies    | a later option turns it off   |
+        | mysql --safe-updates --disable_safe_updates -e "DELETE FROM users" | denies    | _ reads as -                  |
+        | mysql -U --safe-updates=0 -e "DELETE FROM users"                 | denies    | a value turns it off          |
+        | mysql -U --loose-skip-i-am-a-dummy -e "DELETE FROM users"        | denies    | under its other name          |
+        | mysql -U --skip-column-names -e "DELETE FROM users"              | is silent | another option turned off     |
 
     Scenario: an escaped quote in a MySQL string does not hide the WHERE after it
       When the agent runs:

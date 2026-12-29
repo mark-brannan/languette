@@ -26,7 +26,8 @@ of each statement:
 What it cannot know erases data passes: a drop of what holds no rows (an index, a view), a
 statement in a transaction the same SQL does not commit, a `$` that may hold the WHERE, a
 trigger's or procedure's body, a sqlite3 database in memory, under /tmp or opened -readonly,
-a DELETE or UPDATE that `mysql --safe-updates` refuses. Not seen: a file
+a DELETE or UPDATE that `mysql --safe-updates` refuses (unless the call also turns safe updates
+off, or names sql_safe_updates in a word or in the SQL read). Not seen: a file
 (`psql -f`, `< wipe.sql`), SQL in a variable or a program, EXPLAIN ANALYZE, a DELETE inside
 WITH, a WHERE that is always true, a client's own verbs (`dropdb`, `bq rm`), NoSQL.
 """
@@ -66,6 +67,8 @@ _NAMED = re.compile(r"\b(?:" + "|".join(DIALECTS) + r")\b")
 _PSQL = {**dict.fromkeys("-c -d -f -F -h -L -o -p -P -R -T -U -v".split(), 1), "--command": 1, "--file": 1}
 _MYSQL_OPTS = {**dict.fromkeys("-e -u -h -P -D -S".split(), 1), "--execute": 1}
 _SAFE_UPDATES = frozenset("-U --safe-updates --i-am-a-dummy".split())
+# The flag turned off: skip-, disable- or =value, after loose- or not, the name whole or shortened.
+_SAFE_OFF = re.compile(r"--(?:loose-)?(?:(?:skip|disable)-(?:sa|i-)|(?:sa|i-)[a-z-]*=)")
 _SNOW = {**dict.fromkeys("-q -f -c -D".split(), 1), "--query": 1, "--filename": 1}
 _SQLITE = {"cmd": 1, "separator": 1, "newline": 1, "nullvalue": 1, "init": 1, "mmap": 1, "vfs": 1,
            "maxsize": 1, "heap": 1, "lookaside": 2, "pagecache": 2}
@@ -88,11 +91,13 @@ def _mysql(words):
     return given, not given
 
 
-def _dialect(name, words):
-    """How client `name` reads SQL when called with `words`."""
+def _dialect(name, words, sqls):
+    """How client `name` reads the (text, live) `sqls` when called with `words`."""
     d = DIALECTS[name]
-    if d is _MYSQL and any(o in _SAFE_UPDATES and "=" not in w
-                           for o, w in sw.getopt(_no_password(words), _MYSQL_OPTS)):
+    if d is not _MYSQL or any("sql_safe_updates" in t.lower() for t in [*words, *(t for t, _ in sqls)]) \
+            or any(_SAFE_OFF.match(w.lower().replace("_", "-")) for w in words):
+        return d
+    if any(o in _SAFE_UPDATES and "=" not in w for o, w in sw.getopt(_no_password(words), _MYSQL_OPTS)):
         return _MYSQL_SAFE
     return d
 
@@ -217,6 +222,8 @@ _ROWS = frozenset("TABLE DATABASE SCHEMA OWNED".split())     # what a DROP takes
 # What an ALTER TABLE drops that holds no rows; any other word after its DROP is a column or a partition.
 _NO_ROWS = frozenset("CONSTRAINT INDEX KEY PRIMARY FOREIGN UNIQUE CHECK DEFAULT NOT IDENTITY EXPRESSION SYSTEM "
                      "CLUSTERING ROW TAG MASKING PROJECTION SEARCH AGGREGATION ALL".split())
+# The same, where the first word alone may name a column.
+_NO_ROWS_PAIRS = frozenset({("PERIOD", "FOR"), ("DATA", "METRIC")})
 _BOUNDED = frozenset("WHERE LIMIT JOIN".split())
 
 
@@ -243,8 +250,9 @@ def _erases(stmt, words, live, d):
     head, rest = words[0], words[1:]
     if head == "DROP" and rest[:1] and rest[0] in _ROWS:
         return "sql-drop"
-    if head == "ALTER" and rest[:1] == ["TABLE"] and any(w == "DROP" and n not in _NO_ROWS
-                                                         for w, n in zip(rest, rest[1:])):
+    if head == "ALTER" and rest[:1] == ["TABLE"] and any(
+            w == "DROP" and n not in _NO_ROWS and (n, m) not in _NO_ROWS_PAIRS
+            for w, n, m in zip(rest, rest[1:], rest[2:] + [""])):
         return "sql-drop"
     if head == "TRUNCATE" and rest:
         return "sql-truncate"
@@ -297,7 +305,6 @@ def _judge(bodies, s, i, a, b):
     at = [j for j in range(i + 1, b + 1) if not sw.HEREDOC.fullmatch(s.w[j])]
     words = [sw.word(s, j) for j in at]
     given, reads_stdin = READERS[name](words)
-    d = _dialect(name, words)
     sqls = []
     for j, sql in given:
         live = s.live[at[j]]
@@ -305,6 +312,7 @@ def _judge(bodies, s, i, a, b):
         sqls.append(bodies.docs[src[1]] if src[0] == "doc" else (sql, live))
     if reads_stdin:
         sqls += filter(None, [_stdin(bodies, s, a, b)])
+    d = _dialect(name, words, sqls)
     if name == "bq":                           # each word alone: a flag's value may be among them
         return next(filter(None, (erased(t, live, d) for t, live in sqls)), None)
     # One session runs them all, so a BEGIN in one holds for the next.
