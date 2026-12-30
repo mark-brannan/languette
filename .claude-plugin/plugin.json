@@ -175,7 +175,7 @@
     },
     "guard_databases": {
       "type": "boolean",
-      "title": "Ask before erasing stored data",
+      "title": "Block erasing stored data until approved",
       "description": "Opt-in. Deny SQL that erases stored data (DROP TABLE, DATABASE or SCHEMA, TRUNCATE, and DELETE or UPDATE with no WHERE) typed to psql, mysql, mariadb, sqlite3, bq or snow, until the user approves that one run through AskUserQuestion. SQL in a file or a variable is not read.",
       "default": false
     },
