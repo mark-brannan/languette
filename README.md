@@ -91,7 +91,7 @@ Copy [`devcontainer/src/languette`](devcontainer/src/languette) to
 "features": { "./languette": {} }
 ```
 
-In CI, `uses: mark-brannan/languette@release` ([inputs](action.yml)) judges a repo's `*.sh` files. A registry is planned ([#102](https://github.com/mark-brannan/languette/issues/102)). Claude Code [cloud sessions](https://code.claude.com/docs/en/cloud-environments) build no dev container.
+In CI, `uses: mark-brannan/languette@release` ([inputs](action.yml)) judges a repo's `*.sh` files. A registry is planned ([#102](https://github.com/mark-brannan/languette/issues/102)). [Cloud sessions](https://code.claude.com/docs/en/cloud-environments) build no dev container and drop a `/plugin` install: add this repo as a marketplace at [claude.ai](https://claude.ai/customize/plugins) instead (untried: check that `rm -rf no-such-dir` is denied).
 
 ### If you cannot run the installer
 
@@ -113,7 +113,7 @@ The command and the plugin upgrade apart; `languette doctor` warns when their ve
 
 ### Removing it
 
-`languette uninstall` removes what `languette install` wrote, after asking, through Claude Code's own command.
+`languette uninstall` removes what `languette install` wrote, after asking, and lists what it leaves.
 
 ### Try it: `languette scan` (experimental)
 
@@ -365,11 +365,11 @@ through a GitHub MCP tool, whose account it cannot read, unless
 only for the settings you give it: `signed_comments_opening` and
 `signed_comments_signature` are empty by default, and empty checks nothing.
 
-`asks` says what a guard's ask becomes. `prompt`, the default, shows you the
-permission prompt. `deny` denies the call and tells the agent what the guard
-would have asked, so it restates the call and you see no prompt. A call only
-you can approve is then yours to run, and one with no command, such as an MCP
-post, can't be made.
+`asks` says what a guard's ask becomes. `prompt`, the default, shows the permission
+prompt, in `bypassPermissions` too; `dontAsk`, or a `-p` run nobody can answer, denies it.
+`deny` denies the call and tells the agent what the guard would have asked, so it
+restates the call and you see no prompt. A call only you can approve is then yours to
+run, and one with no command, such as an MCP post, can't be made.
 
 `record_decisions`, off by default, keeps every verdict, with its command and
 secrets masked, in `$XDG_STATE_HOME/languette/decisions.jsonl`, readable only by you.
@@ -394,7 +394,7 @@ earlier call: what happened earlier comes from Claude Code's own transcripts.
 
 The plugin cleans up none of these: no hook runs at session end.
 
-Questions and bugs: [GitHub issues](https://github.com/mark-brannan/languette/issues).
+Questions and bugs: [GitHub issues](https://github.com/mark-brannan/languette/issues), or [report a wrong deny](https://github.com/mark-brannan/languette/issues/new?template=false-deny.yml).
 
 ## Strong guards
 
@@ -425,7 +425,7 @@ for beyond the command, it declares:
 | `guard-worktrees` | `$HOME`; git, for the repo's top level and where each path lands; the transcripts, for the worktrees reached and a subagent's brief |
 
 A guard that crashes lets the call through with a note naming it, except the
-syntax check, `require-well-formed`: its crash denies. The runner holds that rule.
+syntax check, `require-well-formed`: a backup then denies a broken command, or one it cannot read, and lets one through with a note if it times out or is killed. The runner holds that rule.
 
 The contract is written as "[gherkin](https://en.wikipedia.org/wiki/Cucumber_(software)#Gherkin_language)" scenarios, in the words a person uses to state the
 rule. They're still completely deterministic tests, just easy for non-technical folks to read.

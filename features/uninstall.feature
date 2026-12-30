@@ -3,8 +3,8 @@ Feature: uninstall
   what install wrote, the plugin at user scope and the marketplace added from
   {REPO}, asks, and on a yes asks the `claude` command to remove them, the
   plugin first. Anything install did not write is left and named: an install
-  at another scope, a marketplace of the same name from elsewhere. The terms
-  files are left. Uninstall writes nothing to the user's settings itself;
+  at another scope, a marketplace of the same name from elsewhere. The user's
+  files, the logs and the command are left, and listed. Uninstall writes nothing to the user's settings itself;
   Claude Code's own uninstall drops the plugin's options from settings.json,
   and the plan says so before asking. Rows in the doctor's format,
   a non-zero exit on any ✗. Each scenario runs it in "{HOME}/project" against
@@ -95,6 +95,30 @@ Feature: uninstall
     When uninstall runs, answering "y"
     Then the redacted terms file is unchanged
     And uninstall exits 0
+
+  Scenario: it lists the files it leaves, before asking
+    Given claude lists languette "cd31356ad5db" installed at user scope
+    And claude lists the languette marketplace
+    And the fake HOME holds ".config/languette/redacted-terms.tsv"
+    And the fake HOME holds ".config/languette/deny-always.json"
+    And the fake HOME holds ".local/state/languette/decisions.jsonl"
+    And the fake HOME holds ".claude/projects/x/s.jsonl.languette-ask"
+    When uninstall runs, answering ""
+    Then uninstall said it leaves:
+      """
+      ~/.config/languette/redacted-terms.tsv
+      ~/.config/languette/deny-always.json
+      ~/.local/state/languette/decisions.jsonl
+      approval logs, 1 *.languette-ask under ~/.claude/projects
+      the languette command: remove it with what installed it (pipx, uv, brew, nix)
+      """
+
+  Scenario: with no file of its own, and nothing to remove, it still names the command
+    When uninstall runs, answering "y"
+    Then uninstall said it leaves:
+      """
+      the languette command: remove it with what installed it (pipx, uv, brew, nix)
+      """
 
   Scenario: an install at project scope is left, and named
     Given claude lists languette "cd31356ad5db" installed at project scope for "{HOME}/project"

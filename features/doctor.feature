@@ -32,7 +32,7 @@ Feature: doctor
     And the "Claude Code" row comes before the "gh" row
     And the "gh" row is ✓ "signed in"
     And the "parse check" row is ✓ matching "^`echo \"unclosed` was denied: .+, \d+ ms$"
-    And the "fail-closed" row is ✓ matching "`rm -rf /fake/languette-doctor` was denied through the hook command as installed, \d+ ms of 600 s"
+    And the "fail-closed" row is ✓ matching "`rm -rf /fake/languette-doctor` was denied through the hook command as installed, \d+ ms of 60 s"
     And the "version" row is ! "command {VERSION}, plugin at commit cd31356, from main; not a release"
     And the doctor exits 0
     And the fake HOME is as it was
@@ -42,7 +42,7 @@ Feature: doctor
     And the languette options are `{"record_decisions": true, "record_raw_commands": true}`
     When the doctor runs
     Then the "parse check" row is ✓ matching "^`echo \"unclosed` was denied: .+, \d+ ms$"
-    And the "fail-closed" row is ✓ matching "`rm -rf /fake/languette-doctor` was denied through the hook command as installed, \d+ ms of 600 s"
+    And the "fail-closed" row is ✓ matching "`rm -rf /fake/languette-doctor` was denied through the hook command as installed, \d+ ms of 60 s"
     And the fake HOME is as it was
 
   Scenario Outline: the version row says how to close a gap between the command and the plugin

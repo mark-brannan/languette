@@ -83,9 +83,22 @@ MESSAGES = {
         "{guards}: crashed ({kind}: {err}), so this call was not checked for what it guards against. The bug is in "
         "languette, not in the call, which may go ahead. Check yourself what it changes."
     ),
+    "syntax_check_backed_up": (
+        "require-well-formed: crashed ({kind}: {err}), but its backup reads this command as well formed, so it may go "
+        "ahead. The bug is in languette, not in the command: tell the user."
+    ),
+    "backup_timed_out": (
+        "require-well-formed: crashed ({kind}: {err}), and its backup did not finish ({why}), so nothing checked whether "
+        "this command is broken. It may go ahead. The crash is a bug in languette, not in the command: tell the user."
+    ),
+    "backup_refused": (
+        "require-well-formed: crashed ({kind}: {err}), and its backup says this command is broken ({why}). Nothing "
+        "ran. If part of it is meant as plain text, quote or escape it; otherwise fix it and run it again. The crash "
+        "is a bug in languette: tell the user"
+    ),
     "syntax_check_crashed": (
-        "require-well-formed: crashed ({kind}: {err}), so nothing can tell whether this command is broken, and it did "
-        "not run. The bug is in languette, so rewriting the command will not help. Tell the user, who can turn this "
+        "require-well-formed: crashed ({kind}: {err}), and its backup could not read this command either, so nothing "
+        "can tell whether it is broken, and it did not run. The bug is in languette, so rewriting the command will not help. Tell the user, who can turn this "
         "check off until it is fixed: languette config require_well_formed=false"
     ),
     "user_config_nowhere": "neither $HOME nor $XDG_CONFIG_HOME is set, so the user's {name} cannot be looked for: a gate that cannot look fails closed",
@@ -604,20 +617,23 @@ MESSAGES = {
         "({changes}) and the call goes through with the replacements."
     ),
     "pt_by_hand": (
-        "{guard}: the text about to be posted to a public repo holds private detail to redact ({changes}), "
-        "and the command is too tangled to rewrite safely: the same text stands outside what is posted, "
+        "{guard}: the text about to be posted to a public repo holds private detail to redact, given here by its "
+        "line in your redacted terms file and what to write instead ({changes}), and the command is too tangled "
+        "to rewrite safely: the same text stands outside what is posted, "
         "part of what is posted cannot be read, or this Claude Code cannot rewrite a call. Make the substitutions by hand, writing each replacement "
         "where its term was, and resend. To post without the check, {to_private}."
     ),
     "pt_file_redact": (
-        "{guard}: a file in the post ({files}) holds private detail to redact ({changes}), including "
-        "a home directory, a hostname or an address, or a term of your redacted terms file. A redaction "
+        "{guard}: a file in the post ({files}) holds private detail to redact, such as "
+        "a home directory, a hostname or an address, given here by its line in your redacted terms file and "
+        "what to write instead ({changes}). A redaction "
         "rewrites the call, never a file's contents. Make the substitutions in the file, then repeat the "
         "post, or post the text inline. To post without the check, {to_private}."
     ),
     "pt_hits": (
-        "{guard}: the text about to be posted to a public repo contains blocked term(s): "
-        "{hits}. Private detail does not go on public GitHub, ever -- it stays in GitHub's "
+        "{guard}: the text about to be posted to a public repo contains blocked term(s), "
+        "given here by their line in your blocked terms file: {hits}. Open the file at that line to see the "
+        "term. Private detail does not go on public GitHub, ever -- it stays in GitHub's "
         "history. Either {to_private} and link it from here, or rewrite the body without the term. Do "
         "not paraphrase it into something recognisable."
     ),

@@ -36,6 +36,13 @@ asks_unknown: {guard}: the asks setting `{rule}` is not one of {rules}, so this 
 asks_denied_way: No one will be asked. Where the hook says it can't tell or can't read something, write the call so it can and run it again: the branch, repo or path written out in place of a variable, no cd before it, one call in place of a loop. Where the call is the user's to approve, don't work around it: say what it is for and hand them the exact call.
 ```
 
+## backup
+
+```
+backup_timed_out: require-well-formed: crashed ({kind}: {err}), and its backup did not finish ({why}), so nothing checked whether this command is broken. It may go ahead. The crash is a bug in languette, not in the command: tell the user.
+backup_refused: require-well-formed: crashed ({kind}: {err}), and its backup says this command is broken ({why}). Nothing ran. If part of it is meant as plain text, quote or escape it; otherwise fix it and run it again. The crash is a bug in languette: tell the user
+```
+
 ## bl
 
 ```
@@ -257,9 +264,9 @@ pt_body_file: {guard}: allowed, but unchecked: --body-file {bad} cannot be read 
 pt_terms_file: {guard}: the {option} option names {path}, which {why}, so text bound for a public repo cannot be judged, and every post to one is denied until it can be. Fix the path in the plugin's {option} option (/plugin configure languette@languette) or the file; a file with no terms in it is valid. To post without the check, {to_private}.
 pt_terms_default: {guard}: the {option} option is unset, so {path} is read, and it {why}: text bound for a public repo cannot be judged, and every post to one is denied until it can be. Fix or remove that file, or set the {option} option (/plugin configure languette@languette); a file with no terms in it is valid. To post without the check, {to_private}.
 pt_redacted: {guard}: the text about to be posted to a public repo held private detail. It is redacted ({changes}) and the call goes through with the replacements.
-pt_by_hand: {guard}: the text about to be posted to a public repo holds private detail to redact ({changes}), and the command is too tangled to rewrite safely: the same text stands outside what is posted, part of what is posted cannot be read, or this Claude Code cannot rewrite a call. Make the substitutions by hand, writing each replacement where its term was, and resend. To post without the check, {to_private}.
-pt_file_redact: {guard}: a file in the post ({files}) holds private detail to redact ({changes}), including a home directory, a hostname or an address, or a term of your redacted terms file. A redaction rewrites the call, never a file's contents. Make the substitutions in the file, then repeat the post, or post the text inline. To post without the check, {to_private}.
-pt_hits: {guard}: the text about to be posted to a public repo contains blocked term(s): {hits}. Private detail does not go on public GitHub, ever -- it stays in GitHub's history. Either {to_private} and link it from here, or rewrite the body without the term. Do not paraphrase it into something recognisable.
+pt_by_hand: {guard}: the text about to be posted to a public repo holds private detail to redact, given here by its line in your redacted terms file and what to write instead ({changes}), and the command is too tangled to rewrite safely: the same text stands outside what is posted, part of what is posted cannot be read, or this Claude Code cannot rewrite a call. Make the substitutions by hand, writing each replacement where its term was, and resend. To post without the check, {to_private}.
+pt_file_redact: {guard}: a file in the post ({files}) holds private detail to redact, such as a home directory, a hostname or an address, given here by its line in your redacted terms file and what to write instead ({changes}). A redaction rewrites the call, never a file's contents. Make the substitutions in the file, then repeat the post, or post the text inline. To post without the check, {to_private}.
+pt_hits: {guard}: the text about to be posted to a public repo contains blocked term(s), given here by their line in your blocked terms file: {hits}. Open the file at that line to see the term. Private detail does not go on public GitHub, ever -- it stays in GitHub's history. Either {to_private} and link it from here, or rewrite the body without the term. Do not paraphrase it into something recognisable.
 ```
 
 ## rd
@@ -425,7 +432,8 @@ symlink_out: `{what} {raw}` is blocked: {abs_} resolves through a symlink to {ph
 ## syntax
 
 ```
-syntax_check_crashed: require-well-formed: crashed ({kind}: {err}), so nothing can tell whether this command is broken, and it did not run. The bug is in languette, so rewriting the command will not help. Tell the user, who can turn this check off until it is fixed: languette config require_well_formed=false
+syntax_check_backed_up: require-well-formed: crashed ({kind}: {err}), but its backup reads this command as well formed, so it may go ahead. The bug is in languette, not in the command: tell the user.
+syntax_check_crashed: require-well-formed: crashed ({kind}: {err}), and its backup could not read this command either, so nothing can tell whether it is broken, and it did not run. The bug is in languette, so rewriting the command will not help. Tell the user, who can turn this check off until it is fixed: languette config require_well_formed=false
 ```
 
 ## too
