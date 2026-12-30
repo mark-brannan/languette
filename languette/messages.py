@@ -83,9 +83,22 @@ MESSAGES = {
         "{guards}: crashed ({kind}: {err}), so this call was not checked for what it guards against. The bug is in "
         "languette, not in the call, which may go ahead. Check yourself what it changes."
     ),
+    "syntax_check_backed_up": (
+        "require-well-formed: crashed ({kind}: {err}), but its backup reads this command as well formed, so it may go "
+        "ahead. The bug is in languette, not in the command: tell the user."
+    ),
+    "backup_timed_out": (
+        "require-well-formed: crashed ({kind}: {err}), and its backup did not finish ({why}), so nothing checked whether "
+        "this command is broken. It may go ahead. The crash is a bug in languette, not in the command: tell the user."
+    ),
+    "backup_refused": (
+        "require-well-formed: crashed ({kind}: {err}), and its backup says this command is broken ({why}). Nothing "
+        "ran. If part of it is meant as plain text, quote or escape it; otherwise fix it and run it again. The crash "
+        "is a bug in languette: tell the user"
+    ),
     "syntax_check_crashed": (
-        "require-well-formed: crashed ({kind}: {err}), so nothing can tell whether this command is broken, and it did "
-        "not run. The bug is in languette, so rewriting the command will not help. Tell the user, who can turn this "
+        "require-well-formed: crashed ({kind}: {err}), and its backup could not read this command either, so nothing "
+        "can tell whether it is broken, and it did not run. The bug is in languette, so rewriting the command will not help. Tell the user, who can turn this "
         "check off until it is fixed: languette config require_well_formed=false"
     ),
     "user_config_nowhere": "neither $HOME nor $XDG_CONFIG_HOME is set, so the user's {name} cannot be looked for: a gate that cannot look fails closed",
