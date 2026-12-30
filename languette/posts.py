@@ -15,11 +15,14 @@ directory in every spelling to `~`, this machine's name and LAN or tailnet
 names to `<host>`, private addresses to `<private-ip>`. No file redacts
 nothing. A term the command also holds outside
 the posted text, or inside a file's contents, which a redaction cannot reach,
-is a deny with the fix in the reason.
+is a deny with the fix in the reason: the pair's line in the file and its put.
 
 Hard block: a hit on a term from blocked_terms_file denies the whole post; the
-reason names the terms that hit and each term's message. It reads the text as
-written, before any redaction. No file, no hard block.
+reason names the file, the line of each term that hit and its message. It reads
+the text as written, before any redaction. No file, no hard block.
+
+No deny prints a term it matched: a reason is kept in a transcript, and in CI in
+a log anyone may read. The agent opens the file at the line to see the term.
 
 Both files are one tab-separated format: find, put, comment, an optional
 header row, `#` comments, case-insensitive plain text or a regular expression
@@ -398,6 +401,19 @@ def _changes(texts, applied):
     return ", ".join(dict.fromkeys(out))
 
 
+def _lines(kind, found, env, hide):
+    """The found terms by where they are, never by what they are: the kind's file, then each
+    one's line with its put (redacted) or its message (blocked). hide takes any term out of
+    the path and the messages, which are the user's own words."""
+    out = []
+    for t in found:
+        if kind == "redacted":
+            out.append(f"line {t.line} -> `{terms.DEFAULT_PUT if t.put is None else t.put}`")
+        else:
+            out.append(f"line {t.line}" + (f" ({hide(t.put)})" if t.put else ""))
+    return f"{hide(terms.where(kind, env)[0])} " + ", ".join(out)
+
+
 def terms_init(doc, guard, found):
     """The `terms-init` handler, on SessionStart: the default redacted terms file is written
     where none is there. Not a verdict: the plugin path has no `languette install`, so the
@@ -458,6 +474,9 @@ def check(doc):
         return refused
     applied = terms.pairs(mine)
 
+    def hide(text):
+        return terms.shown(text, applied, blocked)
+
     # Text the hard block cannot see passes with a note; what it can see is still judged.
     gate, notes = any(t.rx for t in blocked), []
     unseen = next((v for k, v in meta if k == "UNSEEN"), None)
@@ -514,16 +533,17 @@ def check(doc):
     note = context(say("notes", notes="\n\n".join(notes))) if gate and notes else None
 
     # The hard block reads the text as written, before any redaction.
-    found = terms.hits(text_cmd + text_file, blocked)
+    found = terms.matching([text_cmd + text_file], blocked)
     if found:
-        return deny(say("pt_hits", guard=NAME, hits=terms.named(found), to_private=TO_PRIVATE))
+        return deny(say("pt_hits", guard=NAME, hits=_lines("blocked", found, env, hide), to_private=TO_PRIVATE))
 
     posted = _strings(ti) if tool != "Bash" else [v for k, v in meta if k in ("T", "HDTXT")]
     if not any(terms.redact(v, applied) != v for v in posted + [text_file]):
         return note
     # A redaction rewrites the call, never a file's contents.
     if terms.redact(text_file, applied) != text_file:
-        return deny(say("pt_file_redact", guard=NAME, files=", ".join(files), changes=_changes([text_file], applied),
+        return deny(say("pt_file_redact", guard=NAME, files=hide(", ".join(files)),
+                        changes=_lines("redacted", terms.matching([text_file], applied), env, hide),
                         to_private=TO_PRIVATE))
     if tool != "Bash":
         return allow(say("pt_redacted", guard=NAME, changes=_changes(posted, applied)),
@@ -531,7 +551,8 @@ def check(doc):
     # Beside text the hook could not read, a rewrite cannot be shown complete.
     new = None if note else _rewrite_posted(doc, ti["command"], meta, applied)
     if new is None:
-        return deny(say("pt_by_hand", guard=NAME, changes=_changes(posted, applied), to_private=TO_PRIVATE))
+        return deny(say("pt_by_hand", guard=NAME, to_private=TO_PRIVATE,
+                        changes=_lines("redacted", terms.matching(posted, applied), env, hide)))
     return allow(say("pt_redacted", guard=NAME, changes=_changes(posted, applied)), {**ti, "command": new})
 
 
