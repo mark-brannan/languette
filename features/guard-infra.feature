@@ -133,6 +133,47 @@ Feature: guard-infra
         | command                                                        | note                                          |
         | aws s3 rm s3://b --recursive --exclude "*.txt"                 | with filters                                  |
 
+  Rule: apply and destroy each have their own setting, on unless it is exactly "false"
+
+    Scenario Outline: a control's own setting, off, lets its commands through
+      Given <setting> is "false"
+      When the agent runs `<command>`
+      Then the guard is silent
+
+      Examples:
+        | setting                                  | command                             |
+        | CLAUDE_PLUGIN_OPTION_GUARD_INFRA_APPLY   | terraform apply -auto-approve       |
+        | CLAUDE_PLUGIN_OPTION_GUARD_INFRA_APPLY   | terragrunt apply-all -auto-approve  |
+        | CLAUDE_PLUGIN_OPTION_GUARD_INFRA_APPLY   | pulumi up --yes                     |
+        | CLAUDE_PLUGIN_OPTION_GUARD_INFRA_APPLY   | cdk deploy --require-approval never |
+        | CLAUDE_PLUGIN_OPTION_GUARD_INFRA_DESTROY | terraform destroy                   |
+        | CLAUDE_PLUGIN_OPTION_GUARD_INFRA_DESTROY | kubectl delete namespace prod       |
+
+    Scenario Outline: a control's own setting, at any other value, denies its commands
+      Given <setting> is "<value>"
+      When the agent runs `<command>`
+      Then the guard denies
+
+      Examples:
+        | setting                                  | value | command                       |
+        | CLAUDE_PLUGIN_OPTION_GUARD_INFRA_APPLY   | true  | terraform apply -auto-approve |
+        | CLAUDE_PLUGIN_OPTION_GUARD_INFRA_APPLY   |       | terraform apply -auto-approve |
+        | CLAUDE_PLUGIN_OPTION_GUARD_INFRA_DESTROY | true  | terraform destroy             |
+        | CLAUDE_PLUGIN_OPTION_GUARD_INFRA_DESTROY | False | terraform destroy             |
+
+    Scenario Outline: one control off leaves the other denying, in the same line too
+      Given <setting> is "false"
+      When the agent runs `<command>`
+      Then the guard denies, naming "(Setting: <other>.)"
+
+      Examples:
+        | setting                                  | command                                            | other               |
+        | CLAUDE_PLUGIN_OPTION_GUARD_INFRA_APPLY   | terraform destroy                                  | guard_infra_destroy |
+        | CLAUDE_PLUGIN_OPTION_GUARD_INFRA_APPLY   | terraform apply -destroy -auto-approve             | guard_infra_destroy |
+        | CLAUDE_PLUGIN_OPTION_GUARD_INFRA_APPLY   | terraform apply -auto-approve && terraform destroy | guard_infra_destroy |
+        | CLAUDE_PLUGIN_OPTION_GUARD_INFRA_DESTROY | terraform apply -auto-approve                      | guard_infra_apply   |
+        | CLAUDE_PLUGIN_OPTION_GUARD_INFRA_DESTROY | terraform destroy; pulumi up --yes                 | guard_infra_apply   |
+
   Rule: plans, previews, reads and help pass
 
     Scenario Outline: a command that only looks, plans or previews is silent

@@ -294,7 +294,10 @@ anything else runs it, so a misconfiguration cannot open the gate.
 An opt-in guard is the reverse: it runs only when its setting is exactly
 `true`, so a misconfiguration leaves it off. The two controls of
 `guard-worktrees`, `guard_worktrees_checkout_home` and
-`guard_worktrees_foreign`, are each on unless set to `false`.
+`guard_worktrees_foreign`, are each on unless set to `false`. So are the two
+of `guard-infra`: `guard_infra_apply` (`terraform apply -auto-approve`,
+`pulumi up --yes`, `cdk deploy --require-approval never`) and
+`guard_infra_destroy` (everything else it guards).
 
 ### One setting per `guard-git-work-loss` rule
 
