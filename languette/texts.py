@@ -246,12 +246,12 @@ def cmd_index(s, a, b, cmd, nested, parents=None, prose=PROSE, wraps=WRAP, numbe
     return None
 
 
-def segments(doc, prose=PROSE):
+def segments(doc, prose=PROSE, texts=None):
     """([(scan, a, b, nested)] for each non-empty segment of every text the
     command runs, whether any text holds a LOOP word): what a guard that spends
-    one yes per run walks."""
+    one yes per run walks. `texts` stands in for the Document's own (Bodies.texts)."""
     out, loop = [], False
-    for t, nested in doc.texts(prose):
+    for t, nested in doc.texts(prose) if texts is None else texts:
         s = doc.scan(t)
         loop = loop or any(k == "w" and w in LOOP for k, w in zip(s.k, s.w))
         out += [(s, a, b, nested) for a, b in s.segments() if a <= b]
