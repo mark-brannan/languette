@@ -46,6 +46,10 @@ variable (`terraform $ACTION`), in a config file (cdk.json's requireApproval),
 or applying a saved plan (`terraform apply plan.tfplan`); nor oc, helmfile,
 docker, ansible or a database's DROP.
 
+Two controls, each skipped only when its own setting is exactly `false`:
+guard_infra_apply for the rules of an unreviewed apply (terraform-apply,
+pulumi-up, cdk-deploy), guard_infra_destroy for every other rule.
+
 In dontAsk, where AskUserQuestion is denied unseen, the deny leaves the run to
 the user instead of sending the agent to ask.
 """
@@ -55,7 +59,12 @@ import re
 from languette import scan as sw
 from languette.messages import say
 from languette.secrets import quote
-from languette.verdict import approve, bound, deny, no_approver
+from languette.verdict import approve, bound, deny, no_approver, option_key
+
+# Each control's own switch, off only when exactly "false".
+APPLY = "CLAUDE_PLUGIN_OPTION_GUARD_INFRA_APPLY"
+DESTROY = "CLAUDE_PLUGIN_OPTION_GUARD_INFRA_DESTROY"
+APPLIES = frozenset(("terraform-apply", "pulumi-up", "cdk-deploy"))
 
 # id -> (approve_label, what it does, cost, what to run instead). {tool} is the
 # command word as written (terraform or tofu).
@@ -277,9 +286,15 @@ def _candidates(s, g, b, nested):
     return [i for i in range(g, b + 1) if s.k[i] == "w" and _TOOL.search(s.w[i])]
 
 
+def _switch(rule):
+    """The environment variable of the control `rule` belongs to."""
+    return APPLY if rule in APPLIES else DESTROY
+
+
 def _runs(doc):
     """({rule: [tool name per run]}, whether the command has a loop word). A
-    segment is one run of at most one rule."""
+    segment is one run of at most one rule; a rule whose control is off is left out."""
+    env = doc.env or {}
     found, (segs, loop) = {}, sw.segments(doc, sw.PROSE_PROCESS)
     for s, a, b, nested in segs:
         g = sw.cmd_index(s, a, b, _ANY, nested, prose=sw.PROSE_PROCESS)
@@ -288,7 +303,8 @@ def _runs(doc):
         for i in _candidates(s, g, b, nested):
             rule = _judge(s.w[i], s.w[i + 1:b + 1])
             if rule:
-                found.setdefault(rule, []).append(_name(s.w[i]))
+                if env.get(_switch(rule)) != "false":
+                    found.setdefault(rule, []).append(_name(s.w[i]))
                 break
     return found, loop
 
@@ -328,11 +344,12 @@ def approval(doc, guard, found):
         if have >= n:
             continue
         if alone:
-            parts.append(say("infra_unattended", cmd=shown, what=what, rule=r, cost=cost,
-                             instead=instead.format(tool=found[r][0]), nobody=alone[0]))
-            continue
-        parts.append(say("infra_need", cmd=shown, what=what, rule=r,
-                         times=(say("infra_times", n=n, have=have) if n > 1 else ""),
-                         cost=cost, instead=instead.format(tool=found[r][0]), label=label))
+            why = say("infra_unattended", cmd=shown, what=what, rule=r, cost=cost,
+                      instead=instead.format(tool=found[r][0]), nobody=alone[0])
+        else:
+            why = say("infra_need", cmd=shown, what=what, rule=r,
+                      times=(say("infra_times", n=n, have=have) if n > 1 else ""),
+                      cost=cost, instead=instead.format(tool=found[r][0]), label=label)
+        parts.append(say("switched", why=why, switch=option_key(_switch(r))))
     parts.append(alone[1] if alone else say("ask_way"))
     return deny(say("judged", guard=guard, why="\n\n".join(parts)))

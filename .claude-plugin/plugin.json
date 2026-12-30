@@ -173,6 +173,18 @@
       "description": "Deny terraform, terragrunt, pulumi, cdk, aws, gcloud, az, kubectl and helm commands that destroy infrastructure or apply without review until the user approves that one run through AskUserQuestion. Plans, previews and dry runs pass. Leave on unless you want those commands through unasked.",
       "default": true
     },
+    "guard_infra_apply": {
+      "type": "boolean",
+      "title": "Guard infra: control for applying without review",
+      "description": "Covers terraform, tofu and terragrunt apply -auto-approve, pulumi up --yes and cdk deploy --require-approval never. On by default; applies only when guard_infra is on. Set false to let these through and keep the destroy control.",
+      "default": true
+    },
+    "guard_infra_destroy": {
+      "type": "boolean",
+      "title": "Guard infra: control for destroying",
+      "description": "Covers terraform destroy, kubectl delete and every other destroy, delete or uninstall guard_infra knows. On by default; applies only when guard_infra is on. Set false to let these through and keep the apply control.",
+      "default": true
+    },
     "guard_github_issues": {
       "type": "boolean",
       "title": "One issue create, transfer or delete per turn",

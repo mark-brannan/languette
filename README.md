@@ -292,9 +292,9 @@ Changing an option later, outside the installer, is `languette config`: alone it
 A guard is skipped only when its setting is exactly `false`. Unset, empty or
 anything else runs it, so a misconfiguration cannot open the gate.
 An opt-in guard is the reverse: it runs only when its setting is exactly
-`true`, so a misconfiguration leaves it off. The two controls of
-`guard-worktrees`, `guard_worktrees_checkout_home` and
-`guard_worktrees_foreign`, are each on unless set to `false`.
+`true`, so a misconfiguration leaves it off. Two guards have two controls,
+each on unless set to `false`: `guard_worktrees_checkout_home` and `guard_worktrees_foreign`;
+`guard_infra_apply` (an apply nobody reviewed) and `guard_infra_destroy`.
 
 ### One setting per `guard-git-work-loss` rule
 
