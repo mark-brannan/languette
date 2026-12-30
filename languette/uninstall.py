@@ -65,7 +65,8 @@ def left_files(cwd):
     state = env.get("XDG_STATE_HOME") or os.path.join(env["HOME"], ".local", "state")
     records = os.path.join(state, "languette", RECORDS)
     found = [terms.where(kind, env)[0] for kind in terms.KINDS]
-    found += [paths.user_config(env, name) for name in ("ask-first.json", "deny-always.json")]
+    from languette.loaders import USER_FILES
+    found += [paths.user_config(env, name) for name in USER_FILES]
     found += [records, records + ".1"]
     lines = [host.tilde(p) for p in found if p and os.path.lexists(p)]
     transcripts = host.config_dir() / "projects"
