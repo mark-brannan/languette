@@ -371,9 +371,8 @@ would have asked, so it restates the call and you see no prompt. A call only
 you can approve is then yours to run, and one with no command, such as an MCP
 post, can't be made.
 
-`record_decisions`, off by default, keeps every verdict, with its command (secrets
-masked), the guards that decided it, the folder, the languette version, the permission
-mode and the time it took, in `$XDG_STATE_HOME/languette/decisions.jsonl`, readable only by you.
+`record_decisions`, off by default, keeps every verdict in `$XDG_STATE_HOME/languette/decisions.jsonl`,
+readable only by you: the command, secrets masked, its folder, and which guards decided and why.
 
 ## Privacy and support
 
