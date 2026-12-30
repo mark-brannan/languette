@@ -187,14 +187,22 @@ def test_only_the_findings_that_decided_are_kept():
                               {"additionalContext": "n"}, {"spend": [["approvals", {}]]})
     every = [("d", deny, False), ("a", ask, False), ("c", note, False), ("s", spent, False), ("n", None, False)]
 
-    def names(verdict, *without):
-        return [n for n, _, _ in record.deciding([f for f in every if f[0] not in without], verdict)]
+    def names(verdict, *without, **kw):
+        return [n for n, _, _ in record.deciding([f for f in every if f[0] not in without], verdict, **kw)]
     assert names("deny") == ["d"]
-    assert names("deny", "d") == ["a"]             # a mode or the asks option denied the ask
-    assert names("deny", "d", "a") == ["s"]        # the approval was lost to a parallel call
+    assert names("deny", "d", asks_denied=True) == ["a"]   # a mode or the asks option denied the ask
+    assert names("deny", "d") == ["s"]             # the approval was lost to a parallel call, not the ask
     assert names("ask", "d") == ["a"]
     assert names("context", "d", "a") == ["c"]
     assert names("silent", "d", "a", "c") == []
+
+
+@pytest.mark.parametrize("option, want", [("deny", ["a"]), ("prompt", ["s"])])
+def test_the_asks_option_says_whether_an_ask_or_a_lost_spend_denied(tmp_path, option, want):
+    env = {**_env(tmp_path), "CLAUDE_PLUGIN_OPTION_ASKS": option}
+    doc = Document(json.loads(_payload("ls", permission_mode="default")), env)
+    found = [("a", {"permissionDecision": "ask"}, False), ("s", {"spend": [["approvals", {}]]}, False)]
+    assert [f["guard"] for f in record.build(doc, None, found, "deny")["findings"]] == want
 
 
 def test_the_line_says_which_languette_judged_and_how_long_it_took(tmp_path):

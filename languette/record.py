@@ -32,7 +32,7 @@ import time
 
 from languette import scan, secrets
 from languette.secrets import MASK, MIN_MASKED, mask  # noqa: F401 -- the record's masking lives with the detector
-from languette.verdict import SPEND
+from languette.verdict import ASKS, SPEND, denies_asks
 
 VERSION = 2
 ON = "CLAUDE_PLUGIN_OPTION_RECORD_DECISIONS"
@@ -55,11 +55,11 @@ def _decision(r):
     return r.get("permissionDecision") or ("context" if r.get("additionalContext") else "none")
 
 
-def deciding(findings, verdict):
+def deciding(findings, verdict, asks_denied=False):
     """The findings the verdict came from: those that ask for it. A deny no guard asked for
-    came from the asks (a mode or the asks option denies them), or else from the approvals
-    that could not be spent. A silent call has none."""
-    for kind in ("deny", "ask") if verdict == "deny" else (verdict,):
+    came from the asks where they are denied (verdict.denies_asks), or else from what could
+    not be spent (run._spend), whatever another guard asked. A silent call has none."""
+    for kind in ("deny", "ask") if verdict == "deny" and asks_denied else (verdict,):
         found = [f for f in findings if _decision(f[1]) == kind]
         if found:
             return found
@@ -140,6 +140,7 @@ def build(doc, only, findings, verdict, clock=time.time, extra=(), version=None,
             rec["command"] = {"text": text, "masked": n, "programs": progs}
     elif raw and ti is not None:
         rec["input"] = ti
-    rec["findings"] = [_finding(g, r, crashed, raw, extra) for g, r, crashed in deciding(findings, verdict)]
+    decided = deciding(findings, verdict, denies_asks(doc.mode, doc.env.get(ASKS)))
+    rec["findings"] = [_finding(g, r, crashed, raw, extra) for g, r, crashed in decided]
     rec["verdict"] = verdict
     return rec
