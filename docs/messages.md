@@ -479,6 +479,14 @@ unreadable_file: cannot be read ({err})
 user_config_nowhere: neither $HOME nor $XDG_CONFIG_HOME is set, so the user's {name} cannot be looked for: a gate that cannot look fails closed
 ```
 
+## versioned
+
+```
+versioned: {why}
+    
+    languette {version}
+```
+
 ## wl
 
 ```
