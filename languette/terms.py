@@ -35,6 +35,7 @@ from languette.verdict import Need
 KINDS = {"redacted": ("redacted_terms_file", "redacted-terms.tsv", "put", "CLAUDE_PLUGIN_OPTION_REDACTED_TERMS_FILE"),
          "blocked": ("blocked_terms_file", "blocked-terms.tsv", "message", "CLAUDE_PLUGIN_OPTION_BLOCKED_TERMS_FILE")}
 DEFAULT_PUT = "<redacted>"
+BLOCKED = "<blocked term>"                          # what stands for one where a deny would print it
 DEFAULTS = os.path.join(os.path.dirname(__file__), "rules", "redacted-terms.tsv")
 
 
@@ -49,9 +50,9 @@ TAG = re.compile(r"^default:(?P<name>[\w-]+)(?:@(?P<version>[0-9a-f]+))?(?=\s|$)
 # A default's line, active or commented out, split into its columns.
 _LINE = re.compile(r"^(?P<off>#\s*)?(?P<find>[^\t]*)\t(?P<put>[^\t]*)\t(?P<comment>default:[^\t]*)$")
 
-# find: as written; put: its second column or None; rx: compiled, None for a skipped line;
+# line: its number in the file; find: as written; put: its second column or None; rx: compiled, None for a skipped line;
 # name: what a hit is called, a plain find with its $NAMEs filled.
-Term = namedtuple("Term", "find put rx is_re name")
+Term = namedtuple("Term", "line find put rx is_re name")
 # One default entry's line: the find, the put, what its comment says after the tag.
 Default = namedtuple("Default", "find put about")
 
@@ -126,7 +127,7 @@ def entries(text, kind, env):
             yield n, line, BadTerms(n, why, is_re)
             continue
         rx = re.compile(pattern if is_re else re.escape(pattern), re.I)
-        yield n, line, Term(find, put, None if unset else rx, is_re, pattern)
+        yield n, line, Term(n, find, put, None if unset else rx, is_re, pattern)
 
 
 def parse(text, kind, env):
@@ -186,9 +187,23 @@ def redact(text, applied, esc=None):
     return text
 
 
+def shown(text, applied, blocked):
+    """text as a deny may print it: the redacted pairs applied, and each blocked term out."""
+    text = redact(text, applied)
+    for t in blocked:
+        text = t.rx.sub(BLOCKED, text) if t.rx else text
+    return text
+
+
+def matching(texts, terms):
+    """The Terms any of the texts holds, in file order."""
+    return [t for t in terms if t.rx and any(t.rx.search(text) for text in texts)]
+
+
 def hits(text, terms):
     """[(name, message or None)] for each blocked term the text holds, in file order: the
-    term as written, or for a `re:` find the text it matched."""
+    term as written, or for a `re:` find the text it matched. For the user's own terminal
+    (`languette doctor --redact`); a deny is logged, so it gives the lines of matching()."""
     out = []
     for t in terms:
         m = t.rx and t.rx.search(text)
@@ -215,7 +230,7 @@ def why_not(e):
 
 
 def named(found):
-    """hits() as the deny and the doctor say them: `term (message)`, comma-separated."""
+    """hits() as the doctor says them: `term (message)`, comma-separated."""
     return ", ".join(name + (f" ({message})" if message else "") for name, message in found)
 
 

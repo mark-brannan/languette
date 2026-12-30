@@ -60,7 +60,10 @@ Feature: guard-private-terms
   --body-file, --comment-file, -F, --input and `-F key=@file`, never the path
   itself, which is read, not posted. A value built from `$(...)` or an unfed
   `$VAR` is refused, not scanned around. Matching is case-insensitive plain
-  text; the reason names the terms that hit and nothing around them. A
+  text; the reason names the file and the line of each term that hit, never
+  the term: a reason is kept in a transcript, and in CI in a log anyone may
+  read. A term inside a message, or in a path the reason prints, is taken out
+  of it. The doctor's --redact, run by hand, still names the term. A
   --body-file path is read as the shell would read it, `~`, `.` and `..`
   included, after replaying what the command does before the gh (a cd, an
   assignment).
@@ -70,8 +73,8 @@ Feature: guard-private-terms
   outside the posted text is a denial, since a text match cannot tell which
   copy is posted, and so is a Claude Code version whose PreToolUse hooks
   cannot rewrite the call; either reason names the substitution to make by
-  hand. A term inside a file's contents (--body-file) is out of the
-  redaction's reach: it stays a denial with the fix in the reason. Open:
+  hand, by its line in the file. A term inside a file's contents
+  (--body-file) is out of the redaction's reach: it stays a denial with the fix in the reason. Open:
   whether that file case should deny, pass or be handled another way.
 
   The target repo is --repo/-R, GH_REPO=, a positional issue or PR URL or
@@ -117,22 +120,22 @@ Feature: guard-private-terms
       gateway.home.example
       """
 
-  Scenario Outline: a term in the posted text is denied, naming the term
+  Scenario Outline: a term in the posted text is denied, naming its line in the list
     When the agent runs `<command>`
-    Then the guard denies, naming "<term>"
+    Then the guard denies, naming "<line>"
 
     @also_guard-signed-comments
     Examples:
-      | command                                                         | term                 |
-      | gh pr comment 12 -R o/r --body="host is gateway.home.example"   | gateway.home.example |
+      | command                                                         | line                 |
+      | gh pr comment 12 -R o/r --body="host is gateway.home.example"   | line 3               |
 
     @also_guard-github-issues
     Examples:
-      | command                                                         | term                 |
-      | gh issue create -R o/r -t t -b "seen on Wanderlust last night"  | Wanderlust           |
-      | gh issue create -R o/r -t "WANDERLUST: AIS drops" -b b          | Wanderlust           |
-      | sh -c 'gh issue create -R o/r -t t -b "on Wanderlust"'          | Wanderlust           |
-      | gh api repos/o/r/issues -f title=t -f body=Wanderlust           | Wanderlust           |
+      | command                                                         | line                 |
+      | gh issue create -R o/r -t t -b "seen on Wanderlust last night"  | line 2               |
+      | gh issue create -R o/r -t "WANDERLUST: AIS drops" -b b          | line 2               |
+      | sh -c 'gh issue create -R o/r -t t -b "on Wanderlust"'          | line 2               |
+      | gh api repos/o/r/issues -f title=t -f body=Wanderlust           | line 2               |
 
   Scenario Outline: text with no term, a read, or a command that posts nothing is silent
     When the agent runs `<command>`
@@ -162,7 +165,7 @@ Feature: guard-private-terms
       ssh to gateway.home.example
       EOF
       """
-    Then the guard denies, naming "gateway.home.example"
+    Then the guard denies, naming "line 3"
 
   @also_guard-github-issues
   Scenario: a term in the file named by --body-file is denied, one only in its path is not
@@ -176,7 +179,7 @@ Feature: guard-private-terms
       nothing private here
       """
     When the agent runs `gh issue create -R o/r -t t --body-file {PROJ}/body.md`
-    Then the guard denies, naming "Wanderlust"
+    Then the guard denies, naming "line 2"
     When the agent runs `gh issue create -R o/r -t t --body-file {PROJ}/Wanderlust/clean.md`
     Then the guard is silent
 
@@ -191,12 +194,12 @@ Feature: guard-private-terms
   @also_guard-github-issues
   Scenario: with private_repos unset, every repo is scanned
     When the agent runs `gh issue create -R you/notes -t t -b "Wanderlust"`
-    Then the guard denies, naming "Wanderlust"
+    Then the guard denies, naming "line 2"
 
   Scenario Outline: a positional target or a graphql mutation is scanned against its own repo
     Given CLAUDE_PLUGIN_OPTION_PRIVATE_REPOS is "you/notes"
     When the agent runs `<command>`
-    Then the guard denies, naming "Wanderlust"
+    Then the guard denies, naming "line 2"
 
     @also_guard-signed-comments
     Examples:
@@ -219,16 +222,16 @@ Feature: guard-private-terms
       {"query": "mutation($b: String!) { addComment(input:{body:$b}) { clientMutationId } }", "variables": {"b": "seen aboard Wanderlust"}}
       """
     When the agent runs `gh api graphql -F query=@{PROJ}/q.graphql`
-    Then the guard denies, naming "Wanderlust"
+    Then the guard denies, naming "line 2"
     When the agent runs `gh api graphql --input {PROJ}/q.json`
-    Then the guard denies, naming "Wanderlust"
+    Then the guard denies, naming "line 2"
     When the agent runs:
       """
       gh api graphql --input - <<'EOF'
       {"query": "mutation($b: String!) { addComment(input:{body:$b}) { clientMutationId } }", "variables": {"b": "seen aboard Wanderlust"}}
       EOF
       """
-    Then the guard denies, naming "Wanderlust"
+    Then the guard denies, naming "line 2"
     When the agent runs:
       """
       gh api graphql --input - <<'EOF'
@@ -249,18 +252,18 @@ Feature: guard-private-terms
 
     Examples:
       | command                                                                     | verdict                    |
-      | glab mr create -R g/p -t t -d "seen on Wanderlust"                          | denies, naming "Wanderlust" |
-      | glab mr update 4 -R g/p --title="WANDERLUST: AIS drops"                     | denies, naming "Wanderlust" |
-      | glab mr note create 4 -R g/p -m "ssh to gateway.home.example"               | denies, naming "gateway.home.example" |
-      | glab mr comment 4 -R g/p --message Wanderlust                               | denies, naming "Wanderlust" |
-      | glab issue note 3 -R g/s/p -mWanderlust                                     | denies, naming "Wanderlust" |
-      | glab issue update 3 -R g/p -l Wanderlust                                    | denies, naming "Wanderlust" |
-      | glab mr merge 4 -R g/p --squash-message "from Wanderlust"                   | denies, naming "Wanderlust" |
-      | glab mr accept 4 -R g/p -d -m Wanderlust                                    | denies, naming "Wanderlust" |
-      | GITLAB_REPO=g/p glab mr note 4 -m Wanderlust                                | denies, naming "Wanderlust" |
-      | glab issue note https://gitlab.com/g/p/-/issues/3 -m Wanderlust             | denies, naming "Wanderlust" |
-      | glab api projects/g%2Fp/merge_requests/4/notes -f body=Wanderlust           | denies, naming "Wanderlust" |
-      | glab api graphql -f query='mutation { createNote(input:{noteableId:"x",body:"Wanderlust"}) { errors } }' | denies, naming "Wanderlust" |
+      | glab mr create -R g/p -t t -d "seen on Wanderlust"                          | denies, naming "line 2"     |
+      | glab mr update 4 -R g/p --title="WANDERLUST: AIS drops"                     | denies, naming "line 2"     |
+      | glab mr note create 4 -R g/p -m "ssh to gateway.home.example"               | denies, naming "line 3"               |
+      | glab mr comment 4 -R g/p --message Wanderlust                               | denies, naming "line 2"     |
+      | glab issue note 3 -R g/s/p -mWanderlust                                     | denies, naming "line 2"     |
+      | glab issue update 3 -R g/p -l Wanderlust                                    | denies, naming "line 2"     |
+      | glab mr merge 4 -R g/p --squash-message "from Wanderlust"                   | denies, naming "line 2"     |
+      | glab mr accept 4 -R g/p -d -m Wanderlust                                    | denies, naming "line 2"     |
+      | GITLAB_REPO=g/p glab mr note 4 -m Wanderlust                                | denies, naming "line 2"     |
+      | glab issue note https://gitlab.com/g/p/-/issues/3 -m Wanderlust             | denies, naming "line 2"     |
+      | glab api projects/g%2Fp/merge_requests/4/notes -f body=Wanderlust           | denies, naming "line 2"     |
+      | glab api graphql -f query='mutation { createNote(input:{noteableId:"x",body:"Wanderlust"}) { errors } }' | denies, naming "line 2"     |
       | glab mr note 4 -R grp/sub/scratch -m Wanderlust                             | is silent                  |
       | glab issue note https://gitlab.example.com/grp/sub/scratch/-/issues/3 -m Wanderlust | is silent          |
       | glab api projects/grp%2Fsub%2Fscratch/issues/3/notes -f body=Wanderlust     | is silent                  |
@@ -427,21 +430,35 @@ Feature: guard-private-terms
     Then the guard allows, rewriting the --body to the fixture "bad-comment.redacted.md"
 
   @also_guard-signed-comments
-  Scenario: a blocked term in the fixture comment denies it whole, naming the term and its message
+  Scenario: a blocked term in the fixture comment denies it whole, naming the term's line and its message
     Given the redacted terms file is the fixture "redacted-terms.tsv"
     And the blocked terms file is the fixture "blocked-terms.tsv"
     When the agent posts the fixture "bad-comment.md" plus the line "Tested aboard Wanderlust, acct-4471." as the --body of `gh pr comment 3 -R o/r`
-    Then the guard denies, naming "Wanderlust"
+    Then the guard denies, naming "line 4"
     And the guard denies, naming "say \"the boat\""
-    And the guard denies, naming "acct-4471"
+    And the guard denies, naming "line 6"
+    And the guard denies, not naming "Wanderlust"
+    And the guard denies, not naming "acct-4471"
     And the guard denies, naming "the 44xx accounts are the client's"
 
   @also_guard-signed-comments
-  Scenario: a blocked term with no message is named alone
+  Scenario: a blocked term with no message is its line alone
     Given the blocked terms file is the fixture "blocked-terms.tsv"
     When the agent runs `gh pr comment 3 -R o/r -b "ssh gateway.home.example"`
-    Then the guard denies, naming "gateway.home.example"
+    Then the guard denies, naming "line 5"
     And the guard denies, not naming "say"
+
+  @also_guard-signed-comments
+  Scenario: the text a re: term matched, and a term inside a message, are not printed
+    Given the blocked terms file holds:
+      """
+      # names of boats
+      re:wander\w+{TAB}write "the boat", not Wanderlust
+      """
+    When the agent runs `gh pr comment 3 -R o/r -b "aboard Wanderlust"`
+    Then the guard denies, naming "line 2 (write \"the boat\", not <blocked term>)"
+    And the guard denies, not naming "Wanderlust"
+    And the guard denies, not naming "wander"
 
   # --- the redacted terms file: your own terms, beside the default entries -----------
 
@@ -493,7 +510,7 @@ Feature: guard-private-terms
       | file     | value     | verdict                                                                              |
       | redacted | zephyr-01 | allows, rewriting the command to `gh issue comment 3 -R o/r -b "seen on <redacted>"` |
       | redacted |           | is silent                                                                            |
-      | blocked  | zephyr-01 | denies, naming "zephyr-01"                                                           |
+      | blocked  | zephyr-01 | denies, naming "line 1"                                                              |
       | blocked  |           | is silent                                                                            |
 
   @also_guard-signed-comments
@@ -610,6 +627,8 @@ Feature: guard-private-terms
   Scenario: a path the command also uses outside the posted text is a denial, not a guess at which is posted
     When the agent runs `gh pr comment 3 -R o/r --body "{HOME}/x" && cd {HOME}/x`
     Then the guard denies, naming "by hand"
+    And the guard denies, naming "-> `~`"
+    And the guard denies, not naming "{HOME}"
 
   @also_guard-signed-comments
   Scenario: a body that repeats an earlier cd path is a denial too
@@ -710,7 +729,7 @@ Feature: guard-private-terms
       """
     And CLAUDE_PLUGIN_OPTION_BLOCKED_TERMS_FILE is "<option>"
     When the agent runs `gh issue create -R o/r -t t -b "seen on Wanderlust"`
-    Then the guard denies, naming "Wanderlust"
+    Then the guard denies, naming "line 1"
 
     @also_guard-github-issues
     Examples:
@@ -729,7 +748,7 @@ Feature: guard-private-terms
       Wanderlust
       """
     When the agent runs `gh issue create -R o/r -t t -b "seen on Wanderlust"`
-    Then the guard denies, naming "Wanderlust"
+    Then the guard denies, naming "line 1"
     When the agent runs `gh issue create -R o/r -t t -b "all public"`
     Then the guard is silent
 
@@ -744,7 +763,7 @@ Feature: guard-private-terms
       Wanderlust
       """
     When the agent runs `gh issue create -R o/r -t t -b "seen on Wanderlust"`
-    Then the guard denies, naming "Wanderlust"
+    Then the guard denies, naming "line 1"
 
   @also_guard-github-issues
   Scenario: with the option unset and no file at the default path, no term is blocked
@@ -782,40 +801,41 @@ Feature: guard-private-terms
     # --- a term in the body, wherever it travels ----------------------------------
 
     @also_guard-github-issues
-    Scenario: the deny names the term and nothing around it
+    Scenario: the deny names the term's line, never the term or what is around it
       When the agent runs `gh issue create -R o/r -t "Log rotation" --body "seen on Wanderlust last night"`
-      Then the guard denies, naming "Wanderlust"
+      Then the guard denies, naming "line 3"
+      And the guard denies, not naming "Wanderlust"
       And the guard denies, not naming "last night"
       And the guard denies, naming "private_repos"
       And the guard denies, naming "rewrite the body"
 
     Scenario Outline: a term is found in whichever flag, spelling or position carries it
       When the agent runs `<command>`
-      Then the guard denies, naming "<term>"
+      Then the guard denies, naming "<line>"
 
       Examples:
-        | command                                                              | term                 |
-        | gh issue edit 3 -R o/r --body="host is gateway.home.example"         | gateway.home.example |
-        | make build && gh pr create -R o/r --title x --body "cf Wanderlust"   | Wanderlust           |
+        | command                                                              | line                 |
+        | gh issue edit 3 -R o/r --body="host is gateway.home.example"         | line 4               |
+        | make build && gh pr create -R o/r --title x --body "cf Wanderlust"   | line 3               |
 
       @also_guard-signed-comments
       Examples:
-        | command                                                              | term                 |
-        | gh pr comment 12 -R o/r -b"tested on Wanderlust"                     | Wanderlust           |
-        | gh pr review 9 -R o/r --approve --body "ok from acct-4471"           | acct-4471            |
-        | gh issue close 3 -R o/r -c "moved to Wanderlust log"                 | Wanderlust           |
+        | command                                                              | line                 |
+        | gh pr comment 12 -R o/r -b"tested on Wanderlust"                     | line 3               |
+        | gh pr review 9 -R o/r --approve --body "ok from acct-4471"           | line 5               |
+        | gh issue close 3 -R o/r -c "moved to Wanderlust log"                 | line 3               |
 
       Examples:
-        | command                                                              | term                 |
-        | gh pr merge 5 -R o/r --squash -b "tested on wanderlust"              | Wanderlust           |
+        | command                                                              | line                 |
+        | gh pr merge 5 -R o/r --squash -b "tested on wanderlust"              | line 3               |
 
       @also_guard-github-issues
       Examples:
-        | command                                                              | term                 |
-        | gh issue create -R o/r -t x -b Wander\\lust                          | Wanderlust           |
-        | gh issue create -R o/r -t x -b 'Wander'"lust"                        | Wanderlust           |
-        | gh issue create -R o/r -t x -b "ACCT-4471 again"                     | acct-4471            |
-        | gh issue create -R o/r -t x -b "WANDERLUST"                          | Wanderlust           |
+        | command                                                              | line                 |
+        | gh issue create -R o/r -t x -b Wander\\lust                          | line 3               |
+        | gh issue create -R o/r -t x -b 'Wander'"lust"                        | line 3               |
+        | gh issue create -R o/r -t x -b "ACCT-4471 again"                     | line 5               |
+        | gh issue create -R o/r -t x -b "WANDERLUST"                          | line 3               |
 
     @also_guard-github-issues
     Scenario: a term is found in the body a variable carries out of a heredoc
@@ -827,7 +847,7 @@ Feature: guard-private-terms
         )
         gh issue create -R o/r -t x -b "$body"
         """
-      Then the guard denies, naming "Wanderlust"
+      Then the guard denies, naming "line 3"
 
     @also_guard-github-issues
     Scenario: a dot in a term is a dot, not any character
@@ -900,7 +920,7 @@ Feature: guard-private-terms
     Scenario: with private_repos empty, nothing is private
       Given CLAUDE_PLUGIN_OPTION_PRIVATE_REPOS is ""
       When the agent runs `gh issue create -R you/notes -t x -b Wanderlust`
-      Then the guard denies, naming "Wanderlust"
+      Then the guard denies, naming "line 3"
 
     Scenario Outline: with no repo named, the origin of the working directory decides, unless the command moves
       Given a clone of "git@github.com:you/notes.git" at "{TMP}/private" on branch "main"
@@ -968,7 +988,7 @@ Feature: guard-private-terms
       And the remote of "{TMP}/w" is renamed to "fork"
       And the working directory is "{TMP}/w"
       When the agent runs `gh issue create -t x -b "aboard Wanderlust"`
-      Then the guard denies, naming "Wanderlust"
+      Then the guard denies, naming "line 3"
 
     @also_guard-github-issues
     Scenario: a remote gh was told to resolve to another repo leaves the target unknown, even with one remote
@@ -976,7 +996,7 @@ Feature: guard-private-terms
       And "{TMP}/w" has remote.origin.gh-resolved "other/public-repo"
       And the working directory is "{TMP}/w"
       When the agent runs `gh issue create -t x -b "aboard Wanderlust"`
-      Then the guard denies, naming "Wanderlust"
+      Then the guard denies, naming "line 3"
 
     # --- reads and clean text pass ------------------------------------------------
 
@@ -1051,7 +1071,7 @@ Feature: guard-private-terms
         EOF
         )"
         """
-      Then the guard denies, naming "Wanderlust"
+      Then the guard denies, naming "line 3"
 
     @also_guard-github-issues @also_guard-signed-comments
     Scenario: a variable fed by a clean heredoc is read, one fed by anything else passes with a note
@@ -1105,7 +1125,7 @@ Feature: guard-private-terms
         | command                                                      | verdict                      |
         | gh pr comment 3 -R o/r -b 'Fixed in `abc123`, see `make-lint`.' | is silent             |
         | gh pr comment 3 -R o/r -b "Fixed in `git rev-parse HEAD`"    | warns about "guard-private-terms: allowed, but unchecked" |
-        | gh pr comment 3 -R o/r -b 'Fixed on `Wanderlust`.'           | denies, naming "Wanderlust"  |
+        | gh pr comment 3 -R o/r -b 'Fixed on `Wanderlust`.'           | denies, naming "line 3"      |
 
       @also_guard-github-issues
       Examples:
@@ -1166,7 +1186,7 @@ Feature: guard-private-terms
         seen aboard Wanderlust
         """
       When the agent runs `gh issue comment 3 -R o/r --comment-file {PROJ}/comment-term.md`
-      Then the guard denies, naming "Wanderlust"
+      Then the guard denies, naming "line 3"
 
     # --- the home directory: a redaction job, until it is not one --------------
     # Open: a rewrite of the call cannot reach a file's contents, so for now the
@@ -1181,6 +1201,8 @@ Feature: guard-private-terms
         """
       When the agent runs `gh issue create -R o/r -t x --body-file {PROJ}/home-in-file.md`
       Then the guard denies, naming "home directory"
+      And the guard denies, naming "-> `~`"
+      And the guard denies, not naming "{HOME}"
 
     # A longer path that merely starts with $HOME is not $HOME: a plain replace
     # would corrupt it (~2 is a different user). Scar from an earlier review; the
@@ -1198,7 +1220,7 @@ Feature: guard-private-terms
     @also_guard-signed-comments
     Scenario: a term denies the whole post, even one the redaction would otherwise allow
       When the agent runs `gh issue comment 3 -R o/r -b 'seen aboard Wanderlust, path {HOME}/x'`
-      Then the guard denies, naming "Wanderlust"
+      Then the guard denies, naming "line 3"
 
     # --- the terms files ----------------------------------------------------------
 
@@ -1300,17 +1322,17 @@ Feature: guard-private-terms
 
       Examples:
         | cwd    | command                                                                     | verdict                     |
-        | {PROJ} | gh pr create -R o/r -t x -F body.md                                         | denies, naming "Wanderlust" |
+        | {PROJ} | gh pr create -R o/r -t x -F body.md                                         | denies, naming "line 1"     |
 
       @also_guard-signed-comments
       Examples:
         | cwd    | command                                                                     | verdict                     |
-        | {PROJ} | gh issue comment 4 -R o/r --body-file ~/pt-term.md                          | denies, naming "Wanderlust" |
+        | {PROJ} | gh issue comment 4 -R o/r --body-file ~/pt-term.md                          | denies, naming "line 1"     |
         | {PROJ} | gh issue comment 4 -R o/r --body-file=~/pt-term.md                          | warns about "guard-private-terms: allowed, but unchecked" |
         | {PROJ} | gh issue comment 4 -R o/r -F~/pt-term.md                                    | warns about "guard-private-terms: allowed, but unchecked" |
         | {PROJ} | gh issue comment 4 -R o/r --body-file "~/pt-term.md"                        | warns about "guard-private-terms: allowed, but unchecked" |
         | {PROJ} | gh api repos/o/r/issues/3/comments -F body=@~/pt-term.md                    | warns about "guard-private-terms: allowed, but unchecked" |
-        | {PROJ} | gh api repos/o/r/issues/3/comments -F body=@{PROJ}/body.md                  | denies, naming "Wanderlust" |
+        | {PROJ} | gh api repos/o/r/issues/3/comments -F body=@{PROJ}/body.md                  | denies, naming "line 1"     |
 
       @also_guard-github-issues
       Examples:
@@ -1333,8 +1355,8 @@ Feature: guard-private-terms
       Examples:
         | command                                                                         | verdict                     |
         | gh api repos/o/r/issues -f title=x -F body=@{PROJ}/Wanderlust/clean.md          | is silent                   |
-        | gh issue create -R o/r -t x --body-file {PROJ}/Wanderlust/body.md               | denies, naming "Wanderlust" |
-        | gh issue create -R o/r -t Wanderlust --body-file {PROJ}/Wanderlust/clean.md     | denies, naming "Wanderlust" |
+        | gh issue create -R o/r -t x --body-file {PROJ}/Wanderlust/body.md               | denies, naming "line 1"     |
+        | gh issue create -R o/r -t Wanderlust --body-file {PROJ}/Wanderlust/clean.md     | denies, naming "line 1"     |
 
       @also_guard-signed-comments
       Examples:
@@ -1370,7 +1392,7 @@ Feature: guard-private-terms
         EOF
         gh api -X POST repos/o/r/pulls/1/comments -F body=@{PROJ}/later2.md
         """
-      Then the guard denies, naming "Wanderlust"
+      Then the guard denies, naming "line 1"
 
     @also_guard-github-issues
     Scenario: tee counts as writing the file
@@ -1454,7 +1476,7 @@ Feature: guard-private-terms
       Examples:
         | command                                                              | verdict                     |
         | gh pr comment 3 -R o/r --body-file ./../clean.md                     | is silent                   |
-        | gh pr comment 3 -R o/r --body-file ../body.md                        | denies, naming "Wanderlust" |
+        | gh pr comment 3 -R o/r --body-file ../body.md                        | denies, naming "line 1"     |
         | gh pr comment 3 -R o/r --body-file {PROJ}/proj/sub/../clean.md       | is silent                   |
 
     # --- a cd or pushd before the gh ----------------------------------------------
@@ -1468,7 +1490,7 @@ Feature: guard-private-terms
       Examples:
         | command                                                                  | verdict                              |
         | cd {PROJ}/proj && gh pr comment 3 -R o/r --body-file ./clean.md          | is silent                            |
-        | cd {PROJ}/proj/sub && gh pr comment 3 -R o/r --body-file ../body.md      | denies, naming "Wanderlust"          |
+        | cd {PROJ}/proj/sub && gh pr comment 3 -R o/r --body-file ../body.md      | denies, naming "line 1"              |
         | cd; gh pr comment 3 -R o/r -F pt-clean.md                                | is silent                            |
         | cd ~ && gh pr comment 3 -R o/r -F ./pt-clean.md                          | is silent                            |
         | cd ~/pt-d; gh pr comment 3 -R o/r -F ../pt-clean.md                      | is silent                            |
@@ -1548,7 +1570,7 @@ Feature: guard-private-terms
       Examples:
         | command                                                                        | verdict                     |
         | SP={PROJ}/sp; gh pr create -R o/r -t x --body-file "$SP/clean.md"              | is silent                   |
-        | SP={PROJ}/sp; gh pr create -R o/r -t x --body-file "$SP/body.md"               | denies, naming "Wanderlust" |
+        | SP={PROJ}/sp; gh pr create -R o/r -t x --body-file "$SP/body.md"               | denies, naming "line 1"     |
 
       Examples:
         | command                                                                        | verdict                     |
@@ -1628,7 +1650,7 @@ Feature: guard-private-terms
         "touch x" SP={PROJ}/decoy
         gh pr create -R o/r -t x --body-file "$SP/notes.md"
         """
-      Then the guard denies, naming "Wanderlust"
+      Then the guard denies, naming "line 1"
 
   Rule: a run-time value is refused with a remedy the guard then accepts
     While a blocked terms file is set, as here. The message names what was flagged (the flag or the field), says the text
