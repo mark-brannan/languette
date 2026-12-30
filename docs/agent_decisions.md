@@ -908,3 +908,6 @@ heading is the UTC stamp, so `agent_decisions.md#<stamp>` links one entry.
 
 ### 20261229t011223z
 - In dontAsk a subagent gets the dontAsk words, not the subagent's One shared no-one-can-be-asked sentence for the four approval guards The stash-pop deny names a detached worktree for testing without the changes Undo: revert languette#519 ([#519](https://github.com/mark-brannan/languette/pull/519))
+
+### 20261230t062221z
+- guard-bypass-hooks stops denying git commit -uno and -S<keyid>, whose attached value it misread as -n Undo: revert the PR ([#527](https://github.com/mark-brannan/languette/pull/527))
