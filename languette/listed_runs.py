@@ -64,7 +64,7 @@ from languette import paths
 from languette import scan as sw
 from languette.messages import say
 from languette.secrets import quote
-from languette.verdict import NO_PROMPT, Need, Refuse, approve, bound, deny
+from languette.verdict import Need, Refuse, approve, bound, deny, no_approver
 
 CONFIG = ".languette/ask-first.json"
 USER = "ask-first.json"             # the user's own list, under paths.user_config
@@ -191,18 +191,18 @@ def approval(doc, guard, found):
                       then="Ask the user to run it themselves."))
     if done:
         return done[0]
-    parts = []
+    parts, alone = [], no_approver(doc)
     for path, c, n in hits:
         have = len(approved[key[c["approve_label"]]])
         if have >= wants[key[c["approve_label"]]]:
             continue
         cheaper = say("ask_first_cheaper", cheaper=c["cheaper"]) if c.get("cheaper") else ""
-        if doc.mode in NO_PROMPT:  # any other mode, unknown or missing included, stays an ask
-            parts.append(say("ask_first_unattended", id=c["id"], path=path, mode=doc.mode, cost=c["cost"],
+        if alone:
+            parts.append(say("ask_first_unattended", id=c["id"], path=path, nobody=alone[0], cost=c["cost"],
                              cheaper=cheaper, cmd=shown))
             continue
         parts.append(say("ask_first_need", id=c["id"], path=path,
                          times=(say("ask_first_times", n=n, have=have) if n > 1 else ""),
                          cost=c["cost"], cheaper=cheaper, cmd=shown, label=c["approve_label"]))
-    parts.append(say("unattended_way") if doc.mode in NO_PROMPT else say("ask_way"))
+    parts.append(alone[1] if alone else say("ask_way"))
     return deny(say("judged", guard=guard, why="\n\n".join(parts)))

@@ -15,10 +15,9 @@ gives the verdict.
 Opt-in: the rule set's opt_in, so run.py without --guard skips it unless the option
 guard_worktrees is exactly true. A control is skipped when its own option
 (guard_worktrees_checkout_home, guard_worktrees_foreign) is exactly false, which the test
-reads, as the engine holds no switch per rule; the first control to deny wins, a deny
-outranks the other's ask, and a note is given only when neither objects. The two are one
-rule for that reason: the engine gives the first rule's finding, and would neither let the
-foreign deny outrank a checkout-home ask.
+reads, as the engine holds no switch per rule. The two are one rule because the engine gives
+the first rule's finding alone: here checkout-home's deny or ask is given first, and the
+notes of both only when it has neither.
 
 checkout-home. yadm and vcsh hardcode --work-tree=$HOME, so any such checkout/switch
 that is not a file restore (`checkout [<ref>] -- <path>`) is denied, from any
@@ -31,7 +30,7 @@ user database, ~+ from the directory the word is read in. A directory that
 cannot be resolved (a variable other than HOME, a `$( )`, a glob, `cd -`, ~-,
 a directory-stack ~N, a path that does not exist yet, a stale cwd) passes
 with a note: not sure means pass. A word that resolves into another
-session's worktree is the foreign control's deny. `(cd x); git checkout y` is judged from x: a known false allow.
+session's worktree is the foreign control's to warn about. `(cd x); git checkout y` is judged from x: a known false allow.
 
 chezmoi, also checkout-home, asks rather than denies, and needs neither git nor
 chezmoi installed: it reads the shape of the command. `apply`, `update` or
@@ -46,21 +45,22 @@ The other managers are the rows of ROWS, asked the same way: `rcup -f`, `rcdn`,
 `clean`, unseen on the command line), `home-manager switch` and `uninstall`. Each
 row's quiet flags (a dry run, help) pass.
 
-foreign. Another session's worktree is never a place to work:
+foreign. It warns and never denies. Another session's worktree is no place to work:
 the session that owns a worktree may archive it mid-turn under anyone who
 reached in. Any path-shaped word (or the word after -C, or a cd target) that
 git resolves to a toplevel that is not this session's own and whose `.git` is
-a file (a linked worktree) is denied; main worktrees and other clones are
+a file (a linked worktree) gets the warning; main worktrees and other clones are
 allowed. A session's own: the cwd's toplevel; a linked worktree with a path
-component equal to the payload's session_id (its scratchpad); and the linked
+component equal to the payload's session_id (its scratchpad); one a subagent's brief
+names by path (_Session.briefed); and the linked
 worktrees its own transcript (a subagent's, for a subagent) shows it reached by
 a route this guard vouches for (_Session._owned): the cwd it started in, the
 one EnterWorktree(name=...) left it in, or a worktree one of its calls made, a
 `git worktree add` path or cd target whose `.git` file was written while that
 call ran. A cwd alone vouches for nothing: a move the guard could not see
 changes it too. A worktree's `.git` made again since the session stood there
-is someone else's. Nothing is kept between calls. EnterWorktree(path=...) is
-denied outright. Redirection targets are not seen. The deny names a
+is someone else's. Nothing is kept between calls. EnterWorktree(path=...) gets
+the warning unless the brief names it. Redirection targets are not seen. The warning names a
 one-command recipe for the session's own worktree.
 """
 
@@ -338,7 +338,11 @@ def _resolve_all(raw, bases, home):
 
 class _Ask(Exception):
     """A control's question to the user, not a refusal: the spellings of
-    the dotfile-manager calls it asks about. A later control's deny still outranks it."""
+    the dotfile-manager calls it asks about."""
+
+
+class _Warn(Exception):
+    """A control's warning, from deep inside its walk: the call goes on with this text beside it."""
 
 
 def _generic(prog, cwd, guard):
@@ -554,6 +558,8 @@ def _foreign_words(doc):
 
 # A command that may make a worktree: the only kind whose cd and add targets a replay reads.
 _ADDS = re.compile(r"\bworktree\s+add\b")
+# A word of a brief that may be a path: what markdown, quotes and prose put around one is left out.
+_BRIEF_WORD = re.compile(r"(?:\$\{HOME\}|[^\s`'\"<>()\[\]{}|,;:=*])+")
 # Seconds of play between a transcript entry's time and a .git file's ctime: the
 # transcript stamps an entry to the millisecond, the kernel a ctime to the nanosecond.
 SLACK = 0.002
@@ -569,7 +575,7 @@ class _Session:
         self.env, self.own_top, self.home, self.doc = env, own_top, home, doc
         sid = payload.get("session_id")
         self.sid = sid if isinstance(sid, str) else ""
-        self.pad, self.own, self.words = None, None, {}
+        self.pad, self.own, self.words, self.brief = None, None, {}, None
 
     def under_scratch(self, d):
         return bool(self.sid) and f"/{self.sid}/" in f"/{d}/"
@@ -629,6 +635,25 @@ class _Session:
                     own[top] = any(x == top or x.startswith(top.rstrip("/") + "/") for x in later)
         return own
 
+    def briefed(self, top):
+        """The brief this subagent was started with names `top`, or a path inside it: whoever
+        started it handed it that worktree. For the foreign control alone: recorded and
+        in_own_place, which guard-git-work-loss relaxes on, do not count it."""
+        if self.brief is None:
+            try:
+                cwd, text = (yield Need("history", "brief")) or ("", "")
+            except Exception:  # noqa: BLE001 -- no transcript: no brief
+                cwd, text = "", ""
+            words = dict.fromkeys(w.rstrip(".!?") for w in _BRIEF_WORD.findall(text))
+            self.brief = cwd, [w for w in words if "/" in w]
+        cwd, words = self.brief
+        for w in words:
+            if os.path.basename(top) in w:
+                d, _ = yield from _resolve_dir(w, cwd, self.home or "")
+                if d and (yield from _git("/", "-C", d, "rev-parse", "--show-toplevel")) == top:
+                    return True
+        return False
+
     def _linked(self, d):
         """The toplevel of `d` when it is a linked worktree (its .git a file), not $HOME's, else None."""
         if not isinstance(d, str) or not d.startswith("/"):
@@ -681,10 +706,10 @@ def _recipe(sess, d):
     return f"git --git-dir={gcd or '<git-dir>'} worktree add {scratch}/<name> && cd {scratch}/<name>"
 
 
-def _deny_path(sess, env, word, ft, guard):
+def _warn_path(sess, word, ft, guard):
     branch = yield from _git("/", "-C", ft, "symbolic-ref", "-q", "--short", "HEAD")
     recipe = yield from _recipe(sess, ft)
-    raise Refuse(say("wt_foreign", guard=guard, word=word, ft=ft, recipe=recipe, branch=branch or "<branch>"))
+    raise _Warn(say("wt_foreign", guard=guard, word=word, ft=ft, recipe=recipe, branch=branch or "<branch>"))
 
 
 def _resolve_dir(raw, base, home):
@@ -716,7 +741,7 @@ def _resolve_dir(raw, base, home):
 
 def _foreign(doc, words, guard):
     """The foreign control, given the Bash command's words (_foreign_words; [] for a call
-    with none): Refuse, or None once this call's arrivals are left for the next."""
+    with none): _Warn at the first reach into a worktree not the session's own, or None."""
     payload, env = doc.payload, doc.env
     # git is what every foreignness answer is asked of: without it, every path
     # would read as nobody's worktree. EnterWorktree's path is known without it.
@@ -733,14 +758,18 @@ def _foreign(doc, words, guard):
         p = ti.get("path")
         if not p:                              # a fresh worktree of the session's making: the transcript shows it
             return
+        d, _ = (yield from _resolve_dir(p, pcwd, home or "")) if isinstance(p, str) else ("", "")
+        top = d and (yield from _git("/", "-C", d, "rev-parse", "--show-toplevel"))
+        if top and (yield from sess.briefed(top)):
+            return
         recipe = yield from _recipe(sess, p)
-        raise Refuse(say("wt_enter_existing", guard=guard, recipe=recipe))
+        raise _Warn(say("wt_enter_existing", guard=guard, recipe=recipe))
 
     def foreign_top(d):
         t = yield from _git("/", "-C", d, "rev-parse", "--show-toplevel")
         if not t or t == own_top or not (yield Need("path", "isfile", os.path.join(t, ".git"))):
             return None
-        if sess.under_scratch(t) or (yield from sess.recorded(t)):
+        if sess.under_scratch(t) or (yield from sess.briefed(t)) or (yield from sess.recorded(t)):
             return None
         return t
 
@@ -749,7 +778,7 @@ def _foreign(doc, words, guard):
         if d:
             ft = yield from foreign_top(d)
             if ft:
-                yield from _deny_path(sess, env, word, ft, guard)
+                yield from _warn_path(sess, word, ft, guard)
         return d, rest
 
     if tool in ("Edit", "Write", "MultiEdit", "NotebookEdit"):
@@ -837,6 +866,9 @@ def own_places(doc, guard, found):
             note = yield from control(doc, found[key], guard)
         except _Ask as q:
             asked += q.args[0]
+            continue
+        except _Warn as w:
+            notes.append(say("switched", why=w, switch=option_key(switch)))
             continue
         except Refuse as r:
             return deny(say("switched", why=r, switch=option_key(switch)))

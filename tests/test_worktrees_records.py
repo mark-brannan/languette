@@ -1,6 +1,6 @@
 """guard-worktrees where features/guard-worktrees.feature cannot reach: a
 transcript written by hand around worktrees made and made again, a tool taken
-off PATH, and a deny whose output must stay valid JSON. Each test runs the hook as hooks.json does, by an
+off PATH, and a warning whose output must stay valid JSON. Each test runs the hook as hooks.json does, by an
 absolute python3 with the payload on stdin, against a throwaway repo with real
 linked worktrees: the guard asks git what a path is, so only paths git really
 answers about mean anything."""
@@ -53,7 +53,10 @@ def _bash(command, cwd, session=None):
 
 def _hook(payload, env):
     out = subprocess.run(HOOK, input=payload, env=env, capture_output=True, text=True).stdout
-    return json.loads(out)["hookSpecificOutput"]["permissionDecision"] if out.strip() else "allow"
+    if not out.strip():
+        return "allow"
+    said = json.loads(out)["hookSpecificOutput"]
+    return said.get("permissionDecision") or ("warn" if said.get("additionalContext") else "allow")
 
 
 def _stamp(t=None):
@@ -106,7 +109,7 @@ def test_a_worktree_made_after_the_call_that_named_it_is_not_own(fx):
     t.ran(fx["mine"])
     time.sleep(0.01)
     _add_worktree(fx, new5)
-    assert _hook(t.call(f"git -C {new5} status", fx["clone"]), env) == "deny"
+    assert _hook(t.call(f"git -C {new5} status", fx["clone"]), env) == "warn"
 
 
 def test_a_worktree_made_again_since_the_session_stood_in_it_is_not_own(fx):
@@ -120,7 +123,7 @@ def test_a_worktree_made_again_since_the_session_stood_in_it_is_not_own(fx):
     subprocess.run(["git", "-C", str(fx["repo"]), "branch", "-D", "new6"], check=True, capture_output=True)
     time.sleep(0.01)
     _add_worktree(fx, new6)
-    assert _hook(t.call(f"git -C {new6} status", fx["clone"]), env) == "deny"
+    assert _hook(t.call(f"git -C {new6} status", fx["clone"]), env) == "warn"
 
 
 def test_a_session_that_only_stood_in_a_worktree_by_an_unseen_move_does_not_own_it(fx):
@@ -128,7 +131,7 @@ def test_a_session_that_only_stood_in_a_worktree_by_an_unseen_move_does_not_own_
     env, t = _env(fx), _Transcript(fx, fx["mine"])
     assert _hook(t.call("git status", fx["theirs"]), env) == "allow"
     t.ran(fx["theirs"])
-    assert _hook(t.call(f"git -C {fx['theirs']} status", fx["clone"]), env) == "deny"
+    assert _hook(t.call(f"git -C {fx['theirs']} status", fx["clone"]), env) == "warn"
 
 
 def test_nothing_on_path_passes(fx):
@@ -148,7 +151,7 @@ def test_no_git_on_path_passes(fx, tmp_path):
     assert _hook(_bash(f"git -C {fx['theirs']} status", fx["mine"]), env) == "allow"
 
 
-def test_a_control_character_in_the_path_still_gives_valid_deny_json(fx):
+def test_a_control_character_in_the_path_still_gives_valid_json(fx):
     tab_dir = fx["theirs"] / "tab\tdir"
     tab_dir.mkdir()
-    assert _hook(_bash(f"ls '{tab_dir}'", fx["mine"]), _env(fx)) == "deny"
+    assert _hook(_bash(f"ls '{tab_dir}'", fx["mine"]), _env(fx)) == "warn"
