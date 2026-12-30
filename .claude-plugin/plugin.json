@@ -284,7 +284,7 @@
     "record_decisions": {
       "type": "boolean",
       "title": "Record decisions",
-      "description": "Off by default. Write one line per hook call (each guard's finding, the verdict, the parser rung) to $XDG_STATE_HOME/languette/decisions.jsonl, readable only by you. Nothing leaves the machine; what looks like a secret in the command (a token, a password) is masked.",
+      "description": "Off by default. Write one line per hook call (the verdict, the guards that decided it, the folder, the languette version, the permission mode, the time taken) to $XDG_STATE_HOME/languette/decisions.jsonl, readable only by you. Nothing leaves the machine; what looks like a secret in the command (a token, a password) is masked.",
       "default": false,
       "required": false
     },

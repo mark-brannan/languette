@@ -60,6 +60,19 @@ DOOR = "languette-guard-github-issues."
 # cwd; `at`, its tool_use entry's time; `ran`, False when its result shows it never ran; `done`, its
 # result's time, or None with no result yet; `after`, the cwd its result entry carries, or None.
 Past = namedtuple("Past", "id name input cwd at ran done after")
+SHA = re.compile(r"[0-9a-f]{7,40}")        # a version that is a commit
+
+
+def tree_version(root):
+    """The version in the pyproject.toml of the languette tree at `root`, a checkout or a plugin
+    install; None where there is none."""
+    try:
+        with open(os.path.join(root, "pyproject.toml"), encoding="utf-8") as f:
+            text = f.read()
+    except (OSError, UnicodeDecodeError):
+        return None
+    name, v = (re.search(rf'^{key} = "([^"]+)"', text, re.M) for key in ("name", "version"))
+    return v[1] if name and v and name[1] == "languette" else None
 
 
 class World:
@@ -483,6 +496,19 @@ class World:
         False when a parallel call took it first. Unlike an act, it raises: the
         runner turns a spend that fails into a deny."""
         return getattr(self, SPENDS[kind])(*args)
+
+    @staticmethod
+    def version():
+        """The languette judging, for the record: its release, and after a `+` the commit where
+        its tree is a plugin install named for one, since one release covers many commits. None
+        when neither its tree nor its package says."""
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        v = tree_version(root)
+        if v is None:
+            from languette import host         # slow to import, and only a wheel gets here
+            return host.command_version()
+        commit = os.path.basename(root)
+        return f"{v}+{commit}" if SHA.fullmatch(commit) else v
 
     def keep(self, rec):
         """Append one decision record (languette.record). Silent on any failure:

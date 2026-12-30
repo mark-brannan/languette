@@ -9,10 +9,21 @@ replaces. When a secret cannot be masked cleanly the text is null.
 record_raw_commands masks nothing. `v`
 names the format, so a reader can refuse one it does not know.
 
-    {"v": 1, "t": "2026-10-07T23:09:07Z", "session": "a78b...", "call": "toolu_...",
-     "event": "PreToolUse", "tool": "Bash", "run": "guard-disks", "rung": "shfmt",
-     "command": {"text": "GH_TOKEN=<secret> git push", "masked": 1, "programs": ["git"]},
-     "findings": [{"guard": "guard-disks", "decision": "none"}], "verdict": "silent"}
+A line says where and how the call was judged, so a Bash command's verdict can be
+judged again from it: `cwd`, the payload's directory; `version`, the languette that
+judged, with the commit a plugin install is at (0.0.37+813fb5cbd1d2); `mode`, the
+permission mode; `ms`, the milliseconds from the payload read to the verdict, Python's
+own start left out. One the call or the install does not give is null. `findings`
+holds only the guards that decided (deciding), so a silent call's is empty. The
+options set, and what the disk held at the time, are not in it, and a deny for a secret
+needs record_raw_commands to be judged again, since the mask took the secret out.
+
+    {"v": 2, "t": "2026-10-07T23:09:07Z", "session": "a78b...", "call": "toolu_...",
+     "event": "PreToolUse", "tool": "Bash", "run": null, "cwd": "/home/me/app",
+     "version": "0.0.37+813fb5cbd1d2", "mode": "default", "ms": 41, "rung": "shfmt",
+     "command": {"text": "GH_TOKEN=<secret> rm -rf ~", "masked": 1, "programs": ["rm"]},
+     "findings": [{"guard": "guard-recursive-delete", "decision": "deny", "reason": "..."}],
+     "verdict": "deny"}
 
 Standard library only.
 """
@@ -21,8 +32,9 @@ import time
 
 from languette import scan, secrets
 from languette.secrets import MASK, MIN_MASKED, mask  # noqa: F401 -- the record's masking lives with the detector
+from languette.verdict import SPEND
 
-VERSION = 1
+VERSION = 2
 ON = "CLAUDE_PLUGIN_OPTION_RECORD_DECISIONS"
 RAW = "CLAUDE_PLUGIN_OPTION_RECORD_RAW_COMMANDS"
 
@@ -37,10 +49,27 @@ def wanted(env):
     return env.get(ON) == "true"
 
 
+def _decision(r):
+    """What one guard's result asks for: its permissionDecision, "context" for a note, or "none"."""
+    r = r or {}
+    return r.get("permissionDecision") or ("context" if r.get("additionalContext") else "none")
+
+
+def deciding(findings, verdict):
+    """The findings the verdict came from: those that ask for it. A deny no guard asked for
+    came from the asks (a mode or the asks option denies them), or else from the approvals
+    that could not be spent. A silent call has none."""
+    for kind in ("deny", "ask") if verdict == "deny" else (verdict,):
+        found = [f for f in findings if _decision(f[1]) == kind]
+        if found:
+            return found
+    return [f for f in findings if (f[1] or {}).get(SPEND)] if verdict == "deny" else []
+
+
 def _finding(guard, r, crashed, raw, extra=()):
     """One guard's finding: what it decided, and its words when raw."""
     r = r or {}
-    f = {"guard": guard, "decision": r.get("permissionDecision") or ("context" if r.get("additionalContext") else "none")}
+    f = {"guard": guard, "decision": _decision(r)}
     if crashed:
         f["crashed"] = True
     why = r.get("permissionDecisionReason") or r.get("additionalContext")
@@ -77,16 +106,18 @@ def programs(doc):
     return out
 
 
-def build(doc, only, findings, verdict, clock=time.time, extra=()):
+def build(doc, only, findings, verdict, clock=time.time, extra=(), version=None, ms=None):
     """The record of one hook call, read from the run's Document, whose one
     parse gives the rung. findings: [(guard name, its result, crashed)].
     extra: the project's secret rules, gathered by the caller (run.py); None
-    when they could not be, and then no command text or reason is written."""
+    when they could not be, and then no command text or reason is written.
+    version, ms: the languette that judged and how long it took, from the caller."""
     raw = doc.env.get(RAW) == "true"
     ti, command = doc.tool_input, doc.command
     rec = {"v": VERSION, "t": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(clock())),
            "session": doc.payload.get("session_id"), "call": doc.payload.get("tool_use_id"),
-           "event": doc.event, "tool": doc.tool, "run": only}
+           "event": doc.event, "tool": doc.tool, "run": only,
+           "cwd": doc.payload.get("cwd"), "version": version, "mode": doc.mode, "ms": ms}
     if command is not None:
         try:
             rec["rung"], refusal = doc.reading()
@@ -109,6 +140,6 @@ def build(doc, only, findings, verdict, clock=time.time, extra=()):
             rec["command"] = {"text": text, "masked": n, "programs": progs}
     elif raw and ti is not None:
         rec["input"] = ti
-    rec["findings"] = [_finding(g, r, crashed, raw, extra) for g, r, crashed in findings]
+    rec["findings"] = [_finding(g, r, crashed, raw, extra) for g, r, crashed in deciding(findings, verdict)]
     rec["verdict"] = verdict
     return rec

@@ -5,8 +5,12 @@ import fcntl
 import json
 import os
 import stat
+import subprocess
 import time
 from concurrent.futures import ThreadPoolExecutor
+
+import pytest
+from paths import ROOT
 
 from languette import record, run, world
 from languette.document import Document
@@ -42,7 +46,7 @@ def test_nothing_is_written_unless_turned_on(tmp_path):
 def test_a_deny_is_recorded_with_the_command_and_reason_whole(tmp_path):
     out = run.respond(_payload(RM), _env(tmp_path), "guard-recursive-delete")
     [rec] = _records(tmp_path)
-    assert rec["v"] == 1 and rec["verdict"] == "deny" and json.loads(out)
+    assert rec["v"] == 2 and rec["verdict"] == "deny" and json.loads(out)
     [f] = rec["findings"]
     assert f["guard"] == "guard-recursive-delete" and f["decision"] == "deny" and f["reason"]
     assert rec["command"] == {"text": RM, "masked": 0, "programs": ["rm", "git"]}
@@ -141,8 +145,71 @@ def test_a_masking_failure_leaves_the_verdict_alone(tmp_path, monkeypatch):
 def test_a_command_every_guard_let_through_is_recorded(tmp_path):
     run.respond(_payload("ls -la"), _env(tmp_path), None)
     [rec] = _records(tmp_path)
-    assert rec["verdict"] == "silent" and rec["rung"] and len(rec["findings"]) > 1
-    assert {f["decision"] for f in rec["findings"]} == {"none"}
+    assert rec["verdict"] == "silent" and rec["rung"] and rec["findings"] == []
+
+
+def _repo(tmp_path, name, dirty):
+    d = tmp_path / name
+    subprocess.run(["git", "init", "-q", str(d)], check=True)
+    if dirty:
+        (d / "work").write_text("not committed")
+    return str(d)
+
+
+def _again(rec, tmp_path):
+    """The call judged again from nothing but its line."""
+    payload = {"hook_event_name": rec["event"], "tool_name": rec["tool"], "cwd": rec["cwd"],
+               "permission_mode": rec["mode"], "session_id": rec["session"], "tool_use_id": rec["call"],
+               "tool_input": {"command": rec["command"]["text"]}}
+    return run.respond(json.dumps(payload), _env(tmp_path, on=False), rec["run"])
+
+
+def test_a_recorded_deny_judged_again_from_its_line_alone_is_the_same_deny(tmp_path):
+    dirty, clean = _repo(tmp_path, "dirty", True), _repo(tmp_path, "clean", False)
+    out = run.respond(_payload("git reset --hard", cwd=dirty, permission_mode="default"), _env(tmp_path), None)
+    [rec] = json.loads(json.dumps(_records(tmp_path)))
+    assert rec["verdict"] == "deny" and rec["cwd"] == dirty
+    assert _again(rec, tmp_path) == out
+    assert _again({**rec, "cwd": clean}, tmp_path) == ""       # the folder is what decided
+
+
+def test_an_ask_its_mode_denied_is_the_same_deny_from_its_line(tmp_path):
+    out = run.respond(_payload("stow --adopt vim", permission_mode="dontAsk"), _env(tmp_path), None)
+    [rec] = _records(tmp_path)
+    assert rec["verdict"] == "deny" and rec["mode"] == "dontAsk"
+    assert [(f["guard"], f["decision"]) for f in rec["findings"]] == [("guard-git-work-loss", "ask")]
+    assert _again(rec, tmp_path) == out
+    assert json.loads(_again({**rec, "mode": "default"}, tmp_path))["hookSpecificOutput"]["permissionDecision"] == "ask"
+
+
+def test_only_the_findings_that_decided_are_kept():
+    deny, ask, note, spent = ({"permissionDecision": "deny"}, {"permissionDecision": "ask"},
+                              {"additionalContext": "n"}, {"spend": [["approvals", {}]]})
+    every = [("d", deny, False), ("a", ask, False), ("c", note, False), ("s", spent, False), ("n", None, False)]
+
+    def names(verdict, *without):
+        return [n for n, _, _ in record.deciding([f for f in every if f[0] not in without], verdict)]
+    assert names("deny") == ["d"]
+    assert names("deny", "d") == ["a"]             # a mode or the asks option denied the ask
+    assert names("deny", "d", "a") == ["s"]        # the approval was lost to a parallel call
+    assert names("ask", "d") == ["a"]
+    assert names("context", "d", "a") == ["c"]
+    assert names("silent", "d", "a", "c") == []
+
+
+def test_the_line_says_which_languette_judged_and_how_long_it_took(tmp_path):
+    run.respond(_payload("ls"), _env(tmp_path), None)
+    [rec] = _records(tmp_path)
+    assert rec["version"].split("+")[0] == world.tree_version(ROOT)
+    assert isinstance(rec["ms"], int) and rec["ms"] >= 0 and rec["mode"] is None
+
+
+@pytest.mark.parametrize("folder, want", [("813fb5cbd1d2", "0.0.7+813fb5cbd1d2"), ("0.0.7", "0.0.7"), ("languette", "0.0.7")])
+def test_a_plugin_installed_at_a_commit_names_it(tmp_path, monkeypatch, folder, want):
+    (tmp_path / folder).mkdir()
+    (tmp_path / folder / "pyproject.toml").write_text('[project]\nname = "languette"\nversion = "0.0.7"\n')
+    monkeypatch.setattr(world, "__file__", str(tmp_path / folder / "languette" / "world.py"))
+    assert World.version() == want
 
 
 def _programs(command):
