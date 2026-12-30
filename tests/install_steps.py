@@ -148,6 +148,24 @@ def _said_before(installer, text):
     assert_that(head.splitlines(), has_item(text))
 
 
+@given(parsers.parse('the fake HOME holds "{path}"'))
+def _holds(installer, path):
+    f = installer.home / path
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text("")
+
+
+@then("uninstall said it leaves:")
+def _said_leaves(installer, docstring):
+    _, _, tail = installer.out.partition("Leaves on this machine:\n")
+    lines = []
+    for ln in tail.splitlines():
+        if not ln.startswith("    "):
+            break
+        lines.append(ln.strip())
+    assert_that(lines, equal_to([ln.strip() for ln in docstring.splitlines()]))
+
+
 @then(parsers.parse("the user's settings hold the languette options `{options}`"))
 def _options_still(installer, options):
     s = json.loads((installer.home / ".claude/settings.json").read_text())
@@ -206,6 +224,7 @@ def _uninstall_runs_for(installer, host):
 def _listed_before(installer, docstring):
     head, asked, _ = installer.out.partition("Remove them? [y/N] ")
     assert_that(asked, equal_to("Remove them? [y/N] "), installer.out)
+    head, _, _ = head.partition("Leaves on this machine:")
     listed = [ln.strip() for ln in head.splitlines() if ln.startswith("  ")]
     assert_that(listed, equal_to([ln.strip() for ln in _expand(docstring).splitlines()]))
 
