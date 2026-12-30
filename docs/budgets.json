@@ -8,5 +8,6 @@
     "grandfathered": [
       {"file": "README.md", "hash": "8b962e83cf7d"}
     ]
-  }
+  },
+  "decision_verbs": {}
 }

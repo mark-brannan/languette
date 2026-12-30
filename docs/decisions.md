@@ -78,7 +78,7 @@ line is the maintainer's (@mark-brannan) unless it says otherwise.
 
 ## Approved guards go ahead: 2026-12-12
 
-- A guard the maintainer has already discussed and approved, with its design
+- A guard the maintainer has already discussed and agreed to, with its design
   defined, needs no `ready` label: its issue is filed and it is built here,
   with no prototype elsewhere. A guard that arrives with no such discussion
   still waits for `ready` ([#457](https://github.com/mark-brannan/languette/pull/457)).
