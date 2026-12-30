@@ -115,6 +115,27 @@ Feature: guard-git-work-loss
       | git stash list --format="%H %gs" | is silent |                                            |
       | git stash drop stash@{0}         | is silent |                                            |
 
+  Scenario Outline: a pop's deny gives a way to run the test and a way to get a stash back
+    When the agent runs `<command>`
+    Then the guard denies, naming "git worktree add --detach"
+    And the guard denies, naming "git stash apply <sha>"
+
+    Examples:
+      | command                               |
+      | git stash pop                         |
+      | git stash && pytest -x; git stash pop |
+
+  Scenario Outline: each step a pop's deny names passes
+    When the agent runs `<command>`
+    Then the guard is silent
+
+    Examples:
+      | command                                   |
+      | git worktree add --detach /tmp/clean HEAD |
+      | git stash list --format='%H %gd %gs'      |
+      | git stash apply abc123                    |
+      | git stash drop stash@{1}                  |
+
   Scenario Outline: a force push is denied, a lease to main asks, a lease to any other branch passes
     When the agent runs `<command>`
     Then the guard <verdict>
@@ -401,6 +422,15 @@ Feature: guard-git-work-loss
     Examples:
       | command                           | verdict   | note                    |
       | grep -rn "git add -A" .           | is silent | grep's pattern is prose |
+      | timeout 60 grep -rn "git stash pop" docs     | is silent | so it is behind a wrapper |
+      | env LC_ALL=C grep -rn "git stash pop" docs   | is silent |                         |
+      | ls *.md \| xargs grep -c 'git stash pop'     | is silent |                         |
+      | pytest -k "git reset --hard"                 | is silent | a test's name           |
+      | npm test -- -t "git stash pop"               | is silent | a test's name           |
+      | timeout 60 git stash pop                     | denies    | the wrapper runs git    |
+      | timeout 60 git submodule foreach "git checkout ." | denies | git runs its quoted text |
+      | timeout 60 bash -c "git stash pop"           | denies    | the wrapper runs a shell |
+      | ls \| xargs -I{} sh -c 'git stash pop'       | denies    | xargs runs a shell      |
       | gitleaks protect --staged         | is silent |                         |
       | x=$(git add -A)                   | denies    | command substitution    |
       | x=$(git checkout .)               | denies    | command substitution    |
@@ -921,6 +951,16 @@ Feature: guard-git-work-loss
       And the working directory is "{TMP}/repo/.claude/worktrees/feat"
       When the agent runs `git add -A src/x.py`
       Then the guard denies
+
+    # guard-worktrees takes a worktree a subagent's brief names as its own; this guard's two
+    # relaxations do not. They also let `git reset --hard <upstream>` run, and a handed-over
+    # worktree can hold commits an earlier agent made and never pushed.
+    Scenario: -A with paths is denied in a linked worktree only the subagent's brief names
+      Given subagent "agent-1" was briefed in "{TMP}/repo" with "Work in {TMP}/repo/.claude/worktrees/feat"
+      And the call comes from subagent "agent-1"
+      And the working directory is "{TMP}/repo/.claude/worktrees/feat"
+      When the agent runs `git add -A src/x.py`
+      Then the guard denies, naming "linked worktree"
 
     Scenario: -A with paths passes in a linked worktree the session started in
       Given the session started in "{TMP}/repo/.claude/worktrees/feat"

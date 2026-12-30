@@ -70,6 +70,41 @@ Feature: scanner
     When the scanner reads `grep -rn "rm -rf x" .`
     Then its texts are ["0:grep -rn \"rm -rf x\" .\n"]
 
+  Scenario Outline: a wrapper in front does not make a search run its pattern
+    When the scanner reads `<command>`
+    Then its texts are <texts>
+
+    Examples:
+      | command                                          | texts                                                                       | note                                          |
+      | timeout 60 grep -rn "rm -rf x" .                 | ["0:timeout 60 grep -rn \"rm -rf x\" .\\n"]                                | past timeout and its duration                 |
+      | timeout 1.5 grep -rn "rm -rf x" .                | ["0:timeout 1.5 grep -rn \"rm -rf x\" .\\n"]                               | a fraction of a second                        |
+      | ls \| xargs -I {} grep -c 'rm -rf x' {}          | ["0:ls \| xargs -I {} grep -c 'rm -rf x' {}\\n"]                            | past xargs and its option's value             |
+      | if ! grep -q "rm -rf x" f; then ls; fi           | ["0:if ! grep -q \"rm -rf x\" f; then ls; fi\\n"]                          | past shell keywords                           |
+      | timeout 60 grep "rm -rf x" f \| sh               | ["0:timeout 60 grep \"rm -rf x\" f \| sh\\n", "1:rm -rf x"]                | piped into a shell                            |
+      | timeout 60 mytool --run "rm -rf x"               | ["0:timeout 60 mytool --run \"rm -rf x\"\\n", "1:rm -rf x"]                | an unknown consumer, wrapped                  |
+      | timeout 60 git bisect run sh -c "rm -rf x"       | ["0:timeout 60 git bisect run sh -c \"rm -rf x\"\\n", "1:rm -rf x"]        | the wrapped program starts a shell            |
+      | env -S "rm -rf x" grep y                         | ["0:env -S \"rm -rf x\" grep y\\n", "1:rm -rf x"]                          | env -S runs its value                         |
+      | watch grep "rm -rf x" f                          | ["0:watch grep \"rm -rf x\" f\\n", "1:rm -rf x"]                           | watch hands its words to a shell              |
+      | timeout 60 git submodule foreach "rm -rf x"      | ["0:timeout 60 git submodule foreach \"rm -rf x\"\\n", "1:rm -rf x"]       | git can run its quoted argument               |
+      | sudo yadm submodule foreach "rm -rf x"           | ["0:sudo yadm submodule foreach \"rm -rf x\"\\n", "1:rm -rf x"]            | so can yadm                                   |
+      | timeout 60 vcsh foreach "rm -rf x"               | ["0:timeout 60 vcsh foreach \"rm -rf x\"\\n", "1:rm -rf x"]                | and vcsh                                      |
+      | timeout 60 awk 'BEGIN{system("rm -rf x")}'       | ["0:timeout 60 awk 'BEGIN{system(\"rm -rf x\")}'\\n", "1:BEGIN{system(\"rm -rf x\")}", "1:rm -rf x"] | awk runs its program's system() |
+      | ls \| xargs sed 's/a/rm -rf x/e'                 | ["0:ls \| xargs sed 's/a/rm -rf x/e'\\n", "1:s/a/rm -rf x/e"]              | sed's e runs a command                        |
+      | git log --grep "rm -rf x"                        | ["0:git log --grep \"rm -rf x\"\\n"]                                       | unwrapped, git's quoted text is data          |
+
+  Scenario Outline: a test's name is text
+    When the scanner reads `<command>`
+    Then its texts are <texts>
+
+    Examples:
+      | command                                          | texts                                                                       | note                                          |
+      | timeout 60 python3 -m pytest -k "rm -rf x"       | ["0:timeout 60 python3 -m pytest -k \"rm -rf x\"\\n"]                      | pytest under an interpreter                   |
+      | npm run test:unit -- -t "rm -rf x"               | ["0:npm run test:unit -- -t \"rm -rf x\"\\n"]                              | a package manager's test script               |
+      | npx jest -t "rm -rf $(id -u)"                    | ["0:npx jest -t \"rm -rf $(id -u)\"\\n", "1:id -u"]                        | a substitution in the name still runs         |
+      | npm run deploy -- -t "rm -rf x"                  | ["0:npm run deploy -- -t \"rm -rf x\"\\n", "1:rm -rf x"]                   | not a test script                             |
+      | pytest --junitxml o -o "rm -rf x"                | ["0:pytest --junitxml o -o \"rm -rf x\"\\n", "1:rm -rf x"]                 | not a name option                             |
+      | ssh host pytest -k "rm -rf x"                    | ["0:ssh host pytest -k \"rm -rf x\"\\n", "1:rm -rf x"]                     | ssh hands its words to a shell                |
+
   Scenario: a commit message is prose
     When the scanner reads `git commit -m "block rm -rf x"`
     Then its texts are ["0:git commit -m \"block rm -rf x\"\n"]

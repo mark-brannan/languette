@@ -371,6 +371,12 @@ Feature: guard-recursive-delete
       | {HOME}/project     | sh -c 'rm -rf node_modules'                          | is silent |                                                 |
       | {HOME}/project     | grep -rn "rm -rf" .                                  | is silent | grep's pattern is prose                         |
       | {HOME}/project     | grep -rn "rm -rf examples" . && git grep "rm -rf ."  | is silent |                                                 |
+      | {HOME}/project     | env LC_ALL=C grep -rn "rm -rf examples" docs         | is silent | and so it is behind a wrapper                   |
+      | {HOME}/project     | timeout 60 grep -rn "rm -rf examples" docs           | is silent |                                                 |
+      | {HOME}/project     | ls *.md \| xargs grep -c 'rm -rf examples'           | is silent |                                                 |
+      | {HOME}/project     | pytest -k "rm -rf examples"                          | is silent | a test's name                                   |
+      | {HOME}/project     | npm test -- -t "rm -rf examples"                     | is silent | a test's name                                   |
+      | {HOME}/project     | timeout 60 bash -c "rm -rf examples"                 | denies    | the wrapper runs a shell                        |
       | {HOME}/project     | echo rm -rf examples                                 | is silent | echo prints, unquoted too                       |
       | {HOME}/project     | printf "%s\\n" "rm -rf examples" > notes.txt         | is silent |                                                 |
       | {HOME}/project     | echo "rm -rf examples" \| sh                         | denies    | prose piped into a shell is executed            |

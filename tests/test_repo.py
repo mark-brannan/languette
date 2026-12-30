@@ -12,7 +12,7 @@ import pytest
 from hamcrest import assert_that, contains_string, empty, equal_to, is_, is_not
 
 import readme_table
-from harness import answered, hooks_json, hooks_json_commands, hooks_json_event_command
+from harness import RUN_PY, answered, hooks_json, hooks_json_command
 from languette import engine, run, scan
 from languette import comment_posts, issue_writes, opened_prs, posts
 from languette.world import World
@@ -104,39 +104,60 @@ def test_the_shape_check_rejects(wrong):
     assert_that(hooks_shape(wrong), is_not(empty()))
 
 
-def _pre_matcher():
-    """The matcher of the one PreToolUse entry in hooks/hooks.json."""
-    [e] = hooks_json()["PreToolUse"]
-    return e["matcher"]
-
-
 def _reaches(guard, tool):
-    """Whether a PreToolUse call to `tool` reaches `guard`: the hooks.json matcher fires
-    the one command, and run.py wires the guard for that tool."""
-    return bool(re.fullmatch(_pre_matcher(), tool)) and guard in run.wired("PreToolUse", tool)
+    """Whether a PreToolUse call to `tool` reaches `guard`: a hooks.json matcher fires its
+    command, that command starts run.py with only this guard on, and run.py wires the
+    guard for that tool."""
+    command = hooks_json_command("PreToolUse", tool)
+    return command is not None and run.option_key(run.option(guard)) in _gate(command) \
+        and guard in run.wired("PreToolUse", tool)
+
+
+def _gate(command):
+    """Option name -> its gate (run.gates' `=` or `!=`) for each guard whose being off lets
+    `command` skip run.py."""
+    skip = command[:command.index("; } || { if ")]
+    found = re.findall(r'\[ "\$\{CLAUDE_PLUGIN_OPTION_(\w+)-\}" (= false|!= true) \]', skip.split(" && { ")[0])
+    assert_that(skip.split(" && { ")[0],
+                equal_to("{ " + " && ".join(f'[ "${{CLAUDE_PLUGIN_OPTION_{o}-}}" {t} ]' for o, t in found)))
+    return {o.lower(): t.split()[0] for o, t in found}
+
+
+def _tools(matcher):
+    """The tools an entry is for: the names in its matcher, or every MCP tool a guard names and one none does."""
+    if matcher != "mcp__.*":
+        return matcher.split("|")
+    return ["mcp__other__tool"] + sorted(f"mcp__github__{s}" for m in (issue_writes, posts, opened_prs, comment_posts)
+                                         for s in _mcp_suffixes(m.TOOLS))
 
 
 def test_hooks_json_wires_exactly_the_guards():
-    # One entry and one command per event, each running run.py with no --guard, for
-    # every event run.py wires a guard on: a guard is reachable only through it.
+    # One command per entry, each running run.py with no --guard, for every event
+    # run.py wires a guard on: a guard is reachable only through them.
     hj = hooks_json()
     assert_that(sorted(hj), equal_to(sorted({ev for ev, _, _ in run.GUARDS})))
-    for event, entries in hj.items():
-        [command] = [h["command"] for e in entries for h in e["hooks"]]
-        assert_that(command, contains_string('python3 -I "${CLAUDE_PLUGIN_ROOT}/languette/run.py"'))
-        assert_that("--guard" in command, is_(False))
-    assert_that(set(hooks_json_commands()), equal_to(GUARDS))
+    for entries in hj.values():
+        for e in entries:
+            [command] = [h["command"] for h in e["hooks"]]
+            assert_that(command, contains_string(RUN_PY))
+            assert_that("--guard" in command, is_(False))
+    tools = [t for e in hj["PreToolUse"] for t in _tools(e["matcher"])]
+    assert_that({g.NAME for t in tools for g in run.wired("PreToolUse", t) if _reaches(g, t)}, equal_to(GUARDS))
     assert_that({g.NAME for _, _, gs in run.GUARDS for g in gs}, equal_to(GUARDS))
 
 
 def test_the_all_off_gate_names_every_guard_option():
-    # Without python3 the PreToolUse command can read no option but these, and every
+    # Without python3 the command for Bash can read no option but these, and every
     # guard off is silence: a guard missing here fails closed even when all are off.
-    command = hooks_json_event_command("PreToolUse")
-    gate = command[:command.index("; } || { ")]
-    found = re.findall(r'\[ "\$\{CLAUDE_PLUGIN_OPTION_(\w+)-\}" (= false|!= true) \]', gate)
-    assert_that(gate, equal_to("{ " + " && ".join(f'[ "${{CLAUDE_PLUGIN_OPTION_{o}-}}" {t} ]' for o, t in found)))
-    assert_that({o.lower(): t.split()[0] for o, t in found}, equal_to(run.gates()))
+    assert_that(_gate(hooks_json_command("PreToolUse", "Bash")), equal_to(run.gates()))
+
+
+@pytest.mark.parametrize("matcher", [e["matcher"] for e in hooks_json()["PreToolUse"] if e["matcher"] != "Bash"])
+def test_a_hook_entry_skips_run_py_only_when_every_guard_that_reads_its_tools_is_off(matcher):
+    # A guard run.py wires for the tool and the gate leaves out would be skipped while on.
+    reads = {run.option_key(run.option(g)) for t in _tools(matcher) for g in run.wired("PreToolUse", t)}
+    [command] = {hooks_json_command("PreToolUse", t) for t in _tools(matcher)}
+    assert_that(_gate(command), equal_to({o: gate for o, gate in run.gates().items() if o in reads}))
 
 
 def test_the_foreign_worktree_guard_matches_the_file_tools_and_enterworktree():
@@ -384,6 +405,24 @@ def test_the_doctor_times_terms_over_a_file_the_wheel_ships():
     it is timed over goes wherever the package does, not only into a checkout."""
     from languette import doctor
     assert_that(doctor.SAMPLE.is_file() and _packaged(doctor.SAMPLE), is_(True))
+
+
+def test_the_terms_defaults_are_read_from_a_zipped_package(tmp_path):
+    """publish.yml ships the package as languette.pyz, where a data file has no path to open."""
+    import subprocess
+    import zipfile
+    pyz = tmp_path / "languette.pyz"
+    with zipfile.ZipFile(pyz, "w") as z:
+        for f in (ROOT / "languette").rglob("*"):
+            if f.is_file() and f.suffix != ".pyc":
+                z.write(f, f.relative_to(ROOT).as_posix())
+        z.writestr("__main__.py", "import sys\nfrom languette.__main__ import main\nsys.exit(main())\n")
+    done = subprocess.run([sys.executable, str(pyz), "doctor", "--init-redacted-terms"], cwd=tmp_path,
+                          env={"HOME": str(tmp_path), "PATH": os.environ["PATH"]}, capture_output=True, text=True)
+    assert_that((done.returncode, done.stderr), equal_to((0, "")))
+    from languette import terms
+    written = (tmp_path / ".config" / "languette" / "redacted-terms.tsv").read_text(encoding="utf-8")
+    assert_that(written, equal_to(terms.initial(terms.defaults(terms.shipped_text()))))
 
 
 def test_the_devcontainer_feature_installs_this_release():

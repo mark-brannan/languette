@@ -46,6 +46,16 @@ jobs:
           EOF
       - run: python -m build
       - run: twine check dist/*
+      # languette.pyz is the wheel's own contents in one file. It stays out of
+      # dist/, which goes to PyPI whole. zipapp's -m would drop main()'s exit
+      # status, so the entry point is written here.
+      - run: |
+          python -m pip install --no-deps --no-compile --target pyz dist/*.whl
+          rm -rf pyz/bin
+          printf 'import sys\nfrom languette.__main__ import main\nsys.exit(main())\n' > pyz/__main__.py
+          python -m zipapp pyz -o languette.pyz -p '/usr/bin/env python3' -c
+          echo 'ls -l' | python languette.pyz scan
+          python languette.pyz --version
       # PyPI versions cannot be reused, so a tag that disagrees with
       # pyproject.toml must not upload.
       - env:
@@ -59,6 +69,10 @@ jobs:
         with:
           name: dist
           path: dist/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pyz
+          path: languette.pyz
 
   pypi:
     needs: build
@@ -73,6 +87,24 @@ jobs:
           name: dist
           path: dist/
       - uses: pypa/gh-action-pypi-publish@release/v1
+
+  # The release release-please made for this tag gets the single file. If this
+  # fails after the upload, re-run only this job, as for plugin-release.
+  release-asset:
+    needs: pypi
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: pyz
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: gh release upload "$TAG" languette.pyz --repo "$REPO" --clobber
 
   # The plugin directory follows the `release` branch: the tagged tree, with
   # the tag's version written into plugin.json, and CLAUDE.md and AGENTS.md left
