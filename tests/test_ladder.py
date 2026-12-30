@@ -9,7 +9,7 @@ import re
 import pytest
 
 from harness import stand_in
-from languette import ladder, run, scan
+from languette import doctor, ladder, run, scan
 from paths import ROOT
 
 REAL = scan.shfmt()
@@ -78,18 +78,107 @@ OFF = {"CLAUDE_PLUGIN_OPTION_REQUIRE_WELL_FORMED": "false"}
 
 @pytest.mark.parametrize("command", ["echo hi", "echo 'unclosed"])
 @pytest.mark.parametrize("only", [None, "require-well-formed", "guard-recursive-delete"])
-def test_a_parser_crash_is_a_deny_since_no_one_can_tell_a_broken_command(monkeypatch, only, command):
+def test_a_parser_crash_is_a_deny_when_the_backup_cannot_tell_either(monkeypatch, only, command):
     stand_in(monkeypatch, "parse", boom)
+    monkeypatch.setattr(ladder, "_run", boom)
     v = json.loads(run.respond(payload(command), {"HOME": os.environ["HOME"]}, only=only))["hookSpecificOutput"]
     assert v["permissionDecision"] == "deny"
     assert v["permissionDecisionReason"].startswith("require-well-formed: crashed (RuntimeError: boom)")
 
 
 @pytest.mark.parametrize("command", ["echo hi", "echo 'unclosed"])
-def test_the_syntax_checks_own_crash_is_a_deny(monkeypatch, command):
+def test_the_syntax_checks_own_crash_is_a_deny_when_the_backup_cannot_tell(monkeypatch, command):
     monkeypatch.setattr(run.GUARD["require-well-formed"], "check", boom)
+    stand_in(monkeypatch, "backup_parse", lambda text: None)
     v = json.loads(run.respond(payload(command), {"HOME": os.environ["HOME"]}))["hookSpecificOutput"]
     assert v["permissionDecision"] == "deny" and "RuntimeError: boom" in v["permissionDecisionReason"]
+
+
+@pytest.mark.parametrize("only", [None, "require-well-formed", "guard-recursive-delete"])
+def test_a_parser_crash_on_a_broken_command_is_the_backups_deny(monkeypatch, only):
+    stand_in(monkeypatch, "parse", boom)
+    v = json.loads(run.respond(payload("echo 'unclosed"), {"HOME": os.environ["HOME"]}, only=only))["hookSpecificOutput"]
+    assert v["permissionDecision"] == "deny"
+    assert "its backup says this command is broken" in v["permissionDecisionReason"]
+    assert doctor.FALLBACK.search(v["permissionDecisionReason"])
+
+
+def test_a_parser_crash_on_a_well_formed_command_is_a_note(monkeypatch):
+    stand_in(monkeypatch, "parse", boom)
+    v = json.loads(run.respond(payload("echo hi"), {"HOME": os.environ["HOME"]}))
+    note = v["hookSpecificOutput"]["additionalContext"]
+    assert "permissionDecision" not in v["hookSpecificOutput"] and v["systemMessage"] == note
+    assert note.startswith("require-well-formed: crashed (RuntimeError: boom), but its backup")
+
+
+def test_when_only_the_syntax_check_crashes_the_other_guards_still_judge(monkeypatch):
+    monkeypatch.setattr(run.GUARD["require-well-formed"], "check", boom)
+    v = json.loads(run.respond(payload("rm -rf /"), {"HOME": os.environ["HOME"]}))["hookSpecificOutput"]
+    assert v["permissionDecision"] == "deny" and "guard-recursive-delete" in v["permissionDecisionReason"]
+
+
+@pytest.mark.parametrize("command, broken", [("echo hi", False), ("echo 'unclosed", True), ("if true; then", True)])
+@pytest.mark.parametrize("shfmt", [pytest.param(True, marks=needs_shfmt), False])
+def test_the_backup_reads_the_exit_code_of_shfmt_or_else_bash(monkeypatch, command, broken, shfmt):
+    real = ladder._run
+    monkeypatch.setattr(ladder, "_run", lambda argv, *a, **kw: None if argv[0] == "shfmt" and not shfmt else real(argv, *a, **kw))
+    assert bool(ladder.backup_parse(command)) is broken
+
+
+def test_the_backup_cannot_tell_with_no_parser(monkeypatch):
+    monkeypatch.setattr(ladder, "_run", lambda *a, **kw: None)
+    assert ladder.backup_parse("echo hi") is None
+
+
+def failing(shfmt, bash):
+    """A _run where each program answers with its own: an exception to raise, or None for not installed."""
+    def _run(argv, *a, **kw):
+        said = {"shfmt": shfmt, "bash": bash}[argv[0]]
+        if said:
+            raise said
+    return _run
+
+
+SLOW, KILLED = ladder.RunFailed("bash took over 2 s"), ladder.RunFailed("shfmt was killed by signal 9")
+
+
+@pytest.mark.parametrize("only", [None, "require-well-formed"])
+@pytest.mark.parametrize("shfmt, bash, why", [
+    (KILLED, SLOW, SLOW), (None, SLOW, SLOW), (KILLED, None, KILLED), (RuntimeError("bug"), SLOW, SLOW)],
+    ids=["both", "bash alone", "shfmt alone", "shfmt crashed"])
+def test_a_backup_that_times_out_or_is_killed_passes_with_its_own_note(monkeypatch, only, shfmt, bash, why):
+    stand_in(monkeypatch, "parse", boom)
+    monkeypatch.setattr(ladder, "_run", failing(shfmt, bash))
+    v = json.loads(run.respond(payload("echo hi"), {"HOME": os.environ["HOME"]}, only=only))
+    note = v["hookSpecificOutput"]["additionalContext"]
+    assert "permissionDecision" not in v["hookSpecificOutput"] and v["systemMessage"] == note
+    assert f"its backup did not finish ({why})" in note and "well formed" not in note
+
+
+@pytest.mark.parametrize("shfmt, bash", [(None, None), (RuntimeError("bug"), RuntimeError("bug")), (None, RuntimeError("bug"))])
+def test_a_backup_that_is_missing_or_crashes_still_denies(monkeypatch, shfmt, bash):
+    stand_in(monkeypatch, "parse", boom)
+    monkeypatch.setattr(ladder, "_run", failing(shfmt, bash))
+    v = json.loads(run.respond(payload("echo hi"), {"HOME": os.environ["HOME"]}))["hookSpecificOutput"]
+    assert v["permissionDecision"] == "deny" and "could not read this command either" in v["permissionDecisionReason"]
+
+
+def test_bash_still_refuses_a_broken_command_when_shfmt_times_out(monkeypatch):
+    real = ladder._run
+
+    def _run(argv, *a, **kw):
+        if argv[0] == "shfmt":
+            raise KILLED
+        return real(argv, *a, **kw)
+    monkeypatch.setattr(ladder, "_run", _run)
+    assert ladder.backup_parse("echo 'unclosed").startswith("bash: ") and ladder.backup_parse("echo hi") == ""
+
+
+def test_the_other_guards_still_judge_when_the_backup_times_out(monkeypatch):
+    monkeypatch.setattr(run.GUARD["require-well-formed"], "check", boom)
+    stand_in(monkeypatch, "backup_parse", lambda text: SLOW)
+    v = json.loads(run.respond(payload("rm -rf /"), {"HOME": os.environ["HOME"]}))["hookSpecificOutput"]
+    assert v["permissionDecision"] == "deny" and "guard-recursive-delete" in v["permissionDecisionReason"]
 
 
 def test_with_the_syntax_check_off_guards_that_crash_the_same_way_share_one_note(monkeypatch):
