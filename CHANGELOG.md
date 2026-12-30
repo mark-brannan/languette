@@ -1,5 +1,50 @@
 # Changelog
 
+## [0.0.38](https://github.com/mark-brannan/languette/compare/v0.0.37...v0.0.38) (2026-12-30)
+
+
+### Features
+
+* **guard-worktrees:** a worktree the brief names is the subagent's own; other reaches warn ([#515](https://github.com/mark-brannan/languette/issues/515)) ([813fb5c](https://github.com/mark-brannan/languette/commit/813fb5cbd1d22af01f0f77233f6443c7597ccd9a))
+* **install:** a Nix flake that brings python3, shfmt and gh ([#521](https://github.com/mark-brannan/languette/issues/521)) ([ac4e26f](https://github.com/mark-brannan/languette/commit/ac4e26f28c99e56177f106ebb0591cb0a4581382))
+* **publish:** ship languette.pyz on each release ([#514](https://github.com/mark-brannan/languette/issues/514)) ([60fe0e8](https://github.com/mark-brannan/languette/commit/60fe0e88c13c7b3574c70f01ae2d1c47c9b674f4))
+* **uninstall:** list what is left behind, and fill small install gaps ([#524](https://github.com/mark-brannan/languette/issues/524)) ([b798bfe](https://github.com/mark-brannan/languette/commit/b798bfef8938a2b33dff979fb29b19a7d54e055f))
+
+
+### Bug Fixes
+
+* **guard-private-terms:** a deny names the list and the line, never the term ([#525](https://github.com/mark-brannan/languette/issues/525)) ([c6fb467](https://github.com/mark-brannan/languette/commit/c6fb4671b5cb7bf898d944c7f3fdd5b826726a1f))
+* **guard-recursive-delete:** quoted text of a non-shell command is data ([#469](https://github.com/mark-brannan/languette/issues/469)) ([8b85d2b](https://github.com/mark-brannan/languette/commit/8b85d2b7462f1c4cd512f3dd66e990b0c6ae5293))
+* **guards:** a Linear or Jira issue is not judged as GitHub's ([#511](https://github.com/mark-brannan/languette/issues/511)) ([5a67498](https://github.com/mark-brannan/languette/commit/5a67498124dc40e7ed57530e632fabc655b307f4))
+* **guards:** a quoted search or test name behind a wrapper is text ([#516](https://github.com/mark-brannan/languette/issues/516)) ([00fbfb3](https://github.com/mark-brannan/languette/commit/00fbfb3af162e5697e8f6b9922749681f2fff106))
+* **hooks:** a stalled hook is let through after 60 s, not ten minutes ([#522](https://github.com/mark-brannan/languette/issues/522)) ([6974478](https://github.com/mark-brannan/languette/commit/69744788b3f86f09c67de50d27c3a9e30fbf48f7))
+* **messages:** a stash-pop deny and a subagent's deny name a way that works ([#519](https://github.com/mark-brannan/languette/issues/519)) ([84ab0c7](https://github.com/mark-brannan/languette/commit/84ab0c76cd33992480208b8366adb776546c1d1b))
+* **messages:** every deny names languette's version ([#513](https://github.com/mark-brannan/languette/issues/513)) ([70fc305](https://github.com/mark-brannan/languette/commit/70fc305cca1012094da139ff96008bed3f00cf6a))
+* **require-well-formed:** a backup reads the command when the syntax check crashes ([#509](https://github.com/mark-brannan/languette/issues/509)) ([c975f29](https://github.com/mark-brannan/languette/commit/c975f2945694e76eeccb5195750e0ee0befb3037))
+* **run:** a crashed guard passes the call with a note, the syntax check aside ([#507](https://github.com/mark-brannan/languette/issues/507)) ([8288b85](https://github.com/mark-brannan/languette/commit/8288b851b78233d895f71e89af7ace6f1648cd67))
+
+
+### Performance
+
+* **hooks:** no python start-up on a call no enabled guard reads ([#512](https://github.com/mark-brannan/languette/issues/512)) ([32f2b51](https://github.com/mark-brannan/languette/commit/32f2b5164fccc89ec9c38a3def1adbb92f3fff01))
+
+## [0.0.37](https://github.com/mark-brannan/languette/compare/v0.0.36...v0.0.37) (2026-12-27)
+
+
+### Bug Fixes
+
+* **doctor:** check the allow lists set in the environment ([#503](https://github.com/mark-brannan/languette/issues/503)) ([a5e7846](https://github.com/mark-brannan/languette/commit/a5e78465673c61fbe24cdaf06cd716ffcd76200a))
+* **doctor:** the doctor's own probes stay out of the decision record ([#501](https://github.com/mark-brannan/languette/issues/501)) ([876f558](https://github.com/mark-brannan/languette/commit/876f558ff6fed1933408e0f9012715e7d5303284))
+* **guard-git-stacked-base:** look up open PRs without GNU timeout ([#491](https://github.com/mark-brannan/languette/issues/491)) ([ffaec05](https://github.com/mark-brannan/languette/commit/ffaec05b88668ea43f269be8e6fb34115717e63e)), refs [#479](https://github.com/mark-brannan/languette/issues/479)
+* **guard-git-work-loss:** staging passes in a repository the same command just made ([#504](https://github.com/mark-brannan/languette/issues/504)) ([81e3264](https://github.com/mark-brannan/languette/commit/81e3264a4fa98ed2c8bc261161dbb65ad7fef084))
+* **guards:** five guards pass what they cannot tell ([#498](https://github.com/mark-brannan/languette/issues/498)) ([db0f08a](https://github.com/mark-brannan/languette/commit/db0f08a6feb72f59082214de7421c45b575f9b32))
+* **require-well-formed:** deny whatever the parser refuses again ([#505](https://github.com/mark-brannan/languette/issues/505)) ([5c12ea3](https://github.com/mark-brannan/languette/commit/5c12ea3aca8ce094507c46b6a9fcd5245e755013))
+
+
+### Documentation
+
+* **design:** who the guards are for: Homer, not Burns or Flanders ([#506](https://github.com/mark-brannan/languette/issues/506)) ([5db5eff](https://github.com/mark-brannan/languette/commit/5db5eff89b4c588d9a9c835f00f9ec8940d8f9eb))
+
 ## [0.0.36](https://github.com/mark-brannan/languette/compare/v0.0.35...v0.0.36) (2026-12-26)
 
 

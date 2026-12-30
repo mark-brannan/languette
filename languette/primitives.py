@@ -13,11 +13,12 @@ import inspect
 import os
 import re
 
-from languette import (branch_deletions, comment_posts, hook_skips, infra_runs, issue_writes, labels, listed_runs,
-                       opened_prs, paths, posts, pushes, secrets, thread_resolves, untrusted_reads,
+from languette import (branch_deletions, comment_posts, database_runs, hook_skips, infra_runs, issue_writes, labels,
+                       listed_runs, opened_prs, paths, posts, pushes, secrets, thread_resolves, untrusted_reads,
                        work_losses, worktree_reaches)
 from languette import scan as sw
 from languette.cd_tracking import cwds
+from languette.lexicon import RUNS_TEXT
 from languette.messages import say
 from languette.verdict import Refuse, deny, planned
 
@@ -285,9 +286,11 @@ class _TargetJudge:
         if not starts:
             self.name(".", ".", what)
 
+    runs = None                                # texts_of's `runs`: which segments run their quoted strings
+
     def scans(self, doc):
         """[(text, scan, nested)] of the command."""
-        out = [(t, doc.scan(t), nested) for t, nested in doc.texts()]
+        out = [(t, doc.scan(t), nested) for t, nested in doc.texts(runs=self.runs)]
         self.home_set = any(re.search(r"\bHOME=", t) for t, _, _ in out)
         self.cdpath = bool((doc.env or {}).get("CDPATH")) or any("CDPATH" in t for t, _, _ in out)
         return out
@@ -364,8 +367,35 @@ def _outside(targets, physical, allowed, home):
     return None
 
 
+_SHELL_CMD = re.compile(r"(?:^|/)(?:" + "|".join(map(re.escape, sorted(sw.SHELL))) + r")\Z")
+_BLOCK_ENDS = ("done", "fi", "esac")
+
+
+def _runs_quoted(s, a, b):
+    """Is segment a..b known to run its quoted string? It holds a word that runs text (a shell,
+    `eval`, `python3`), wherever it stands (`then sh -c`, `find -exec sh -c`) and however its
+    path is spelled; its output, or that of a group or loop before it closes, is piped into a
+    shell (`{ ...; } | sudo sh`); or a shell reads the substitution it is in (`bash <(...)`)."""
+    if any(s.k[i] == "w" and (sw.basename(s.w[i]) in RUNS_TEXT or _INTERP.search(s.w[i])) for i in range(a, b + 1)):
+        return True
+    return any(sw.cmd_index(s, x, y, _SHELL_CMD, True) is not None for x, y in s.segments()
+               if (x > b and _piped_from(s, b, x)) or (y + 2 == a and s.op[a - 1].startswith(_FED)))
+
+
+def _piped_from(s, b, x):
+    """Does the pipeline into the segment at x begin with the segment ending at b, or with a group or loop?"""
+    before = {y + 1: v for v, y in s.segments()}   # separator -> where the segment it ends starts
+    p = x - 1
+    while p in s.pipes:
+        if p == b + 1 or s.op[p].strip(";\n ").startswith((")", "}")) or s.w[p - 1] in _BLOCK_ENDS:
+            return True
+        p = before.get(p, 0) - 1
+    return False
+
+
 class _RmJudge(_TargetJudge):
     """Every recursive target in the command; `what` is the trigger, rm or find."""
+    runs = staticmethod(_runs_quoted)
 
     def blocked(self, raw, what, why):
         label = f"find {raw} -delete" if what == "find" else f"rm -r {raw}"
@@ -859,7 +889,7 @@ TESTS = {"power-word": power_word, "fork-bomb": fork_bomb, "pipe-to-shell": pipe
          "recursive-delete": recursive_delete, "permissions": permissions, "secrets": pasted_secret,
          "bypass-labels": bypass_label, "private-terms": private_terms,
          "skips-hooks": hook_skips.skips, "branch-deletions": branch_deletions.deleted,
-         "infra-runs": infra_runs.runs, "command": command, "disks": disks,
+         "infra-runs": infra_runs.runs, "database-runs": database_runs.runs, "command": command, "disks": disks,
          "ruleset-pushes": pushes.pushed,
          "send-elsewhere": untrusted_reads.sent,
          "issue-writes": issue_writes.written, "pr-opens": opened_prs.opened,
@@ -871,7 +901,8 @@ TESTS = {"power-word": power_word, "fork-bomb": fork_bomb, "pipe-to-shell": pipe
 # the guard's name for its sentences and the fields the rule's match found (none, for an event
 # a rule set's `on` names); it yields Needs and Acts and gives a verdict, or None.
 HANDLERS = {"hooks-approval": hook_skips.approval, "open-prs": branch_deletions.open_prs,
-            "infra-approval": infra_runs.approval, "listed-approval": listed_runs.approval,
+            "infra-approval": infra_runs.approval, "database-approval": database_runs.approval,
+            "listed-approval": listed_runs.approval,
             "branch-rules": pushes.branch_rules,
             "send-door": untrusted_reads.door,
             "issue-door": issue_writes.door, "issue-timelines": opened_prs.timelines,

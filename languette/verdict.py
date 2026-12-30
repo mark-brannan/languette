@@ -40,6 +40,17 @@ def option_key(var):
     return var[len(OPTION):].lower()
 
 
+def no_approver(doc):
+    """(why, the way on) where no AskUserQuestion from this call reaches the user: a mode in
+    NO_PROMPT, or a subagent, which lacks the tool. None anywhere else, an unknown or missing
+    mode included. It words a deny and never decides one."""
+    if doc.mode in NO_PROMPT:
+        return say("no_approver_mode", mode=doc.mode), say("unattended_way")
+    if doc.subagent:
+        return say("no_approver_subagent"), say("subagent_way")
+    return None
+
+
 class Refuse(Exception):
     pass
 
@@ -68,7 +79,8 @@ class Need:
         scratchpad    sid                 -> the session's scratchpad directory, or None
         history       op, scope           -> the session's own transcripts, before this call
                                              (world.World._history): calls -> [world.Past]; first
-                                             -> the first entry's (cwd, time); subagents -> [agent ids]
+                                             -> the first entry's (cwd, time); subagents -> [agent ids];
+                                             brief -> (cwd, text) a subagent was started with, or None
         approvals     {label: runs}       -> {label: [AskUserQuestion ids]}: the user's yeses to
                                              each label that no earlier call spent, from the
                                              transcripts alone (world.World._replay); read only
@@ -142,7 +154,7 @@ def spend(kind, *args, lost=None):
 
     A spend that can no longer be made (a parallel call took it first) makes the
     call a deny, for the reason `lost`; the runner words a lost approvals spend."""
-    if not lost and kind != "approvals":       # a deny with no reason; the guard's crash is one
+    if not lost and kind != "approvals":       # a deny with no reason is the guard's bug
         raise ValueError(f"spend({kind!r}) needs lost=, its deny reason")
     return {SPEND: [[kind, *args]], **({LOST: lost} if lost else {})}
 

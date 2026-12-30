@@ -9,7 +9,7 @@ import re
 import pytest
 
 from harness import stand_in
-from languette import ladder, run, scan
+from languette import doctor, ladder, run, scan
 from paths import ROOT
 
 REAL = scan.shfmt()
@@ -69,23 +69,148 @@ def test_with_require_well_formed_off_the_other_guards_read_an_unparseable_comma
     assert v["permissionDecision"] == "deny"
 
 
-@pytest.mark.parametrize("option", [None, "false"])
-@pytest.mark.parametrize("guard", ["require-well-formed", "guard-recursive-delete"])
-def test_a_parser_crash_is_a_deny(monkeypatch, guard, option):
-    def boom(text, words=False):
-        raise RuntimeError("boom")
+def boom(*args, **kwargs):
+    raise RuntimeError("boom")
+
+
+OFF = {"CLAUDE_PLUGIN_OPTION_REQUIRE_WELL_FORMED": "false"}
+
+
+@pytest.mark.parametrize("command", ["echo hi", "echo 'unclosed"])
+@pytest.mark.parametrize("only", [None, "require-well-formed", "guard-recursive-delete"])
+def test_a_parser_crash_is_a_deny_when_the_backup_cannot_tell_either(monkeypatch, only, command):
     stand_in(monkeypatch, "parse", boom)
-    env = {"HOME": os.environ["HOME"], **({"CLAUDE_PLUGIN_OPTION_REQUIRE_WELL_FORMED": option} if option else {})}
-    out = run.respond(payload("echo hi"), env, only=guard)
-    v = json.loads(out)["hookSpecificOutput"]
-    assert v["permissionDecision"] == "deny" and "crashed" in v["permissionDecisionReason"]
+    monkeypatch.setattr(ladder, "_run", boom)
+    v = json.loads(run.respond(payload(command), {"HOME": os.environ["HOME"]}, only=only))["hookSpecificOutput"]
+    assert v["permissionDecision"] == "deny"
+    assert v["permissionDecisionReason"].startswith("require-well-formed: crashed (RuntimeError: boom)")
+
+
+@pytest.mark.parametrize("command", ["echo hi", "echo 'unclosed"])
+def test_the_syntax_checks_own_crash_is_a_deny_when_the_backup_cannot_tell(monkeypatch, command):
+    monkeypatch.setattr(run.GUARD["require-well-formed"], "check", boom)
+    stand_in(monkeypatch, "backup_parse", lambda text: None)
+    v = json.loads(run.respond(payload(command), {"HOME": os.environ["HOME"]}))["hookSpecificOutput"]
+    assert v["permissionDecision"] == "deny" and "RuntimeError: boom" in v["permissionDecisionReason"]
+
+
+@pytest.mark.parametrize("only", [None, "require-well-formed", "guard-recursive-delete"])
+def test_a_parser_crash_on_a_broken_command_is_the_backups_deny(monkeypatch, only):
+    stand_in(monkeypatch, "parse", boom)
+    v = json.loads(run.respond(payload("echo 'unclosed"), {"HOME": os.environ["HOME"]}, only=only))["hookSpecificOutput"]
+    assert v["permissionDecision"] == "deny"
+    assert "its backup says this command is broken" in v["permissionDecisionReason"]
+    assert doctor.FALLBACK.search(v["permissionDecisionReason"])
+
+
+def test_a_parser_crash_on_a_well_formed_command_is_a_note(monkeypatch):
+    stand_in(monkeypatch, "parse", boom)
+    v = json.loads(run.respond(payload("echo hi"), {"HOME": os.environ["HOME"]}))
+    note = v["hookSpecificOutput"]["additionalContext"]
+    assert "permissionDecision" not in v["hookSpecificOutput"] and v["systemMessage"] == note
+    assert note.startswith("require-well-formed: crashed (RuntimeError: boom), but its backup")
+
+
+def test_when_only_the_syntax_check_crashes_the_other_guards_still_judge(monkeypatch):
+    monkeypatch.setattr(run.GUARD["require-well-formed"], "check", boom)
+    v = json.loads(run.respond(payload("rm -rf /"), {"HOME": os.environ["HOME"]}))["hookSpecificOutput"]
+    assert v["permissionDecision"] == "deny" and "guard-recursive-delete" in v["permissionDecisionReason"]
+
+
+@pytest.mark.parametrize("command, broken", [("echo hi", False), ("echo 'unclosed", True), ("if true; then", True)])
+@pytest.mark.parametrize("shfmt", [pytest.param(True, marks=needs_shfmt), False])
+def test_the_backup_reads_the_exit_code_of_shfmt_or_else_bash(monkeypatch, command, broken, shfmt):
+    real = ladder._run
+    monkeypatch.setattr(ladder, "_run", lambda argv, *a, **kw: None if argv[0] == "shfmt" and not shfmt else real(argv, *a, **kw))
+    assert bool(ladder.backup_parse(command)) is broken
+
+
+def test_the_backup_cannot_tell_with_no_parser(monkeypatch):
+    monkeypatch.setattr(ladder, "_run", lambda *a, **kw: None)
+    assert ladder.backup_parse("echo hi") is None
+
+
+def failing(shfmt, bash):
+    """A _run where each program answers with its own: an exception to raise, or None for not installed."""
+    def _run(argv, *a, **kw):
+        said = {"shfmt": shfmt, "bash": bash}[argv[0]]
+        if said:
+            raise said
+    return _run
+
+
+SLOW, KILLED = ladder.RunFailed("bash took over 2 s"), ladder.RunFailed("shfmt was killed by signal 9")
+
+
+@pytest.mark.parametrize("only", [None, "require-well-formed"])
+@pytest.mark.parametrize("shfmt, bash, why", [
+    (KILLED, SLOW, SLOW), (None, SLOW, SLOW), (KILLED, None, KILLED), (RuntimeError("bug"), SLOW, SLOW)],
+    ids=["both", "bash alone", "shfmt alone", "shfmt crashed"])
+def test_a_backup_that_times_out_or_is_killed_passes_with_its_own_note(monkeypatch, only, shfmt, bash, why):
+    stand_in(monkeypatch, "parse", boom)
+    monkeypatch.setattr(ladder, "_run", failing(shfmt, bash))
+    v = json.loads(run.respond(payload("echo hi"), {"HOME": os.environ["HOME"]}, only=only))
+    note = v["hookSpecificOutput"]["additionalContext"]
+    assert "permissionDecision" not in v["hookSpecificOutput"] and v["systemMessage"] == note
+    assert f"its backup did not finish ({why})" in note and "well formed" not in note
+
+
+@pytest.mark.parametrize("shfmt, bash", [(None, None), (RuntimeError("bug"), RuntimeError("bug")), (None, RuntimeError("bug"))])
+def test_a_backup_that_is_missing_or_crashes_still_denies(monkeypatch, shfmt, bash):
+    stand_in(monkeypatch, "parse", boom)
+    monkeypatch.setattr(ladder, "_run", failing(shfmt, bash))
+    v = json.loads(run.respond(payload("echo hi"), {"HOME": os.environ["HOME"]}))["hookSpecificOutput"]
+    assert v["permissionDecision"] == "deny" and "could not read this command either" in v["permissionDecisionReason"]
+
+
+def test_bash_still_refuses_a_broken_command_when_shfmt_times_out(monkeypatch):
+    real = ladder._run
+
+    def _run(argv, *a, **kw):
+        if argv[0] == "shfmt":
+            raise KILLED
+        return real(argv, *a, **kw)
+    monkeypatch.setattr(ladder, "_run", _run)
+    assert ladder.backup_parse("echo 'unclosed").startswith("bash: ") and ladder.backup_parse("echo hi") == ""
+
+
+def test_the_other_guards_still_judge_when_the_backup_times_out(monkeypatch):
+    monkeypatch.setattr(run.GUARD["require-well-formed"], "check", boom)
+    stand_in(monkeypatch, "backup_parse", lambda text: SLOW)
+    v = json.loads(run.respond(payload("rm -rf /"), {"HOME": os.environ["HOME"]}))["hookSpecificOutput"]
+    assert v["permissionDecision"] == "deny" and "guard-recursive-delete" in v["permissionDecisionReason"]
+
+
+def test_with_the_syntax_check_off_guards_that_crash_the_same_way_share_one_note(monkeypatch):
+    stand_in(monkeypatch, "parse", boom)
+    v = json.loads(run.respond(payload("echo hi"), {"HOME": os.environ["HOME"], **OFF}))
+    note = v["hookSpecificOutput"]["additionalContext"]
+    assert "permissionDecision" not in v["hookSpecificOutput"] and v["systemMessage"] == note
+    assert note.count("crashed (RuntimeError: boom)") == 1
+    assert "guard-recursive-delete" in note and "guard-git-work-loss" in note
+
+
+@needs_shfmt
+def test_another_guards_crash_never_lets_a_broken_command_by(monkeypatch):
+    monkeypatch.setattr(run.GUARD["guard-secrets"], "check", boom)
+    v = json.loads(run.respond(payload('git commit -m "the `|| echo 99` fallback"'), {"HOME": os.environ["HOME"]}))
+    assert "are you sure? This command looks broken (shfmt: 1:" in v["hookSpecificOutput"]["permissionDecisionReason"]
+
+
+def test_a_crashed_guard_never_hides_another_guards_deny(monkeypatch):
+    monkeypatch.setattr(run.GUARD["guard-secrets"], "check", boom)
+    env = {"HOME": os.environ["HOME"]}
+    v = json.loads(run.respond(payload("rm -rf /"), env))["hookSpecificOutput"]
+    assert v["permissionDecision"] == "deny" and "guard-recursive-delete" in v["permissionDecisionReason"]
+    v = json.loads(run.respond(payload("echo hi"), env))["hookSpecificOutput"]
+    assert "permissionDecision" not in v and v["additionalContext"].startswith("guard-secrets: crashed")
 
 
 @needs_shfmt
 def test_nested_text_shfmt_refuses_is_read_by_awk():
     # The quoted string may be Python, not shell: no deny for that.
     assert verdict('python3 -c "print(1)"') is None
-    assert verdict('mytool --run "rm -rf / (x"')["permissionDecision"] == "deny"   # awk still finds rm
+    assert verdict('bash -c "rm -rf / (x"')["permissionDecision"] == "deny"   # awk still finds rm
 
 
 @needs_shfmt
@@ -317,16 +442,21 @@ def test_with_no_bashlex_package_the_refusal_stands(monkeypatch):
     assert str(e.value) == "line 1: unexpected EOF"
 
 
+# The table columns whose cells are shell. A cell under any other heading is
+# data (a value, a line of a file) and is read only where it is backticked.
+SHELL_COLUMNS = {"command", "shell", "add", "again", "other"}
+
+
 def feature_commands(files=None):
-    """Every command a scenario names: backticked, in a docstring, or in an
-    Examples table's first column."""
+    """Every command a scenario names: backticked, in a docstring, or in a
+    table column headed as one of SHELL_COLUMNS."""
     out = set()
     for f in files or sorted((ROOT / "features").glob("*.feature")):
         t = f.read_text()
         # A feature's description is prose about the guard, not a command it was given.
         t = re.sub(r"^Feature:.*?(?=^\s*(?:Background:|Scenario(?: Outline)?:|Rule:|@|#))", "", t, count=1, flags=re.S | re.M)
-        # A terms file's lines, not a command.
-        t = re.sub(r'terms file holds:\n\s*"""\n.*?\n\s*"""|" holds `[^`\n]*`', "", t, flags=re.S)
+        # A terms file's lines, or lines uninstall printed, not a command.
+        t = re.sub(r'(?:terms file holds|said it leaves):\n\s*"""\n.*?\n\s*"""|" holds `[^`\n]*`', "", t, flags=re.S)
         # A docstring is one command; a backtick inside it (big.feature's
         # JavaScript) delimits nothing.
         def docstring(m):
@@ -347,7 +477,15 @@ def feature_commands(files=None):
         t = re.sub(r"^[ \t]*\|.*\| *note *\|\n(?:[ \t]*\|.*\n?)+",
                    lambda m: re.sub(r"(?<!\\)\|(?:\\\||[^|\n])*\|$", "|", m[0], flags=re.M), t, flags=re.M)
         out |= set(re.findall(r"`([^`\n]+)`", t))
-        out |= {c.strip().replace("\\|", "|") for c in re.findall(r"^\s*\|\s*((?:\\\||[^|])+?)\s*\|", t, re.M)}
+        head = []
+        for line in map(str.strip, t.split("\n")):
+            if line.startswith("|"):
+                cells = [c.strip().replace("\\|", "|") for c in re.split(r"(?<!\\)\|", line)[1:-1]]
+                if head:
+                    out |= {c for h, c in zip(head, cells) if h in SHELL_COLUMNS and c}
+                head = head or cells
+            elif not line.startswith("#"):              # a comment does not end a table
+                head = []
     return sorted(c for c in out if not re.search(r"<[a-z]+>", c))   # Outline placeholders
 
 
@@ -358,6 +496,19 @@ def test_a_steps_command_is_read_whole_past_its_backticks(tmp_path):
                  "    And the agent runs `echo `d``, which fails\n"
                  "    And the agent runs `ls`, `true` 3 times, then `pwd`\n")
     assert feature_commands([f]) == ["echo 'a `b` c'", "echo `d`", "ls", "pwd", "true"]
+
+
+def test_only_a_shell_columns_cells_are_read_as_commands(tmp_path):
+    f = tmp_path / "x.feature"
+    f.write_text("Feature: x\n  Scenario Outline: y\n    Examples:\n"
+                 "      | line        | command      |\n"
+                 "      | P[\"a\"] = {} | echo a \\| sh |\n"
+                 "      # a comment inside the table\n"
+                 "      | x = f(1)    | ls           |\n"
+                 "    Examples:\n"
+                 "      | value |\n"
+                 "      | a = ( |\n")
+    assert feature_commands([f]) == ["echo a | sh", "ls"]
 
 
 @pytest.mark.full
@@ -378,10 +529,8 @@ def test_shfmt_reads_every_feature_command_into_the_awk_rungs_tokens_and_operato
             differ.append(c)
     # require-well-formed's deny rows are refused by design, and so is a heredoc
     # opener alone in an Examples cell, whose body is the scenario's next
-    # lines. Otherwise, a GraphQL query, never run as a command, wiring.feature's
-    # unclosed quote, there to be denied, or an Examples cell that is no command
-    # at all: config.feature's `config` argument, and wiring.feature's Given
-    # steps.
+    # lines. Otherwise, a GraphQL query, never run as a command, or one of
+    # wiring.feature's unclosed quotes, there to be denied.
     by_design = set(feature_commands([ROOT / "features/require-well-formed.feature"]))
     refused = [c for c in refused if c not in by_design and not re.fullmatch(r"[^\n]*<<'?EOF'?[^\n]*", c)]
     assert sorted(refused) == sorted([
@@ -390,10 +539,8 @@ def test_shfmt_reads_every_feature_command_into_the_awk_rungs_tokens_and_operato
         "mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{id}}}",
         "mutation($id:ID!,$b:String!){addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:$id,body:$b})"
         "{comment{url}}}",
-        "rm -rf / 'unclosed",
-        "signed_comments_signature=(",
-        "the plugin's script for \"guard-private-terms\" crashes",
-        "the plugin's script for \"guard-private-terms\" prints a deny"])
+        'echo "unterminated',
+        "rm -rf / 'unclosed"])
     # A ' in a heredoc body: the awk lexer, reading the raw command, opens a
     # quote to the end; the shfmt rung resumes at the next Word. Every guard
     # strips heredoc bodies first, so neither reading reaches one. A " inside

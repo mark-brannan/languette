@@ -52,6 +52,9 @@ GIT_SUB_VALUE = {
 }
 PROSE = frozenset("grep egrep fgrep rg ag ack echo printf gh glab sed awk jq yq "
                   "cat tee test [ diff sort head tail wc tr cut less more".split()) | frozenset(GIT_WRAPPERS)
+# Prose consumers that can run a quoted argument of theirs: git (`submodule foreach`, `rebase -x`),
+# awk's system(), sed's e, `gh codespace ssh`, and the --pager of ag and ack or less's +!.
+PROSE_RUNNERS = frozenset("awk sed gh ag ack less".split()) | frozenset(GIT_WRAPPERS)
 # Process tools name a script to find it, not to run it.
 PROSE_PROCESS = PROSE | frozenset("pkill pgrep killall ps lsof fuser which type".split())
 LAUNCH = frozenset("npx bunx pnpm yarn bun".split())
@@ -66,8 +69,19 @@ EXEC = frozenset("sh bash zsh dash ksh ash busybox eval exec xargs su ssh sudo d
 _FIND_EXECS = frozenset("-exec -execdir -ok -okdir".split())
 _FIND_WRAPPERS = frozenset("sudo doas env nice nohup time command exec ionice xargs stdbuf timeout".split())
 SHELL = frozenset("sh bash zsh dash ksh ash eval source .".split())
+# Words that mark a segment whose quoted string is run as code: beside EXEC, the builtin,
+# lockers, pagers and terminals that hand it to a shell, and shells and interpreters EXEC lacks.
+RUNS_TEXT = EXEC | frozenset("trap flock runuser sg man tmux screen csh tcsh mksh fish pwsh "
+                             "php lua deno bun osascript $SHELL ${SHELL}".split())
 WRAP = frozenset("sudo env command exec time nice nohup timeout doas builtin "
                  "if then else elif while until do !".split())
+# Wrappers and keywords that run the words after them as they stand, handing none to a shell.
+PASSES_ON = WRAP | frozenset(["xargs"])
+# Test runners' options whose value is a test's name or mark. A package manager's `test` runs
+# a script this can't see, so it takes the JavaScript runners' name options.
+JS_NAMES = frozenset("-t --testNamePattern -g --grep".split())
+TEST_NAMES = {**dict.fromkeys(["pytest", "py.test"], frozenset("-k -m".split())),
+              **dict.fromkeys("jest vitest mocha playwright".split(), JS_NAMES)}
 
 
 def operands(words, valued=(), options=False):
@@ -90,6 +104,19 @@ def getopt(words, options, abbreviate=False, ends=("--",)):
     rest. With `abbreviate`, a unique prefix of a long option in `options` is that option."""
     for _, opt, w in _getopt(words, options, abbreviate, ends):
         yield opt, w
+
+
+def option_values(words, options, names, ends=("--",)):
+    """(index of the word that holds it, value) of each option in `names` that `words` sets, read
+    as getopt reads them: `-c v`, `-cv`, `-xc v`, `--command v`, `--command=v`."""
+    for i, opt, w in _getopt(words, options, False, ends):
+        if opt not in names:
+            continue
+        glued = w.partition("=")[2] if w.startswith("--") else w[w.index(opt[1], 1) + 1:]
+        if glued or (w.startswith("--") and "=" in w):
+            yield i, glued
+        elif i + 1 < len(words):
+            yield i + 1, words[i + 1]
 
 
 def _getopt(words, options, abbreviate, ends):

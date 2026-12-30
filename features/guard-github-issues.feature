@@ -27,7 +27,9 @@ Feature: guard-github-issues
   Counts as an identifier write: `gh issue create|new|transfer|delete`; a
   `gh api` POST to repos/o/r/issues; a graphql createIssue, transferIssue or
   deleteIssue, on github.com's endpoint or an Enterprise server's; the MCP create_issue, transfer_issue, delete_issue, and
-  issue_write with method create. The command is read through the shell
+  issue_write with method create, on a forge's server alone: one whose name
+  names a forge, or a call that names an owner and a repo, or a GitLab project
+  by its path or with an issue_iid (zereight/gitlab-mcp's schemas.ts). The command is read through the shell
   scanner, so `sh -c`, `eval` and `xargs` bodies are seen; a script file is
   not.
 
@@ -193,6 +195,23 @@ Feature: guard-github-issues
       | mcp__github__create_issue                 | {"owner":"o","repo":"r","title":"t"} | denies    |
       | mcp__plugin_github_github__issue_write    | {"method":"create","title":"t"}      | denies    |
 
+  Scenario Outline: only a forge's MCP server writes a forge's issue
+    When the agent calls MCP tool "<tool>" with input `<input>`
+    Then the guard <verdict>
+
+    Examples:
+      | tool                                | input                                  | verdict   |
+      | mcp__linear__create_issue           | {"title":"t","team":"ENG"}             | is silent |
+      | mcp__claude_ai_Linear__create_issue | {"title":"t","team":"ENG"}             | is silent |
+      | mcp__jira__delete_issue             | {"issue_key":"ENG-7"}                  | is silent |
+      | mcp__work__create_issue             | {"owner":"o","repo":"r","title":"t"}   | denies    |
+      | mcp__work__issue_write              | {"method":"create","owner":"o","repo":"r","title":"t"} | denies |
+      | mcp__claude_ai_GitHub__create_issue | {"title":"t"}                          | denies    |
+      | mcp__gitlab__create_issue           | {"project_id":"g/p","title":"t"}       | denies    |
+      | mcp__work__create_issue             | {"project_id":"g/p","title":"t"}       | denies    |
+      | mcp__work__delete_issue             | {"project_id":"42","issue_iid":7}      | denies    |
+      | mcp__work__create_issue             | {"project_id":"42","title":"t"}        | is silent |
+
   Scenario: the human's turn opens the door; the first write spends it
     When the human speaks, opening the door
     And the agent runs `gh issue create -t t -b b`
@@ -310,7 +329,7 @@ Feature: guard-github-issues
     Examples:
       | mode              | says                                   |
       | dontAsk           | the door is shut                       |
-      | dontAsk           | In dontAsk no one is there to say yes  |
+      | dontAsk           | In dontAsk no one is there to approve it |
       | dontAsk           | the user makes it themselves           |
       | bypassPermissions | call AskUserQuestion                   |
       | bypassPermissions | No one at the prompt? Don't work around it |
@@ -319,6 +338,17 @@ Feature: guard-github-issues
     Given the permission mode is "dontAsk"
     When the agent runs `gh issue create -t t -b b`
     Then the guard denies, not naming "call AskUserQuestion"
+
+  Scenario Outline: a subagent, which has no AskUserQuestion, is told to hand the call back
+    Given the call comes from subagent "a1"
+    When the agent runs `gh issue create -t t -b b`
+    Then the guard denies, <says>
+
+    Examples:
+      | says                                               |
+      | naming "A subagent can't ask for that approval"    |
+      | naming "The session that started you can ask"      |
+      | not naming "call AskUserQuestion"                  |
 
   Scenario: this door and another plugin's door do not spend each other
     Given another plugin's door file is already present

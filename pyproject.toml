@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "languette"
-version = "0.0.36"
+version = "0.0.38"
 description = "A deterministic check against risky actions by coding agents: fail-closed PreToolUse guards for the commands that could ruin a day, such as recursive rm, git work loss, a disk wipe, a shutdown or a credential pasted into a command. The wheel also ships an installer that wires the guards into Claude Code and a doctor that says whether they are on."
 readme = "README.md"
 requires-python = ">=3.9"
@@ -22,6 +22,7 @@ classifiers = [
   "Topic :: Security",
   "Topic :: Software Development",
 ]
+keywords = ["claude-code", "coding-agents", "guardrails", "hooks", "pretooluse", "shell", "safety"]
 license = "AGPL-3.0-or-later"
 license-files = ["LICENSE", "LICENSE-CC-BY-SA"]
 authors = [{ name = "Mark Brannan" }]
@@ -29,6 +30,10 @@ dependencies = []
 
 [project.urls]
 Homepage = "https://github.com/mark-brannan/languette"
+Documentation = "https://github.com/mark-brannan/languette#readme"
+Repository = "https://github.com/mark-brannan/languette"
+Issues = "https://github.com/mark-brannan/languette/issues"
+Changelog = "https://github.com/mark-brannan/languette/blob/main/CHANGELOG.md"
 
 [project.scripts]
 languette = "languette.__main__:main"

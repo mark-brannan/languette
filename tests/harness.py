@@ -15,7 +15,7 @@ from pathlib import Path
 from paths import ROOT
 
 sys.path.insert(0, str(ROOT))
-from languette import run, scan, verdict  # noqa: E402
+from languette import host, run, scan, verdict  # noqa: E402
 from hamcrest import assert_that, equal_to, has_length
 from matchers import Verdict
 
@@ -32,7 +32,7 @@ def stand_in(monkeypatch, name, value):
             monkeypatch.setattr(mod, name, value)
 # Never inherited from the caller's shell: each would change a verdict.
 SCRUB = ("LANGUETTE_RM_ALLOW", "LANGUETTE_PERM_ALLOW", "CLAUDE_PROJECT_DIR", "CLAUDE_PLUGIN_ROOT", "GH_FAIL", "GH_TAB",
-         "GH_HANG", "LANGUETTE_STUB_LOG", "CLAUDE_CODE_TMPDIR", "CLAUDE_CONFIG_DIR", "GH_RULES", "GH_PROTECTION", "GH_TIMELINE", "GH_LOGIN", "GH_THREADS", "XDG_CACHE_HOME", "XDG_CONFIG_HOME")
+         "GH_HANG", "LANGUETTE_STUB_LOG", "CLAUDE_CODE_TMPDIR", "CLAUDE_CONFIG_DIR", "GH_RULES", "GH_PROTECTION", "GH_TIMELINE", "GH_LOGIN", "GH_THREADS", "XDG_CACHE_HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME")
 
 
 _REAL_HOME = os.environ.get("HOME")
@@ -97,11 +97,13 @@ class Ctx:
         self.proj = self.tmp = self.stub_log = self.bare = self.cache = None
         self.project_env = True
         self.stubs = ()                        # names of the tests/stubs first on PATH, and only those
-        self.hook = None                       # a hooks.json command, for wiring
-        self.wired = None                      # the guard a wiring row is about: the one command runs them all
+        self.hook = None                       # the event whose hooks.json commands run, for wiring
+        self.wired = None                      # the guard a wiring row is about: a command runs every guard
+        self.only = None                       # the guard the hooks.json command is narrowed to
         self.arg = None                        # the hook event, as Claude Code names it, for the guard to read
         self.session = "s1"                    # session_id in the payload, for guard-github-issues; None leaves it out
         self.agent = None                      # agent_id in the payload: a subagent's call, for guard-worktrees
+        self.flows = {}                        # subagent -> the workflow run that started it, if one did
         self.mode = None                       # permission_mode in the payload, for guard-cross-session-send
         self._doordir = None
         self.calls = 0                         # tool_use_id in the payload: one per call, as Claude Code gives
@@ -140,8 +142,9 @@ class Ctx:
 
     def subagent_transcript(self, agent):
         """Where Claude Code writes subagent `agent`'s own calls, beside the main transcript."""
-        tp = self.transcript()
-        return tp.with_suffix("") / "subagents" / f"agent-{agent}.jsonl"
+        d = self.transcript().with_suffix("") / "subagents"
+        flow = self.flows.get(agent)
+        return (d / "workflows" / flow if flow else d) / f"agent-{agent}.jsonl"
 
     def doordir(self):
         # Lazy and once per scenario: guard-github-issues' claims live under
@@ -216,11 +219,20 @@ class Ctx:
         if agent:
             tp = self.subagent_transcript(agent)
             if not tp.exists():
-                tp.parent.mkdir(parents=True, exist_ok=True)
-                tp.write_text(json.dumps({"type": "user", "isSidechain": True, "agentId": agent, "cwd": rec.get("cwd"),
-                                          "message": {"role": "user", "content": "the task"}, "timestamp": now}) + "\n")
+                self.brief(agent, "the task", rec.get("cwd"), now=now)
         with tp.open("a") as f:
             f.write(json.dumps({**rec, "timestamp": now}) + "\n")
+
+    def brief(self, agent, text, cwd, flow=None, now=None):
+        """Begin subagent `agent`'s own transcript with its prompt, `text`; one a workflow run
+        `flow` started has its file in that run's directory."""
+        if flow:
+            self.flows[agent] = flow
+        tp = self.subagent_transcript(agent)
+        tp.parent.mkdir(parents=True, exist_ok=True)
+        now = now or datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+        tp.write_text(json.dumps({"type": "user", "isSidechain": True, "agentId": agent, "cwd": cwd,
+                                  "message": {"role": "user", "content": text}, "timestamp": now}) + "\n")
 
     def log_result(self, p, event):
         """A call that ran: its result is recorded once it has run, so not before the next event
@@ -345,7 +357,14 @@ class Ctx:
         env["TMPDIR"] = self.doordir()
         assert self.hook, "test setup: the hook engine runs a hooks.json command"
         env["CLAUDE_PLUGIN_ROOT"] = str(ROOT)
-        argv = ["sh", "-c", self.hook]
+        command = hooks_json_command(self.hook, json.loads(stdin).get("tool_name"))
+        if command is None:                    # no entry matches the tool: Claude Code runs nothing
+            self.verdict = Verdict("")
+            return
+        if self.only:
+            assert RUN_PY in command, command
+            command = command.replace(RUN_PY, f"{RUN_PY} --guard {self.only}")
+        argv = ["sh", "-c", command]
         env.update(self.scenario_env())
         try:
             r = subprocess.run(argv, input=stdin, env=env, cwd=self.process_dir, capture_output=True, text=True,
@@ -409,17 +428,14 @@ def hooks_json():
     return json.loads((ROOT / "hooks/hooks.json").read_text())["hooks"]
 
 
-def hooks_json_event_command(event):
-    """The one command hooks/hooks.json runs for `event`."""
-    [command] = [h["command"] for e in hooks_json()[event] for h in e["hooks"]]
-    return command
+RUN_PY = 'python3 -I "${CLAUDE_PLUGIN_ROOT}/languette/run.py"'
 
 
-def hooks_json_commands():
-    """guard name -> the PreToolUse command in hooks/hooks.json that judges it: the one
-    command, which names no guard and runs every guard wired for the call."""
-    command = hooks_json_event_command("PreToolUse")
-    return {g.NAME: command for ev, _, gs in run.GUARDS for g in gs if ev == "PreToolUse"}
+def hooks_json_command(event, tool=None):
+    """The one command hooks/hooks.json runs for `event` and `tool`, None when it runs none."""
+    commands = [h["command"] for e in hooks_json()[event] if host.matches(e.get("matcher"), tool) for h in e["hooks"]]
+    assert len(commands) <= 1, f"{len(commands)} hooks run for one {tool} call"
+    return commands[0] if commands else None
 
 
 class FakeHome:

@@ -17,7 +17,7 @@ def _source(text):
 
 
 class Document:
-    __slots__ = ("payload", "env", "event", "tool", "tool_input", "command", "mode", "_text", "_memo")
+    __slots__ = ("payload", "env", "event", "tool", "tool_input", "command", "mode", "subagent", "_text", "_memo")
 
     def __init__(self, payload, env):
         ti = payload.get("tool_input")
@@ -30,6 +30,8 @@ class Document:
                   # The permission mode, read once and from the payload alone: it says whether
                   # anyone is there to answer an ask (languette.verdict.NO_PROMPT).
                   "mode": payload.get("permission_mode") if isinstance(payload.get("permission_mode"), str) else None,
+                  # Whether a subagent makes the call: Claude Code gives it an agent_id, the main session none.
+                  "subagent": bool(payload.get("agent_id")),
                   "_text": text, "_memo": {}}
         for name, value in fields.items():
             object.__setattr__(self, name, value)
@@ -98,6 +100,17 @@ class Document:
         e = self.refusal
         return None if isinstance(e, (sw.RunFailed, sw.TooBig)) else e
 
+    def backup(self):
+        """scan.backup_parse's word on the Bash command, asked once and only after a crash."""
+        return self._kept(("backup",), lambda: sw.backup_parse(self.command))
+
+    @property
+    def backup_passes(self):
+        """Whether the backup lets the command by: it read it as well formed, or its run failed,
+        which says nothing about the command."""
+        said = self.backup()
+        return said == "" or isinstance(said, sw.RunFailed)
+
     def reading(self):
         """(rung, the Unparseable that rung refused with or None) for the Bash
         command, from the one scan.parse of the call: require-well-formed and
@@ -138,7 +151,8 @@ class Document:
     def heredoc_bodies(self, text=None):
         return [body for body, _ in self._heredocs(text)[1]]
 
-    def texts(self, prose=sw.PROSE, text=None):
+    def texts(self, prose=sw.PROSE, text=None, runs=None):
         """scan.texts_of_command `text`, the command when None: [(text, nested)]."""
         src = _source(self._text if text is None else text)
-        return self._kept(("texts", src, prose), lambda: tuple(sw.texts_of_command(src, prose, read=self.scan)))
+        return self._kept(("texts", src, prose, runs),
+                          lambda: tuple(sw.texts_of_command(src, prose, read=self.scan, runs=runs)))

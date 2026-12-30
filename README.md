@@ -33,9 +33,7 @@ few words in a shell command that can do damage. When it hears one, it tells the
 
 ## Install
 
-The guards run as `PreToolUse` hooks in Claude Code today, on shell commands,
-`gh` and GitHub MCP calls, and messages to other sessions; other agent hosts
-are planned ([#5](https://github.com/mark-brannan/languette/issues/5)).
+The guards run as `PreToolUse` hooks in Claude Code today, on shell commands, `gh` and GitHub MCP calls, and messages to other sessions; other agent hosts are planned ([#5](https://github.com/mark-brannan/languette/issues/5)).
 
 It is in beta: versions are patch-only; configuration keys stay but may gain aliases ([#153](https://github.com/mark-brannan/languette/issues/153)).
 
@@ -46,9 +44,7 @@ It is in beta: versions are patch-only; configuration keys stay but may gain ali
 /plugin install languette@languette
 ```
 
-It needs `python3` 3.9 or newer, standard library only: macOS's own is enough. `shfmt` (the parser it trusts
-most) and `gh` (for the guards that ask GitHub) are optional. Without
-`python3`, every Bash call is denied: the guards fail closed.
+It needs `python3` 3.9 or newer, standard library only: macOS's own is enough. `shfmt` (the parser it trusts most) and `gh` (for the guards that ask GitHub) are optional. Without `python3`, every Bash call is denied: the guards fail closed.
 With no GitHub lookup, a Bash call waits a median 166-219 ms (p90 up to 318 ms) for the
 guards: one hook process, on 16 cores of WSL2 under load. A lookup adds a network round trip.
 
@@ -73,6 +69,15 @@ Open a new shell so `~/.local/bin` is on your PATH, then:
 languette install && languette doctor
 ```
 
+### Nix
+
+```
+nix --extra-experimental-features 'nix-command flakes' profile install github:mark-brannan/languette/release
+languette install && languette doctor
+```
+
+It brings `python3`, `shfmt` and `gh`.
+
 ### Windows without WSL
 
 Languette protects Claude Code inside WSL: run `wsl --install`, then the Claude Code block above. An agent running natively in PowerShell is not protected.
@@ -86,16 +91,11 @@ Copy [`devcontainer/src/languette`](devcontainer/src/languette) to
 "features": { "./languette": {} }
 ```
 
-A registry and a CI Action are planned ([#102](https://github.com/mark-brannan/languette/issues/102)). Claude Code [cloud sessions](https://code.claude.com/docs/en/cloud-environments) build no dev container.
+A registry and a CI Action are planned ([#102](https://github.com/mark-brannan/languette/issues/102)). [Cloud sessions](https://code.claude.com/docs/en/cloud-environments) build no dev container and drop a `/plugin` install: add this repo as a marketplace at [claude.ai](https://claude.ai/customize/plugins) instead (untried: check that `rm -rf no-such-dir` is denied).
 
 ### If you cannot run the installer
 
-Clone the repo and add one entry per guard to `settings.json`, shaped like
-the one below. Replace `$HOME/languette` with the path to your clone, and
-keep the wrapper. The wrapper is what makes a missing or
-crashing guard a deny: without it, a missing script is a non-blocking error
-to Claude Code, and every command goes through. One entry, for Bash calls;
-`hooks/hooks.json` lists the other tools and events the plugin wires:
+Clone the repo and add one entry per guard to `settings.json`, shaped like the one below. Replace `$HOME/languette` with the path to your clone, and keep the wrapper. The wrapper is what makes a missing or broken install a deny: without it, a missing script is a non-blocking error to Claude Code, and every command goes through. One entry, for Bash calls; `hooks/hooks.json` lists the other tools and events the plugin wires:
 
 ```json
 {"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command",
@@ -105,7 +105,7 @@ to Claude Code, and every command goes through. One entry, for Bash calls;
 ### Upgrading
 
 ```
-brew upgrade languette                      # or: pipx upgrade languette
+brew upgrade languette                      # or: pipx upgrade languette, nix profile upgrade languette
 claude plugin update languette@languette    # the guards; then restart Claude Code
 ```
 
@@ -113,7 +113,7 @@ The command and the plugin upgrade apart; `languette doctor` warns when their ve
 
 ### Removing it
 
-`languette uninstall` removes what `languette install` wrote, after asking, through Claude Code's own command.
+`languette uninstall` removes what `languette install` wrote, after asking, and lists what it leaves.
 
 ### Try it: `languette scan` (experimental)
 
@@ -148,6 +148,7 @@ turns one off:
 - [`deny-always`](#deny-always): a command the repo forbids, every time
 - [`guard-sudo`](features/guard-sudo.feature): opt-in; `sudo`, `su`, `doas`, `pkexec`, `run0`, `sudoedit`, `dzdo`
 - [`require-well-formed`](features/require-well-formed.feature): a Bash command that doesn't parse; the other guards skip it
+- [`guard-databases`](features/guard-databases.feature): opt-in; `DROP TABLE`, `TRUNCATE`, `DELETE` or `UPDATE` with no `WHERE`, until you approve that one run
 - [`guard-disks`](features/guard-disks.feature): `dd`, `mkfs`, `wipefs`, `shred` onto disks
 - [`guard-github-issues`](features/guard-github-issues.feature): a second issue create, transfer or delete in one human turn, or any in a loop
 - [`guard-host-availability`](features/guard-host-availability.feature): shutdown, reboot, fork bomb, `systemctl stop sshd`
@@ -158,7 +159,7 @@ turns one off:
 - [`guard-recursive-delete`](#allowing-more-for-guard-recursive-delete): a recursive `rm` or `find -delete` outside a generated or agent-owned directory
 - [`guard-scheduled-jobs`](features/guard-scheduled-jobs.feature): `crontab -r`
 - [`guard-secrets`](features/guard-secrets.feature): a pasted credential
-- [`guard-worktrees`](features/guard-worktrees.feature): opt-in; a branch switch when `$HOME` is a worktree, or a reach into another session's worktree
+- [`guard-worktrees`](features/guard-worktrees.feature): opt-in; a branch switch when `$HOME` is a worktree, or, with a warning only, a reach into another session's worktree
 - [`guard-bypass-hooks`](features/guard-bypass-hooks.feature): `--no-verify` and `git -c core.hooksPath=`, until you approve that one run
 - [`guard-bypass-labels`](features/guard-bypass-labels.feature): a session applying a label the `bypass_labels` setting names (none by default)
 - [`guard-bypass-ruleset`](features/guard-bypass-ruleset.feature): a push direct to main, past a pull-request rule your credentials can bypass
@@ -169,7 +170,6 @@ turns one off:
 - [`guard-protected-services`](features/guard-protected-services.feature): `systemctl stop postgresql`, for the services the `protected_services` setting names
 - [`guard-review-threads`](features/guard-review-threads.feature): opt-in; resolving a bot's review thread with no reply naming a commit or a link
 - [`guard-signed-comments`](features/guard-signed-comments.feature): opt-in; a comment not from a bot's account, or without the signature you set
-- `guard-databases` (planned)
 - `guard-protected-paths` (planned)
 
 ## The promise
@@ -278,9 +278,9 @@ Matches, lookup, your own list and a broken file work as for ask-first; `{"cmd":
 ## Configuration
 
 Every guard is on by default except `guard-worktrees`, `guard-review-threads`,
-`guard-signed-comments` and `guard-sudo`, which are opt-in. Turn one off (or
-those on) with `/plugin configure languette@languette`, or at install, by its
-name with underscores:
+`guard-signed-comments`, `guard-databases` and `guard-sudo`, which are opt-in.
+Turn one off (or those on) with `/plugin configure languette@languette`, or at
+install, by its name with underscores:
 
 ```
 claude plugin install languette@languette --config guard_recursive_delete=false
@@ -365,11 +365,11 @@ through a GitHub MCP tool, whose account it cannot read, unless
 only for the settings you give it: `signed_comments_opening` and
 `signed_comments_signature` are empty by default, and empty checks nothing.
 
-`asks` says what a guard's ask becomes. `prompt`, the default, shows you the
-permission prompt. `deny` denies the call and tells the agent what the guard
-would have asked, so it restates the call and you see no prompt. A call only
-you can approve is then yours to run, and one with no command, such as an MCP
-post, can't be made.
+`asks` says what a guard's ask becomes. `prompt`, the default, shows the permission
+prompt, in `bypassPermissions` too; `dontAsk`, or a `-p` run nobody can answer, denies it.
+`deny` denies the call and tells the agent what the guard would have asked, so it
+restates the call and you see no prompt. A call only you can approve is then yours to
+run, and one with no command, such as an MCP post, can't be made.
 
 `record_decisions`, off by default, keeps every verdict, with its command and
 secrets masked, in `$XDG_STATE_HOME/languette/decisions.jsonl`, readable only by you.
@@ -390,11 +390,11 @@ earlier call: what happened earlier comes from Claude Code's own transcripts.
 | `$TMPDIR/languette-guard-github-issues.<session>.<turn>` | `guard-github-issues` | on | the turn's claim: made fresh, so of two writes in flight at once only one goes through; never read |
 | `~/.config/languette/redacted-terms.tsv` | `guard-private-terms` | on | your configuration; written at SessionStart only when missing |
 | `~/.local/state/languette/decisions.jsonl` | `record_decisions` | opt-in | for you to read |
-| `<transcript>.languette-ask` | `ask-first`, `guard-infra`, `guard-bypass-hooks`, `guard-github-issues` | on | a log of which call spent which approval |
+| `<transcript>.languette-ask` | `ask-first`, `guard-infra`, `guard-databases`, `guard-bypass-hooks`, `guard-github-issues` | on | a log of which call spent which approval |
 
 The plugin cleans up none of these: no hook runs at session end.
 
-Questions and bugs: [GitHub issues](https://github.com/mark-brannan/languette/issues).
+Questions and bugs: [GitHub issues](https://github.com/mark-brannan/languette/issues), or [report a wrong deny](https://github.com/mark-brannan/languette/issues/new?template=false-deny.yml).
 
 ## Strong guards
 
@@ -412,7 +412,7 @@ for beyond the command, it declares:
 | `ask-first` | the repo's list, the session transcript, the approvals spent |
 | `guard-bypass-hooks` | the transcript, and the approvals spent |
 | `guard-secrets` | the repo's `.languette/secrets.json`, when it has one |
-| `guard-infra` | the transcript, the approvals spent |
+| `guard-infra`, `guard-databases` | the transcript, the approvals spent |
 | `guard-git-stacked-base` | GitHub, through `gh` |
 | `guard-duplicate-prs` | the issue's timeline on GitHub, through `gh`, a `--body-file` it posts, and the checkout's `git remote` |
 | `guard-review-threads` | the files a graphql call reads; each thread it resolves, and the gh login, from GitHub through `gh` |
@@ -422,10 +422,10 @@ for beyond the command, it declares:
 | `guard-signed-comments` | the files a comment's body is read from, its two settings, and the gh login, from GitHub through `gh` |
 | `guard-bypass-labels` | the `bypass_labels` setting, and a file `gh api --input` names |
 | `guard-cross-session-send` | `session_id`, `permission_mode`, the transcripts for reads and own subagents, the agent-team config |
-| `guard-worktrees` | `$HOME`; git, for the repo's top level and where each path lands; the transcript, for the worktrees reached |
+| `guard-worktrees` | `$HOME`; git, for the repo's top level and where each path lands; the transcripts, for the worktrees reached and a subagent's brief |
 
-A guard that crashes is a deny naming the guard; the runner holds that rule,
-so no guard has to.
+A guard that crashes lets the call through with a note naming it, except the
+syntax check, `require-well-formed`: a backup then denies a broken command, or one it cannot read, and lets one through with a note if it times out or is killed. The runner holds that rule.
 
 The contract is written as "[gherkin](https://en.wikipedia.org/wiki/Cucumber_(software)#Gherkin_language)" scenarios, in the words a person uses to state the
 rule. They're still completely deterministic tests, just easy for non-technical folks to read.

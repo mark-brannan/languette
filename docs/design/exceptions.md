@@ -9,7 +9,7 @@ A finding must not turn on which exception a library happened to raise.
 When it does, a change far from a guard rewords or flips its verdict: a
 directory at ask-first's config path once read "unreadable" and now reads
 "not JSON", though ask-first never changed. So no exception carries meaning
-across a step's edge, and one place turns a failure into a deny.
+across a step's edge, and one place turns a crash into a note or a deny.
 
 ## The rule
 
@@ -19,7 +19,9 @@ across a step's edge, and one place turns a failure into a deny.
 >   value, one that says why, and the guard decides what it means.
 > - A pure step's own exceptions are raised and caught inside it; none
 >   leaves the step.
-> - Any other exception is a bug. The runner's catch-all turns it into a deny.
+> - Any other exception is a bug. The runner's catch-all turns it into a note,
+>   or a deny when require-well-formed crashed and its backup calls the command
+>   broken or cannot tell.
 
 ## The classes kept
 
@@ -31,7 +33,7 @@ across a step's edge, and one place turns a failure into a deny.
 | `scan.TooBig` | the text is past the size or nesting limit | parse | require-well-formed | denies, naming the limit and how to split the command |
 | `scan.TooMany` | the text holds more nested shell strings than the guards read | parse | require-well-formed | passes with a note naming the limit |
 | a library's own (`ValueError` from `json`, `re.error`, `OSError`) | the call failed | the standard library | the line that made the call | turns it into a value |
-| anything else | a bug | anywhere | the runner, once per guard | a deny naming the guard |
+| anything else | a bug | anywhere | the runner, once per guard | a note naming the guard, and the call passes; require-well-formed's asks its backup |
 
 ## A fact that cannot be had
 
@@ -42,7 +44,7 @@ answers `Unavailable(kind, why)` (planned). `kind` is one of a closed list:
 and `""` stay facts: `path exists` answering `False` means no such file;
 `Unavailable` means world could not tell. `bool()`, `==` and formatting on
 it raise, so a guard that forgets to check crashes into the catch-all, a
-deny, rather than reading "could not tell" as "no". Only `is` slips past, so
+note, rather than reading "could not tell" as "no". Only `is` slips past, so
 a guard tests for `Unavailable` before it tests `is None`.
 
 The runner's `throw` branch goes; it only sends. A Need of a kind world does
@@ -63,10 +65,17 @@ have is false: a guard maps `Unavailable` to its own fail-closed finding.
 ## The one catch-all
 
 The runner wraps each guard's run in one `except Exception` and turns what
-escapes into a deny naming the guard; loading the guards and reading the
-payload are the same edge. It is the only fail-closed catch-all: a second,
-inside a guard, can only say the same deny in other words or swallow a bug
-that should have denied.
+escapes into a note naming the guard, to the agent and the user; the other
+guards still judge the call. A crash is languette's bug and says nothing
+about the command, so it passes. When require-well-formed crashes, a backup
+that shares almost none of its code asks `shfmt`, else `bash -n`, whether the
+command is broken: a broken one is denied, a well-formed one goes on to the
+other guards, and one the backup cannot read is denied. A backup that times
+out or is killed says nothing about the command, so it passes with its own
+note. A
+second catch-all, inside a guard, can only say the same note in other words or
+swallow the bug. Guards that do not load and a payload that cannot be read
+still deny: there no guard judges at all.
 
 An event that only keeps state (PostToolUse, SessionStart and the rest) has
 no verdict to deny. A guard that keeps state names the Act a crash stands
@@ -101,7 +110,7 @@ After the verdict, act and the record sit behind one silent catch each.
 - **Narrow excepts.** Catch the class the call names, on the call.
 - **Classes as a declared interface, or not at all.** A class that crosses
   a module edge is in the table above; one that is not does not cross.
-- **Fail closed at one boundary**, where the verdict is made.
+- **Catch a crash at one boundary**, where the verdict is made.
 - **Errors as values across boundaries**, as Go's `(value, err)` and Rust's
   `Result` do.
 

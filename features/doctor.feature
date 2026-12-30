@@ -20,10 +20,10 @@ Feature: doctor
 
   Scenario: a plugin install whose hooks deny both probes
     Given languette "cd31356ad5db" is installed at user scope
-    And the languette options are `{"guard_worktrees": true, "guard_review_threads": true, "guard_signed_comments": true, "guard_sudo": true, "guard_cross_session_send": true}`
+    And the languette options are `{"guard_worktrees": true, "guard_review_threads": true, "guard_signed_comments": true, "guard_sudo": true, "guard_cross_session_send": true, "guard_databases": true}`
     When the doctor runs
     Then the "Claude Code" row is ✓ "plugin cd31356, user scope"
-    And beneath it "guards enabled: 25" is ✓ and "guards disabled: 0" is ✓
+    And beneath it "guards enabled: 26" is ✓ and "guards disabled: 0" is ✓
     And the "shell parser" row is there
     And the "version" row comes before the "shell parser" row
     And the "shell parser" row comes before the "parse check" row
@@ -32,7 +32,7 @@ Feature: doctor
     And the "Claude Code" row comes before the "gh" row
     And the "gh" row is ✓ "signed in"
     And the "parse check" row is ✓ matching "^`echo \"unclosed` was denied: .+, \d+ ms$"
-    And the "fail-closed" row is ✓ matching "`rm -rf /fake/languette-doctor` was denied through the hook command as installed, \d+ ms of 600 s"
+    And the "fail-closed" row is ✓ matching "`rm -rf /fake/languette-doctor` was denied through the hook command as installed, \d+ ms of 60 s"
     And the "version" row is ! "command {VERSION}, plugin at commit cd31356, from main; not a release"
     And the doctor exits 0
     And the fake HOME is as it was
@@ -42,7 +42,7 @@ Feature: doctor
     And the languette options are `{"record_decisions": true, "record_raw_commands": true}`
     When the doctor runs
     Then the "parse check" row is ✓ matching "^`echo \"unclosed` was denied: .+, \d+ ms$"
-    And the "fail-closed" row is ✓ matching "`rm -rf /fake/languette-doctor` was denied through the hook command as installed, \d+ ms of 600 s"
+    And the "fail-closed" row is ✓ matching "`rm -rf /fake/languette-doctor` was denied through the hook command as installed, \d+ ms of 60 s"
     And the fake HOME is as it was
 
   Scenario Outline: the version row says how to close a gap between the command and the plugin
@@ -221,10 +221,10 @@ Feature: doctor
     And the "parse check" row is ✗ matching "only the fallback denied it"
     And the doctor exits 1
 
-  Scenario: a deny from a guard that crashed fails
+  Scenario: a guard that crashed and let the probe through fails
     Given languette "cd31356ad5db" is installed at user scope from a copy whose guard-recursive-delete raises when called
     When the doctor runs
-    Then the "fail-closed" row is ✗ matching "was not denied through the hook command as installed: only the fallback denied it, so the guard never judged it: guard-recursive-delete: guard crashed \(RuntimeError: canary\)"
+    Then the "fail-closed" row is ✗ matching "was not denied through the hook command as installed: the hook let it through because a guard crashed: guard-recursive-delete: crashed \(RuntimeError: canary\)"
     And the doctor exits 1
 
   Scenario: guard-recursive-delete turned off skips its probe
@@ -250,11 +250,11 @@ Feature: doctor
 
   Scenario: without the claude CLI the doctor reads installed_plugins.json
     Given languette "cd31356ad5db" is installed at user scope
-    And the languette options are `{"guard_worktrees": true, "guard_review_threads": true, "guard_signed_comments": true, "guard_sudo": true, "guard_cross_session_send": true}`
+    And the languette options are `{"guard_worktrees": true, "guard_review_threads": true, "guard_signed_comments": true, "guard_sudo": true, "guard_cross_session_send": true, "guard_databases": true}`
     And claude plugin list fails
     When the doctor runs
     Then the "Claude Code" row is ✓ "plugin cd31356, user scope"
-    And beneath it "guards enabled: 25" is ✓
+    And beneath it "guards enabled: 26" is ✓
     And the doctor exits 0
 
   Scenario Outline: what the doctor cannot read is a warning row, never a traceback
