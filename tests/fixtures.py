@@ -4,11 +4,10 @@ the write gate and the scenario's Ctx."""
 import builtins
 import os
 import shutil
-import tempfile
 
 import pytest
 
-from harness import Ctx, IN_PROCESS, stand_in
+from harness import Ctx, IN_PROCESS, stand_in, var_tmp
 from languette import run, scan, world
 
 @pytest.fixture(autouse=True)
@@ -80,8 +79,8 @@ def writes_in_acts(engine, monkeypatch):
 @pytest.fixture(autouse=True)
 def home(monkeypatch):
     """One throwaway $HOME per scenario, with {HOME}/project, so no row sees what an earlier one
-    left. Not under /tmp: guard-recursive-delete allows all of /tmp, so every target would pass."""
-    path = os.path.realpath(tempfile.mkdtemp(prefix="languette-home-", dir="/var/tmp"))
+    left. Under /var/tmp, as var_tmp says."""
+    path = var_tmp("home")
     os.mkdir(os.path.join(path, "project"))
     monkeypatch.setenv("HOME", path)
     yield path

@@ -2,11 +2,11 @@
 and the world asking that forge's client."""
 
 import json
-import os
 
 import pytest
 from hamcrest import assert_that, equal_to
 
+from harness import path_with, write_stub
 from languette import scan
 from languette.verdict import Need
 from languette.world import World
@@ -61,9 +61,8 @@ def test_an_mcp_call_is_a_forges_by_its_server_or_its_repo(tool, tool_input, wan
 def client(tmp_path):
     """A forge client on PATH that logs its argv and answers $ANSWER, exiting $CODE."""
     def make(name):
-        f = tmp_path / name
-        f.write_text('#!/bin/sh\nprintf \'%s\\n\' "${0##*/} $*" > "$LOG"\nprintf \'%s\\n\' "$ANSWER"\nexit "$CODE"\n')
-        f.chmod(0o755)
+        write_stub(tmp_path / name,
+                   'printf \'%s\\n\' "${0##*/} $*" > "$LOG"\nprintf \'%s\\n\' "$ANSWER"\nexit "$CODE"')
     return make
 
 
@@ -77,7 +76,7 @@ def client(tmp_path):
 ])
 def test_the_world_asks_the_forges_own_client(client, tmp_path, forge, host, code, answer, argv, status):
     client(scan.FORGES[forge]["cli"])
-    env = {"PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}", "LOG": str(tmp_path / "log"),
+    env = {"PATH": path_with(tmp_path), "LOG": str(tmp_path / "log"),
            "ANSWER": json.dumps(answer), "CODE": str(code)}
     got = World(env, {}).answer(Need("forge-api", forge, host, "p"))
     assert_that(got, equal_to((status, answer if status else None)))
@@ -88,12 +87,10 @@ def test_the_world_asks_the_forges_own_client(client, tmp_path, forge, host, cod
 def tea(tmp_path):
     """A tea on PATH: `logins list` answers $LOGINS, `api` logs its argv, writes $STATUS to
     stderr and answers $ANSWER, exiting $CODE, as tea does whatever the HTTP status."""
-    f = tmp_path / "tea"
-    f.write_text('#!/bin/sh\nif [ "$1" = logins ]; then printf \'%s\\n\' "$LOGINS"; exit 0; fi\n'
+    write_stub(tmp_path / "tea", 'if [ "$1" = logins ]; then printf \'%s\\n\' "$LOGINS"; exit 0; fi\n'
                  'printf \'%s\\n\' "tea $*" > "$LOG"\nprintf \'%s\\n\' "$STATUS" >&2\n'
-                 'printf \'%s\\n\' "$ANSWER"\nexit "$CODE"\n')
-    f.chmod(0o755)
-    return lambda **kw: {"PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}", "LOG": str(tmp_path / "log"),
+                 'printf \'%s\\n\' "$ANSWER"\nexit "$CODE"')
+    return lambda **kw: {"PATH": path_with(tmp_path), "LOG": str(tmp_path / "log"),
                          "CODE": "0", "STATUS": "HTTP/1.1 200 OK", "ANSWER": "[]", **kw}
 
 

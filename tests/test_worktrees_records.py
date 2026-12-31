@@ -11,9 +11,9 @@ import shutil
 import subprocess
 import sys
 import time
-from datetime import datetime, timezone
 
 import pytest
+from harness import add_records, stamp, tool_result, tool_use
 from paths import ROOT
 
 HOOK = [sys.executable, "-I", str(ROOT / "languette" / "run.py"), "--guard", "guard-worktrees"]
@@ -27,10 +27,9 @@ def fx(tmp_path):
     t = tmp_path.resolve()
     repo = t / "repo"
     subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
-    subprocess.run([*GIT, "-C", str(repo), "commit", "-q", "--allow-empty", "-m", "init"], check=True)
+    _git(repo, "commit", "-q", "--allow-empty", "-m", "init")
     for name in ("mine", "theirs"):
-        subprocess.run(["git", "-C", str(repo), "worktree", "add", "-q", "-b", name,
-                        str(repo / ".claude" / "worktrees" / name)], check=True)
+        _add_worktree(repo, repo / ".claude" / "worktrees" / name)
     subprocess.run(["git", "clone", "-q", str(repo), str(t / "other-clone")], check=True)
     (t / "records").mkdir()
     wts = repo / ".claude" / "worktrees"
@@ -59,11 +58,6 @@ def _hook(payload, env):
     return said.get("permissionDecision") or ("warn" if said.get("additionalContext") else "allow")
 
 
-def _stamp(t=None):
-    t = time.time() if t is None else t
-    return datetime.fromtimestamp(t, timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
-
-
 class _Transcript:
     """A session's transcript as Claude Code writes it, by hand: each hook run below is handed its path."""
 
@@ -71,33 +65,34 @@ class _Transcript:
         self.path, self.n = fx["tmp"] / "t.jsonl", 0
         self._add({"type": "user", "cwd": str(start), "message": {"role": "user", "content": "go"}})
 
-    def _add(self, rec, t=None):
-        with self.path.open("a") as f:
-            f.write(json.dumps({**rec, "timestamp": _stamp(t)}) + "\n")
+    def _add(self, rec):
+        add_records(self.path, {**rec, "timestamp": stamp()})
 
     def call(self, command, cwd, name="Bash", inp=None):
         """A call that is about to run: its tool_use, and the payload its hook gets."""
         self.n += 1
         call, inp = f"toolu_{self.n}", inp if inp is not None else {"command": command}
-        self._add({"type": "assistant", "cwd": str(cwd), "message": {"role": "assistant", "content": [
-            {"type": "tool_use", "id": call, "name": name, "input": inp}]}})
+        self._add(tool_use(call, inp, name, cwd=str(cwd)))
         return json.dumps({"tool_name": name, "tool_input": inp, "cwd": str(cwd), "session_id": "s",
                            "tool_use_id": call, "transcript_path": str(self.path)})
 
     def ran(self, cwd):
         """The last call ran: its result, carrying the cwd it left."""
-        self._add({"type": "user", "cwd": str(cwd), "message": {"role": "user", "content": [
-            {"type": "tool_result", "tool_use_id": f"toolu_{self.n}", "content": "ok"}]}})
+        self._add(tool_result(f"toolu_{self.n}", "ok", cwd=str(cwd)))
 
 
-def _add_worktree(fx, path):
-    subprocess.run(["git", "-C", str(fx["repo"]), "worktree", "add", "-q", "-b", path.name, str(path)], check=True)
+def _git(repo, *args):
+    subprocess.run([*GIT, "-C", str(repo), *args], check=True)
+
+
+def _add_worktree(repo, path):
+    _git(repo, "worktree", "add", "-q", "-b", path.name, str(path))
 
 
 def test_a_worktree_made_while_the_call_that_named_it_ran_is_own(fx):
     new4, env, t = fx["wts"] / "new4", _env(fx), _Transcript(fx, fx["mine"])
     assert _hook(t.call("git worktree add ../new4 -b new4", fx["mine"]), env) == "allow"
-    _add_worktree(fx, new4)
+    _add_worktree(fx["repo"], new4)
     t.ran(fx["mine"])
     assert _hook(t.call(f"git -C {new4} status", fx["clone"]), env) == "allow"
 
@@ -108,7 +103,7 @@ def test_a_worktree_made_after_the_call_that_named_it_is_not_own(fx):
     assert _hook(t.call("git worktree add ../new5 -b new5", fx["mine"]), env) == "allow"
     t.ran(fx["mine"])
     time.sleep(0.01)
-    _add_worktree(fx, new5)
+    _add_worktree(fx["repo"], new5)
     assert _hook(t.call(f"git -C {new5} status", fx["clone"]), env) == "warn"
 
 
@@ -116,13 +111,13 @@ def test_a_worktree_made_again_since_the_session_stood_in_it_is_not_own(fx):
     """The session started in it; removed and made again at that path, its .git is newer than
     the session's first entry, so it is someone else's: what the record's inode once said."""
     new6, env = fx["wts"] / "new6", _env(fx)
-    _add_worktree(fx, new6)
+    _add_worktree(fx["repo"], new6)
     t = _Transcript(fx, new6)
     assert _hook(t.call(f"git -C {new6} status", fx["clone"]), env) == "allow"
-    subprocess.run(["git", "-C", str(fx["repo"]), "worktree", "remove", "--force", str(new6)], check=True)
-    subprocess.run(["git", "-C", str(fx["repo"]), "branch", "-D", "new6"], check=True, capture_output=True)
+    _git(fx["repo"], "worktree", "remove", "--force", str(new6))
+    _git(fx["repo"], "branch", "-D", "new6")
     time.sleep(0.01)
-    _add_worktree(fx, new6)
+    _add_worktree(fx["repo"], new6)
     assert _hook(t.call(f"git -C {new6} status", fx["clone"]), env) == "warn"
 
 
