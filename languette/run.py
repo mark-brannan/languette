@@ -36,6 +36,7 @@ import json
 import os
 import re
 import sys
+import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -222,13 +223,16 @@ def _read(stdin_text):
 
 def _answer(payload, env, only):
     """respond's stdout for `payload`, _read's result."""
+    start = time.monotonic()
     out, judged = _respond(payload, env, only)
+    ms = round((time.monotonic() - start) * 1000)
     world, payload, findings, acts, doc = judged
     for a in acts:
         world.act(a)
     if record.wanted(env):
         try:
-            world.keep(record.build(doc, only, findings, _verdict(out), extra=_project_rules(world, payload, env)))
+            world.keep(record.build(doc, only, findings, _verdict(out), extra=_project_rules(world, payload, env),
+                                    version=world.version(), ms=ms))
         except Exception:  # noqa: BLE001 -- a record never changes the verdict
             pass
     return out

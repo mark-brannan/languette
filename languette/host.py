@@ -21,6 +21,7 @@ from pathlib import Path
 
 from languette import terms
 from languette.paths import config_dir as _config_dir
+from languette.world import SHA, tree_version
 
 OK, WARN, FAIL = "✓", "!", "✗"
 HOSTS = ("claude",)                        # the coding agents languette installs into
@@ -31,7 +32,6 @@ SOURCE = REPO + "#release"                 # owner/repo#ref, as `claude` reads i
 PLUGIN = "languette@languette"
 STEP_TIMEOUT = 120                         # seconds for each `claude plugin` command
 LIST_TIMEOUT = 30                          # seconds for `claude plugin list --json`
-SHA = re.compile(r"[0-9a-f]{7,40}")        # a version that is a commit
 
 
 class Unreadable(Exception):
@@ -285,17 +285,6 @@ def version(inst):
     """An install's version, a commit shortened to seven characters."""
     v = str(inst.get("version") or "?")
     return v[:7] if SHA.fullmatch(v) else v
-
-
-def tree_version(root):
-    """The version in the pyproject.toml of the languette tree at `root`, a checkout or a plugin
-    install; None where there is none."""
-    try:
-        text = (Path(root) / "pyproject.toml").read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError):
-        return None
-    name, v = (re.search(rf'^{key} = "([^"]+)"', text, re.M) for key in ("name", "version"))
-    return v[1] if name and v and name[1] == "languette" else None
 
 
 def command_version():

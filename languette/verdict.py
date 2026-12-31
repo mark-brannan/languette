@@ -271,6 +271,11 @@ def _footer(chained):
     return [say("chain_footer")] if chained is not None and chained() else []
 
 
+def denies_asks(mode, asks):
+    """Whether an ask is a deny here: in a mode where no one can answer it, or by the asks option."""
+    return mode in NO_PROMPT or (asks or "prompt") != "prompt"
+
+
 def verdict(event, findings, mode=None, chained=None, asks=None):
     """The one decision for a call, from every guard's finding: the fields of
     hookSpecificOutput, or None for silence. `findings` is [(guard name, result,
