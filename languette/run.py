@@ -47,9 +47,23 @@ if sys.version_info < (3, 9):                  # name the floor before the guard
 
 
 def _out(event, fields, to_user=None):
-    """The hook's one JSON line; `to_user` is the systemMessage, shown to the user whatever the decision."""
+    """The hook's one JSON line; `to_user` is the systemMessage, shown to the user whatever the decision.
+    A deny's reason ends with languette's version."""
+    if fields.get("permissionDecision") == "deny":
+        fields = {**fields, "permissionDecisionReason": _versioned(fields["permissionDecisionReason"])}
     return json.dumps({"hookSpecificOutput": {"hookEventName": event, **fields},
                        **({"systemMessage": to_user} if to_user else {})}, separators=(",", ":")) + "\n"
+
+
+def _versioned(reason):
+    """`reason` with the running languette's version under it; as it is when the code that
+    would say it cannot load, since the version never costs a deny. Read only on a deny."""
+    try:
+        from languette import host
+        from languette.messages import say
+        return say("versioned", why=reason, version=host.command_version() or "(version unknown)")
+    except Exception:  # noqa: BLE001
+        return reason
 
 
 # A guard that cannot even be imported is a deny too, not a traceback and a
@@ -81,7 +95,7 @@ try:
     STATE_EVENTS = engine.STATE_EVENTS
     _WIRING = (
         ("PreToolUse", re.compile(r"Bash\Z"), ("require-well-formed", "guard-git-work-loss", "guard-recursive-delete",
-                                               "ask-first", "deny-always", "guard-bypass-hooks", "guard-infra",
+                                               "ask-first", "deny-always", "guard-bypass-hooks", "guard-infra", "guard-databases",
                                                "guard-bypass-labels", "guard-bypass-ruleset", "guard-permissions",
                                                "guard-pipe-to-shell", "guard-disks", "guard-host-availability",
                                                "guard-protected-services", "guard-scheduled-jobs", "guard-sudo",

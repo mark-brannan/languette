@@ -16,10 +16,13 @@ def cd_present(s):
     return any(k == "w" and CD.match(w) for k, w in zip(s.k, s.w))
 
 
-def _abspath(p):
-    """p normalized with `.` and `//` folded; `..` is applied as text, so callers pass only a
-    `..` that cannot cross a symlink (see _dotdot_ok): the filesystem is not consulted."""
+def lexical(p):
+    """`p` as an absolute path with "." segments and duplicate slashes collapsed and `..` applied
+    as text (the filesystem is not consulted)."""
     return os.path.normpath("/" + p.lstrip("/"))
+
+
+_abspath = lexical                             # the name command_rules reads it by
 
 
 def _dotdot_ok(t, fresh):
@@ -71,10 +74,10 @@ def _cd_to(s, c, b, here, home, cdpath, fresh=False):
     if not _dotdot_ok(t, fresh and here is not None):
         return None
     if t.startswith("/"):
-        return _abspath(t)
+        return lexical(t)
     if here is None or (cdpath and not re.match(r"\.\.?(?:/|\Z)", t)):
         return None
-    return _abspath(here + "/" + t)
+    return lexical(here + "/" + t)
 
 
 def cwds(s, start, home=None, cdpath=False, landed=False):

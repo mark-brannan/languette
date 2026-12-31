@@ -457,4 +457,3 @@ Feature: guard-infra
         | ls                        |                           |
         | docker rm web             | docker is not covered     |
         | ansible-playbook site.yml | ansible is not covered    |
-        | psql -c "DROP TABLE t"    | databases are not covered |

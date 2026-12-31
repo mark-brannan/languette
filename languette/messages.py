@@ -312,6 +312,8 @@ MESSAGES = {
     "signature_also": " It is not signed as an agent's either: {problems}. {shape}",
     # A command the user runs, not an agent: the host, the crontab, a protected service.
     "judged": "{guard}: {why}",
+    # The last line of every deny, added where the runner writes it (run._out).
+    "versioned": "{why}\n\nlanguette {version}",
     # A deny one rule's own switch turns off, where the guard's name does not give the setting.
     "switched": "{why} (Setting: {switch}.)",
     # guard-git-work-loss's two relaxations, which hold only where an agent works: a linked worktree

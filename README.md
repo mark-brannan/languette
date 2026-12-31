@@ -148,6 +148,7 @@ turns one off:
 - [`deny-always`](#deny-always): a command the repo forbids, every time
 - [`guard-sudo`](features/guard-sudo.feature): opt-in; `sudo`, `su`, `doas`, `pkexec`, `run0`, `sudoedit`, `dzdo`
 - [`require-well-formed`](features/require-well-formed.feature): a Bash command that doesn't parse; the other guards skip it
+- [`guard-databases`](features/guard-databases.feature): opt-in; `DROP TABLE`, `TRUNCATE`, `DELETE` or `UPDATE` with no `WHERE`, until you approve that one run
 - [`guard-disks`](features/guard-disks.feature): `dd`, `mkfs`, `wipefs`, `shred` onto disks
 - [`guard-github-issues`](features/guard-github-issues.feature): a second issue create, transfer or delete in one human turn, or any in a loop
 - [`guard-host-availability`](features/guard-host-availability.feature): shutdown, reboot, fork bomb, `systemctl stop sshd`
@@ -169,7 +170,6 @@ turns one off:
 - [`guard-protected-services`](features/guard-protected-services.feature): `systemctl stop postgresql`, for the services the `protected_services` setting names
 - [`guard-review-threads`](features/guard-review-threads.feature): opt-in; resolving a bot's review thread with no reply naming a commit or a link
 - [`guard-signed-comments`](features/guard-signed-comments.feature): opt-in; a comment not from a bot's account, or without the signature you set
-- `guard-databases` (planned)
 - `guard-protected-paths` (planned)
 
 ## The promise
@@ -278,7 +278,7 @@ Matches, lookup, your own list and a broken file work as for ask-first; `{"cmd":
 ## Configuration
 
 Every guard is on by default except `guard-worktrees`,
-`guard-review-threads`, `guard-signed-comments` and `guard-sudo`,
+`guard-review-threads`, `guard-signed-comments`, `guard-databases` and `guard-sudo`,
 which are opt-in. Turn one off (or those on) with
 `/plugin configure languette@languette`,
 or at install, by its name with underscores:
@@ -390,7 +390,7 @@ earlier call: what happened earlier comes from Claude Code's own transcripts.
 | `$TMPDIR/languette-guard-github-issues.<session>.<turn>` | `guard-github-issues` | on | the turn's claim: made fresh, so of two writes in flight at once only one goes through; never read |
 | `~/.config/languette/redacted-terms.tsv` | `guard-private-terms` | on | your configuration; written at SessionStart only when missing |
 | `~/.local/state/languette/decisions.jsonl` | `record_decisions` | opt-in | for you to read |
-| `<transcript>.languette-ask` | `ask-first`, `guard-infra`, `guard-bypass-hooks`, `guard-github-issues` | on | a log of which call spent which approval |
+| `<transcript>.languette-ask` | `ask-first`, `guard-infra`, `guard-databases`, `guard-bypass-hooks`, `guard-github-issues` | on | a log of which call spent which approval |
 
 The plugin cleans up none of these: no hook runs at session end.
 
@@ -412,7 +412,7 @@ for beyond the command, it declares:
 | `ask-first` | the repo's list, the session transcript, the approvals spent |
 | `guard-bypass-hooks` | the transcript, and the approvals spent |
 | `guard-secrets` | the repo's `.languette/secrets.json`, when it has one |
-| `guard-infra` | the transcript, the approvals spent |
+| `guard-infra`, `guard-databases` | the transcript, the approvals spent |
 | `guard-git-stacked-base` | GitHub, through `gh` |
 | `guard-duplicate-prs` | the issue's timeline on GitHub, through `gh`, a `--body-file` it posts, and the checkout's `git remote` |
 | `guard-review-threads` | the files a graphql call reads; each thread it resolves, and the gh login, from GitHub through `gh` |

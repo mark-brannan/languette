@@ -173,6 +173,12 @@
       "description": "Deny terraform, terragrunt, pulumi, cdk, aws, gcloud, az, kubectl and helm commands that destroy infrastructure or apply without review until the user approves that one run through AskUserQuestion. Plans, previews and dry runs pass. Leave on unless you want those commands through unasked.",
       "default": true
     },
+    "guard_databases": {
+      "type": "boolean",
+      "title": "Block erasing stored data until approved",
+      "description": "Opt-in. Deny SQL that erases stored data (DROP TABLE, DATABASE or SCHEMA, TRUNCATE, and DELETE or UPDATE with no WHERE) typed to psql, mysql, mariadb, sqlite3, bq or snow, until the user approves that one run through AskUserQuestion. SQL in a file or a variable is not read.",
+      "default": false
+    },
     "guard_github_issues": {
       "type": "boolean",
       "title": "One issue create, transfer or delete per turn",
