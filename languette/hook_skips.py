@@ -40,6 +40,8 @@ VALUE = {sub: (frozenset(o[1] for o in opts if not o.startswith("--")), frozense
          for sub, opts in sw.GIT_SUB_VALUE.items()}
 # Where -n is --no-verify; elsewhere it is --dry-run or --no-stat.
 SHORT_N = frozenset(("commit", "am"))
+# There, the letters whose value is optional and only ever attached: `-uno`, `-S<keyid>`.
+ATTACHED = {"commit": "uS", "am": "S"}
 FLAG = "--no-verify"
 
 
@@ -54,10 +56,13 @@ def _skips(sub, args):
             break
         if sw.long_option(w, FLAG, sub):
             return True
-        if w in long_:
-            i += 1
-        elif re.fullmatch(r"-[A-Za-z0-9]+", w):
+        if w.startswith("--"):
+            i += "=" not in w and any(sw.long_option(w, o, sub) for o in long_)
+        elif w.startswith("-"):
             for n, ch in enumerate(w[1:], 1):
+                # No option is spelled with another character: an expansion, say, whose text is unknown.
+                if ch in ATTACHED.get(sub, "") or not re.match("[A-Za-z0-9]", ch):
+                    break
                 if ch in short:
                     i += n == len(w) - 1       # the value is the next word unless attached
                     break
@@ -76,7 +81,7 @@ def _runs(doc):
         call = sw.GitCall(s, a, g, b)
         if any(c and c.split("=", 1)[0] == "core.hookspath" for c in call.configs):
             n += 1
-        elif call.verb in VALUE and s.k[call.sub] == "w" and _skips(call.verb, s.w[call.sub + 1:b + 1]):
+        elif call.verb in VALUE and s.k[call.sub] == "w" and _skips(call.verb, [sw.word(s, i) for i in range(call.sub + 1, b + 1)]):
             n += 1
     return n, loop
 

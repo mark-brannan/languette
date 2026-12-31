@@ -74,6 +74,11 @@ Feature: guard-bypass-hooks
       | git commit -m x --no-verify                  | flag after the message                |
       | git commit -n -m x                           | -n is --no-verify on commit           |
       | git commit -nm x                             | -n in a cluster                       |
+      | git commit -nm"fix bug"                      | a quoted message attached to the cluster |
+      | git commit -anm'wip: a b'                    | a quoted message attached to a longer one |
+      | git commit -nm"$MSG"                         | the message is unknown, -n is not     |
+      | git commit --mess x --no-verify              | flag after an abbreviated --message   |
+      | git commit --mess=x --no-verify              | the same, its value attached          |
       | git commit -m "a b" --no-verify              | a quoted message before the flag      |
       | git -C /tmp/repo commit -n -m x              | global option with a value            |
       | git --config-env core.hooksPath=X commit --no-verify | global option with a separate value |
@@ -159,6 +164,11 @@ Feature: guard-bypass-hooks
       | git commit -m "never use --no-verify"               | a message that names the flag       |
       | git commit -m '--no-verify'                         | a message that is the flag          |
       | git commit -m -n                                    | a message that is -n                |
+      | git commit -m"do not use -n"                        | an attached message that names -n   |
+      | git commit --mess --no-verify                       | --mess is --message, and the flag its value |
+      | git commit -uno -m x                                | -u's attached value                 |
+      | git commit -S"Jane <jane@example.org>" -m x         | -S's attached value                 |
+      | git commit -"$FLAGS"n -m x                          | n may be part of a value            |
       | git commit -m x -m "and git push --no-verify"       | a second message                    |
       | vcsh clone -n url                                   | a vcsh verb is not a git call       |
       | vcsh list-untracked                                 | a vcsh verb is not a git call       |
@@ -201,6 +211,15 @@ Feature: guard-bypass-hooks
     Examples:
       | command                                             | note                                |
       | git commit -am "git commit -n"                      | message in a cluster                |
+
+  Scenario: -n in a cluster that reads the message from a heredoc
+    When the agent runs:
+      """
+      git commit -nF- <<'EOF'
+      fix bug
+      EOF
+      """
+    Then the guard denies
 
   Scenario: a heredoc commit message that names the flag is text
     When the agent runs:
