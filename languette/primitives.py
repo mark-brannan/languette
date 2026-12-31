@@ -20,6 +20,7 @@ from languette import scan as sw
 from languette.cd_tracking import cwds
 from languette.lexicon import RUNS_TEXT
 from languette.messages import say
+from languette.quoting import fill_vars
 from languette.verdict import Refuse, deny, planned
 
 _POWER = re.compile(r"(?:^|/)(?:shutdown|reboot|halt|poweroff)\Z")
@@ -250,7 +251,7 @@ class _TargetJudge:
         """A target that does not resolve; a judge may still know enough of it to refuse."""
 
     def target(self, s, idx, what):
-        raw = s.q[idx] if s.k[idx] == "q" else s.w[idx]
+        raw = sw.word(s, idx)
         self.name(self.filled(s, idx, raw), raw, what, self.bare(s, idx), s.live[idx])
 
     @staticmethod
@@ -263,7 +264,7 @@ class _TargetJudge:
         if not s.live[idx]:
             return raw
         names = {**({} if self.home_set or not self.home else {"HOME": self.home}), **self.known}
-        return sw.VAR_REF.sub(lambda m: names.get(m.group(1) or m.group(2), m.group(0)), raw)
+        return fill_vars(raw, names)
 
     def name(self, word, raw, what, bare="", live=False):
         """Judge the target `word`, shown as `raw`, from each directory it may be read in; one
@@ -393,6 +394,29 @@ def _piped_from(s, b, x):
     return False
 
 
+def _past_command(s, g, b, valued=()):
+    """(index, whether it is an option) of each word past the command at g, less the `--` that
+    ends the options and the value after an option in `valued`. A quoted word is an operand."""
+    ended = skip = False
+    for i in range(g + 1, b + 1):
+        x = s.w[i]
+        if skip:
+            skip = False
+        elif s.k[i] != "w" or ended or len(x) < 2 or x[0] != "-":
+            yield i, False
+        elif x == "--":
+            ended = True
+        else:
+            skip = x in valued
+            yield i, True
+
+
+def _recursive(x, letters):
+    """Whether option x is --recursive, any prefix GNU getopt_long takes for it (--rec, --r), or
+    a short cluster that holds one of `letters`."""
+    return len(x) >= 3 and "--recursive".startswith(x) or re.fullmatch(rf"-[A-Za-z0-9]*[{letters}][A-Za-z0-9]*", x)
+
+
 class _RmJudge(_TargetJudge):
     """Every recursive target in the command; `what` is the trigger, rm or find."""
     runs = staticmethod(_runs_quoted)
@@ -408,22 +432,12 @@ class _RmJudge(_TargetJudge):
         g = sw.cmd_index(s, a, b, _RM, nested, _RM_PARENTS)
         if g is None:
             return
-        recursive, dashdash, tgt = False, False, []
-        for i in range(g + 1, b + 1):
-            x = s.w[i]
-            if not dashdash and x == "--":
-                dashdash = True
-                continue
-            # GNU getopt_long takes any unambiguous prefix: --rec, --r are --recursive.
-            if not dashdash and s.k[i] == "w" and x.startswith("--"):
-                if len(x) >= 3 and "--recursive".startswith(x):
-                    recursive = True
-                continue
-            if not dashdash and s.k[i] == "w" and len(x) >= 2 and x.startswith("-"):
-                if re.fullmatch(r"-[A-Za-z0-9]*[rR][A-Za-z0-9]*", x):
-                    recursive = True
-                continue
-            tgt.append(i)
+        recursive, tgt = False, []
+        for i, option in _past_command(s, g, b):
+            if not option:
+                tgt.append(i)
+            elif _recursive(s.w[i], "rR"):
+                recursive = True
         if not recursive:
             return
         for i in tgt:                          # none is visible behind xargs or find -exec
@@ -514,31 +528,20 @@ class _PermJudge(_TargetJudge):
     def perm(self, s, g, b, sweep):
         """chown, chgrp or chmod at g. `sweep`: a find -exec runs it over a tree."""
         name = _PERM.search(s.w[g]).group(1)
-        recursive = ref = dashdash = False
+        recursive = ref = False
         ops = []
-        i = g + 1
-        while i <= b:
-            x, at, i = s.w[i], i, i + 1
-            if s.k[at] != "w":
-                ops.append(at)
-            elif not dashdash and x == "--":
-                dashdash = True
-            elif not dashdash and x.startswith("--"):
-                # GNU getopt_long takes any unambiguous prefix: --rec is --recursive.
-                if len(x) >= 3 and "--recursive".startswith(x):
-                    recursive = True
-                elif x == "--reference":
-                    ref, i = True, i + 1
-                elif x.startswith("--reference="):
-                    ref = True
-            elif not dashdash and len(x) > 1 and x[0] == "-":
-                if re.fullmatch(r"-[A-Za-z0-9]*R[A-Za-z0-9]*", x):
-                    recursive = True
-                # chmod's mode may begin with a dash (-x, -w): it is the first operand, not an option.
-                if name == "chmod" and not ref and not ops and not _CHMOD_FLAGS.fullmatch(x):
-                    ops.append(at)
-            else:
-                ops.append(at)
+        for i, option in _past_command(s, g, b, ("--reference",)):
+            x = s.w[i]
+            if not option:
+                ops.append(i)
+            elif _recursive(x, "R"):
+                recursive = True
+            elif x == "--reference" or x.startswith("--reference="):
+                ref = True
+            # chmod's mode may begin with a dash (-x, -w): it is the first operand, not an option.
+            if (option and not x.startswith("--") and name == "chmod" and not ref and not ops
+                    and not _CHMOD_FLAGS.fullmatch(x)):
+                ops.append(i)
         mode = None
         if not ref and ops:
             mode = s.w[ops.pop(0)]
@@ -728,7 +731,7 @@ def _known_paths(scans):
         for i in range(a, b + 1):
             name, v = s.w[i].split("=", 1)
             literal_dollar = "$" in v and not s.live[i]
-            v = sw.VAR_REF.sub(lambda m: out.get(m.group(1) or m.group(2), m.group(0)), v)
+            v = fill_vars(v, out)
             if v.startswith("/") and not literal_dollar and not re.search(r"[$`]", v):
                 out[name] = v
             else:
@@ -752,10 +755,6 @@ class _DiskJudge(_TargetJudge):
     def blocked(self, raw, what, why):
         self.refuse(f"{what} {raw}", why)
 
-    def expand(self, word):
-        """`word` with each variable the command set to a known path (_known_paths) put in."""
-        return sw.VAR_REF.sub(lambda m: self.known.get(m.group(1) or m.group(2), m.group(0)), word)
-
     def lands_in_dev(self, s, a, b):
         """The directory under /dev a cd in a..b is known to land in, or None. One the hook cannot
         follow, `env -C` and `sudo -D` among them, is None: not sure means pass."""
@@ -765,7 +764,7 @@ class _DiskJudge(_TargetJudge):
         ops = [i for i in range(g + 1, b + 1) if not (s.k[i] == "w" and s.w[i] in _DISK_CD_FLAGS)]
         if not ops or s.k[ops[0]] == "q":
             return None
-        x = self.expand(s.w[ops[0]])
+        x = fill_vars(s.w[ops[0]], self.known)
         if re.search(r"[$`*?\[{}]|\A~", x):
             return None
         p = paths.lexical(x if x.startswith("/") else self.cwd + "/" + x)
@@ -775,7 +774,7 @@ class _DiskJudge(_TargetJudge):
         """Where the written path `raw` may land as the filesystem would see it, `..`, `.` and
         `//` applied: itself, or from each directory the segment may run in; where one of
         those is unknown, from each directory in /dev a cd reaches as well."""
-        raw = self.expand(raw)
+        raw = fill_vars(raw, self.known)
         froms = dict.fromkeys([*sorted(self.dirs - {None}), *(self.dev if None in self.dirs else ())])
         return [paths.lexical(p) for p in ([raw] if raw.startswith("/") else [f"{d}/{raw}" for d in froms])]
 
@@ -788,19 +787,8 @@ class _DiskJudge(_TargetJudge):
             self.refuse(f"{what} {raw}", "it writes onto a disk device")
 
     def operands(self, s, g, b, opts, numeric=False):
-        out, dashdash, i = [], False, g + 1
-        while i <= b:
-            x, at, i = s.w[i], i, i + 1
-            if s.k[at] != "w":
-                out.append(at)
-            elif not dashdash and x == "--":
-                dashdash = True
-            elif not dashdash and len(x) > 1 and x[0] == "-":
-                if x in opts:
-                    i += 1
-            elif not (numeric and re.fullmatch(r"[0-9]+[A-Za-z]?", x)):
-                out.append(at)
-        return out
+        return [i for i, option in _past_command(s, g, b, opts) if not option
+                and not (numeric and s.k[i] == "w" and re.fullmatch(r"[0-9]+[A-Za-z]?", s.w[i]))]
 
     def segment(self, s, a, b, nested):
         g = sw.cmd_index(s, a, b, _DD, nested)
@@ -809,7 +797,7 @@ class _DiskJudge(_TargetJudge):
                 x = s.w[i]
                 if s.k[i] != "w" or not x.startswith("of="):
                     continue
-                if re.search(r"[*?\[{}$`]", self.expand(x[3:])):
+                if re.search(r"[*?\[{}$`]", fill_vars(x[3:], self.known)):
                     self.unsure(x[3:], "dd")
                     continue
                 for p in self.places(x[3:]):

@@ -33,7 +33,8 @@ _ARITH_SET = re.compile(r"\(\((?:[^)]|\)(?!\)))*?(?:(?<![=!<>])=(?!=)|\+\+|--)")
 _COPIES = re.compile(r"(?:\S*/)?(?:cat|tee)\Z")
 
 
-def _short(v):
+def short(v):
+    """A word as a message shows it: on one line, 80 characters at most."""
     v = v.replace("\n", " ")
     return v if len(v) <= 80 else v[:77] + "..."
 
@@ -94,7 +95,7 @@ class Bodies:
         k = self._fed_var(m.group(1) or m.group(2)) if m else None
         if k is not None:
             return self.heredoc(k)
-        return ("opaque", say("body_run_time", v=_short(v)))
+        return ("opaque", say("body_run_time", v=short(v)))
 
     def _fed_var(self, name):
         """The heredoc a $NAME holds when this command assigns it once, from `$(cat <<EOF)`,
