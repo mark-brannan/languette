@@ -182,11 +182,6 @@ def _writes(doc):
     return [], False
 
 
-def _session(payload):
-    sid = payload.get("session_id")
-    return sid if isinstance(sid, str) and sid else "none"
-
-
 def written(doc):
     """The `issue-writes` test: {"writes": [(verb, issue number or None, repo or None)], "loop":
     whether one sits in a loop}, or None when it writes no issue identifier or cannot be read."""
@@ -205,7 +200,7 @@ def door(doc, guard, found):
         return deny(say("gi_batch", guard=guard, n=n))
     if found["loop"]:
         return deny(say("gi_loop", guard=guard))
-    why, take = yield from _door(doc.payload, _session(doc.payload))
+    why, take = yield from _door(doc.payload, doc.session or "none")
     label = _label(*found["writes"][0])
     ask = _ask(doc, label)
     if take:

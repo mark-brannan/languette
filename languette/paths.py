@@ -8,7 +8,9 @@ import os
 import re
 
 from languette import scan as sw
+from languette.cd_tracking import lexical
 from languette.messages import say
+from languette.quoting import fill_vars
 from languette.verdict import Need, Refuse, context, deny, planned
 
 MAX_READ = 1 << 20                             # bytes a read Need may return
@@ -20,21 +22,6 @@ class Unresolved(Exception):
 
 class Barred(Exception):
     """A target known to be / or $HOME itself; str() says which."""
-
-
-def lexical(p):
-    """`p` with "." segments and duplicate slashes collapsed and `..` applied as text (the
-    filesystem is not consulted)."""
-    parts = []
-    for s in p.split("/"):
-        if s in ("", "."):
-            continue
-        if s == "..":
-            if parts:
-                parts.pop()
-            continue
-        parts.append(s)
-    return "/" + "/".join(parts)
 
 
 def word_path(word, cwd, home, live=True, tilde=True, names=None):
@@ -54,8 +41,7 @@ def word_path(word, cwd, home, live=True, tilde=True, names=None):
     if "$" in p or "`" in p:
         if not live:
             return None
-        values = {"HOME": home, **(names or {})}
-        p = sw.VAR_REF.sub(lambda m: values.get(m.group(1) or m.group(2)) or m.group(0), p)
+        p = fill_vars(p, {k: v for k, v in {"HOME": home, **(names or {})}.items() if v})
     if re.search(r"[$`*?\[]", p):
         return None
     if p.startswith("/"):
@@ -217,11 +203,6 @@ _VALUE_LONG = ("unset", "split-string", "close-from", "group", "host", "prompt",
                "command-timeout", "user", "other-user")
 
 
-def chdir_wrapper(s, a, b):
-    """True for a wrapper that runs its command in another directory (wrapper_dir)."""
-    return wrapper_dir(s, a, b) is not None
-
-
 def _option_dir(s, j, b):
     """(index of the word, directory as written) the chdir option at word j names, or () when it
     cannot be read; a chroot's (-R) never is."""
@@ -239,7 +220,7 @@ def _option_dir(s, j, b):
         return () if "~" in d else (j, d)      # the shell leaves an attached ~ alone
     if j == b or s.k[j + 1] not in ("w", "q"):
         return ()
-    return j + 1, s.q[j + 1] if s.k[j + 1] == "q" else s.w[j + 1]
+    return j + 1, sw.word(s, j + 1)
 
 
 def wrapper_dir(s, a, b):
@@ -272,7 +253,7 @@ def moves_directory(scans):
     """True when some segment of some scanned text is a cd, pushd or popd, or a
     wrapper with a chdir option: every relative path in the command is then
     unresolvable."""
-    return any(a <= b and (sw.cmd_index(s, a, b, sw.CD, True) is not None or chdir_wrapper(s, a, b))
+    return any(a <= b and (sw.cmd_index(s, a, b, sw.CD, True) is not None or wrapper_dir(s, a, b) is not None)
                for s, _ in scans for a, b in s.segments())
 
 

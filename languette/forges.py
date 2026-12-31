@@ -110,11 +110,14 @@ def remote(url):
     return None
 
 
-def _flag(s, i, hi, names, default):
-    """(name, value, index of the flag's last word) for flag_value."""
+def _flag(s, i, hi, names):
+    """(name, value, index of the flag's last word) when word i is one of the flags
+    `names` in any spelling pflag reads: the flag then its value (None when that
+    would pass hi), --long=value, or a short flag with its value glued on (-bvalue,
+    -b=value). Else None."""
     t = word(s, i)
     if t in names:
-        return (t, word(s, i + 1), i + 1) if i < hi else (t, default, i)
+        return (t, word(s, i + 1), i + 1) if i < hi else (t, None, i)
     for n in names:
         if n.startswith("--") and t.startswith(n + "="):
             return n, t[len(n) + 1:], i
@@ -123,12 +126,9 @@ def _flag(s, i, hi, names, default):
     return None
 
 
-def flag_value(s, i, hi, names, default=None):
-    """(value, index of the flag's last word) when word i is one of the flags
-    `names` in any spelling pflag reads: the flag then its value (`default`
-    when that would pass hi), --long=value, or a short flag with its value
-    glued on (-bvalue, -b=value). Else None."""
-    got = _flag(s, i, hi, names, default)
+def flag_value(s, i, hi, names):
+    """_flag's (value, index of the flag's last word), or None."""
+    got = _flag(s, i, hi, names)
     return got[1:] if got else None
 
 
@@ -142,11 +142,11 @@ a glued --body-file=~/b.md or -F~/b.md, where gh opens a directory named ~."""
 
 
 def flag_words(s, lo, hi, names):
-    """A Flag per word lo..hi: each flag in `names`, read by flag_value with its value
+    """A Flag per word lo..hi: each flag in `names`, read by _flag with its value
     taken with it, and every other word as itself."""
     i = lo
     while i <= hi:
-        got = _flag(s, i, hi, names, None)
+        got = _flag(s, i, hi, names)
         if got is None:
             yield Flag(i, None, word(s, i), s.live[i], not s.quoted[i])
         else:
@@ -167,11 +167,10 @@ def gh_env_repo(s, lo, g, cli="gh"):
 def gh_repo(s, lo, g, hi, cli="gh"):
     """The repo a gh or glab call at word g names: its last -R/--repo flag in
     g+1..hi, else its GH_REPO= (gh_env_repo); or None."""
-    repo, i = gh_env_repo(s, lo, g, cli), g + 1
-    while i <= hi:
-        if r := gh_repo_flag(s, i, hi, repo):
-            repo, i = r
-        i += 1
+    repo = gh_env_repo(s, lo, g, cli)
+    for f in flag_words(s, g + 1, hi, GH_REPO_FLAGS):
+        if f.name and f.value is not None:
+            repo = f.value
     return repo
 
 
@@ -189,21 +188,11 @@ def gh_verb(s, i, hi):
     return None
 
 
-def gh_repo_flag(s, i, hi, default=None):
+def gh_repo_flag(s, i, hi):
     """(repo, index of its last word) when word i is -R/--repo in any spelling
-    (-R x, -Rx, --repo x, --repo=x); repo is `default` when its value would
-    pass hi. Else None."""
-    return flag_value(s, i, hi, GH_REPO_FLAGS, default)
-
-
-def gh_method_flag(s, i, hi, default=""):
-    """(method upper-cased, index of its last word) when word i of `gh api` sets
-    the HTTP method (-X M, -XM, -X=M, --method M, --method=M); method is
-    `default` when its value would pass hi. Else None."""
-    got = flag_value(s, i, hi, GH_METHOD_FLAGS)
-    if not got:
-        return None
-    return (default if got[0] is None else got[0]).upper(), got[1]
+    (-R x, -Rx, --repo x, --repo=x); repo is None when its value would pass hi.
+    Else None."""
+    return flag_value(s, i, hi, GH_REPO_FLAGS)
 
 
 class GhArg(namedtuple("GhArg", "flag text live tilde")):
@@ -233,17 +222,11 @@ def gh_api_arg(s, i, hi, fields=GH_API_FIELDS):
     --input flag, in any spelling pflag reads: -f k=v, -fk=v, -f=k=v,
     --field k=v, --field=k=v, --input p, --input=p. Else None. `fields` is
     the client's field flags (GLAB_API_FIELDS for `glab api`)."""
-    t = word(s, i)
-    if t in fields or t == "--input":
-        if i >= hi:
-            return GhArg(t, None, False, False), i
-        return GhArg(t, word(s, i + 1), s.live[i + 1], t == "--input" and not s.quoted[i + 1]), i + 1
-    if t[:2] in ("-f", "-F") and len(t) > 2:
-        return GhArg(t[:2], t[3:] if t[2] == "=" else t[2:], s.live[i], False), i
-    for flag in [f + "=" for f in fields if f.startswith("--")] + ["--input="]:
-        if t.startswith(flag):
-            return GhArg(flag[:-1], t[len(flag):], s.live[i], False), i
-    return None
+    got = _flag(s, i, hi, fields + ("--input",))
+    if got is None:
+        return None
+    flag, text, j = got
+    return GhArg(flag, text, text is not None and s.live[j], flag == "--input" and j > i and not s.quoted[j]), j
 
 
 class GhApi(namedtuple("GhApi", "path operands method args flags skipped")):
@@ -312,8 +295,8 @@ def gh_api(s, lo, hi, cli="gh"):
     i = lo
     while i <= hi:
         t = word(s, i)
-        if m := gh_method_flag(s, i, hi, method):
-            method, j = m
+        if m := flag_value(s, i, hi, GH_METHOD_FLAGS):
+            method, j = (method if m[0] is None else m[0]).upper(), m[1]
             skipped.update(range(i + 1, j + 1))
             i = j
         elif a := gh_api_arg(s, i, hi, fields):
