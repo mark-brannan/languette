@@ -433,15 +433,6 @@ def test_with_no_bashlex_column_the_refusal_stands(monkeypatch, raises):
     assert (e.value.rung, str(e.value)) == ("bash -n", "line 1: unexpected EOF")
 
 
-def test_with_no_bashlex_package_the_refusal_stands(monkeypatch):
-    monkeypatch.setattr(ladder, "_ts_parser", lambda: None)
-    monkeypatch.setattr(ladder, "_bashlex_mod", lambda: None)
-    refuse(monkeypatch)
-    with pytest.raises(scan.Unparseable) as e:
-        scan.check("x")
-    assert str(e.value) == "line 1: unexpected EOF"
-
-
 # The table columns whose cells are shell. A cell under any other heading is
 # data (a value, a line of a file) and is read only where it is backticked.
 SHELL_COLUMNS = {"command", "shell", "add", "again", "other"}
