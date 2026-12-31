@@ -79,6 +79,7 @@ from languette import scan as sw
 from languette import terms
 from languette.refs import remote_url
 from languette.messages import say
+from languette.quoting import fill_vars
 from languette.verdict import Act, Need, allow, context, deny
 
 NAME = "guard-private-terms"
@@ -237,7 +238,6 @@ class _Meta:
         g = sw.cmd_index(s, lo, hi, sw.CLIENTS, nested)
         if g is None or g + 1 > hi:
             return
-        posrepo = ""
         cli = sw.client(s.w[g])
         repo = sw.gh_env_repo(s, lo, g, cli) or ""
         sub = s.w[g + 1]
@@ -249,36 +249,45 @@ class _Meta:
             return
         if sub not in ("issue", "pr") or g + 2 > hi or s.w[g + 2] not in _ACTS:
             return
-        for f in sw.flag_words(s, g + 3, hi, _GH_FLAGS):
+        self.flags(g + 3, hi, repo, _GH_FLAGS, _FILE_FLAGS, _LABEL_FLAGS, self.gh_word)
+
+    def flags(self, lo, hi, repo, names, files, labels, word):
+        """The records of a posting verb's words lo..hi: a body file (`files`), labels
+        (`labels`) and posted text (the rest of `names`), then the repo: `repo` or its flag's,
+        and the one `word`, given each word that is no flag of `names`, returns, if any."""
+        posrepo = ""
+        for f in sw.flag_words(self.s, lo, hi, names):
             t = f.value
-            if f.name in sw.GH_REPO_FLAGS:
-                repo = repo if t is None else t
-            elif f.name is not None:
-                if t is None:
-                    continue
-                if f.name in _FILE_FLAGS:
-                    self.file(t, f.live, f.tilde)
-                elif f.name in _LABEL_FLAGS:
-                    self.lab(t)
-                else:
-                    self.val(t, f.live, say("pt_what_flag", name=f.name))
-            elif _UNSEEN.match(t):
-                # A flag whose name says it carries posted text, in a shape not read above.
-                self.add("UNSEEN", _flat(t))
-            elif re.match(r"https?://[^/]+/[^/]+/[^/]+/(?:issues|pull)/", t):
-                u = t.split("/")
-                posrepo = u[3] + "/" + u[4]
-            elif re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#[0-9]+", t):
-                posrepo = t.split("#", 1)[0]
+            if f.name is None:
+                posrepo = word(t) or posrepo
+            elif t is None:
+                continue
+            elif f.name in sw.GH_REPO_FLAGS:
+                repo = t
+            elif f.name in files:
+                self.file(t, f.live, f.tilde)
+            elif f.name in labels:
+                self.lab(t)
+            else:
+                self.val(t, f.live, say("pt_what_flag", name=f.name))
         if posrepo:
             self.add("R", _flat(posrepo))
         if repo or not posrepo:
             self.add("R", _flat(repo) if repo else "-")
 
+    def gh_word(self, t):
+        if _UNSEEN.match(t):
+            # A flag whose name says it carries posted text, in a shape not read above.
+            self.add("UNSEEN", _flat(t))
+        elif re.match(r"https?://[^/]+/[^/]+/[^/]+/(?:issues|pull)/", t):
+            return "/".join(t.split("/")[3:5])
+        elif re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#[0-9]+", t):
+            return t.split("#", 1)[0]
+
     def glab(self, g, hi, repo):
         """`glab issue|mr` verbs that post text: its title, description, note message, merge
         commit message and labels; the repo from -R/--repo, GITLAB_REPO= or a GitLab URL."""
-        s, posrepo = self.s, ""
+        s = self.s
         sub = s.w[g + 1]
         verb = sw.gh_verb(s, g + 2, hi)
         acts = _GLAB_MERGE if sub == "mr" and verb is not None and s.w[verb] in ("merge", "accept") else _GLAB_ACTS
@@ -286,31 +295,18 @@ class _Meta:
             return
         # mr merge takes no spaced label: its -l is no label flag, and only --label= is read.
         labels = () if s.w[verb] in ("merge", "accept") else ("--label", "-l")
-        for f in sw.flag_words(s, g + 2, hi, sw.GH_REPO_FLAGS + ("--description-file",) + acts[s.w[verb]] + labels):
-            t = f.value
-            if f.name in sw.GH_REPO_FLAGS:
-                repo = repo if t is None else t
-            elif f.name is not None:
-                if t is None:
-                    continue
-                if f.name == "--description-file":
-                    self.file(t, f.live, f.tilde)
-                elif f.name in labels:
-                    self.lab(t)
-                else:
-                    self.val(t, f.live, say("pt_what_flag", name=f.name))
-            elif t.startswith("--label="):
-                self.lab(t[8:])
-            elif _UNSEEN.match(t) or t.startswith("--description"):
-                self.add("UNSEEN", _flat(t))
-            elif m := re.match(r"https?://[^/]+/(.+?)/-/(?:issues|merge_requests)/", t):
-                posrepo = m.group(1)
-            elif re.fullmatch(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)+[#!][0-9]+", t):
-                posrepo = re.split(r"[#!]", t, maxsplit=1)[0]
-        if posrepo:
-            self.add("R", _flat(posrepo))
-        if repo or not posrepo:
-            self.add("R", _flat(repo) if repo else "-")
+        self.flags(g + 2, hi, repo, sw.GH_REPO_FLAGS + ("--description-file",) + acts[s.w[verb]] + labels,
+                   ("--description-file",), labels, self.glab_word)
+
+    def glab_word(self, t):
+        if t.startswith("--label="):
+            self.lab(t[8:])
+        elif _UNSEEN.match(t) or t.startswith("--description"):
+            self.add("UNSEEN", _flat(t))
+        elif m := re.match(r"https?://[^/]+/(.+?)/-/(?:issues|merge_requests)/", t):
+            return m.group(1)
+        elif re.fullmatch(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)+[#!][0-9]+", t):
+            return re.split(r"[#!]", t, maxsplit=1)[0]
 
     def api(self, g, hi, cli="gh"):
         api = sw.gh_api(self.s, g + 2, hi, cli)
@@ -361,17 +357,7 @@ class _Replay:
         v = {"HOME": self.home, **self.vars}
         if re.match(r"~(?:/|\Z)", s):                # only where it is written, never where a $VAR puts it
             s = v["HOME"] + s[1:]
-        out = ""
-        while "$" in s:
-            j = s.index("$")
-            out, s = out + s[:j], s[j + 1:]
-            m = re.match(r"\{[A-Za-z_][A-Za-z0-9_]*\}", s) or re.match(r"[A-Za-z_][A-Za-z0-9_]*", s)
-            name = m.group().strip("{}") if m else None
-            if m and name in v:
-                out, s = out + v[name], s[m.end():]
-            else:
-                out += "$"
-        return out + s
+        return fill_vars(s, v)
 
     def resolve(self, p, live=True, tilde=True):
         return paths.word_path(p, self.vcwd, self.home, live, tilde, self.vars)

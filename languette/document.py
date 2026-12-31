@@ -17,11 +17,11 @@ def _source(text):
 
 
 class Document:
-    __slots__ = ("payload", "env", "event", "tool", "tool_input", "command", "mode", "subagent", "_text", "_memo")
+    __slots__ = ("payload", "env", "event", "tool", "tool_input", "command", "mode", "subagent", "session", "_text", "_memo")
 
     def __init__(self, payload, env):
         ti = payload.get("tool_input")
-        tool = payload.get("tool_name")
+        tool, sid = payload.get("tool_name"), payload.get("session_id")
         cmd = ti.get("command") if isinstance(ti, dict) else None
         # A non-string command is read as its JSON text.
         text = "" if cmd is None or cmd is False else cmd if isinstance(cmd, str) else json.dumps(cmd)
@@ -32,6 +32,7 @@ class Document:
                   "mode": payload.get("permission_mode") if isinstance(payload.get("permission_mode"), str) else None,
                   # Whether a subagent makes the call: Claude Code gives it an agent_id, the main session none.
                   "subagent": bool(payload.get("agent_id")),
+                  "session": sid if isinstance(sid, str) and sid else None,
                   "_text": text, "_memo": {}}
         for name, value in fields.items():
             object.__setattr__(self, name, value)

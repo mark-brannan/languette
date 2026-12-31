@@ -223,7 +223,7 @@ def findings(scan, extra=(), mask_only=False):
     for i in range(len(scan.w)):
         if scan.k[i] == ";":
             continue
-        text = scan.q[i] if scan.k[i] == "q" else scan.w[i]
+        text = sw.word(scan, i)
         hits = _shapes(text, rules)
         if hits:
             out.extend(Finding(i, rule, "shape", span) for rule, span in hits)
@@ -237,15 +237,10 @@ def findings(scan, extra=(), mask_only=False):
     return out
 
 
-def word_text(scan, i):
-    """The text of word i as a Finding's span indexes it."""
-    return scan.q[i] if scan.k[i] == "q" else scan.w[i]
-
-
 def redact(scan, found, mask="****"):
     """scan's words with each finding's secret replaced by mask, so a writer
     records `GITHUB_TOKEN=****` and keeps the rest of the command."""
-    words = [word_text(scan, i) for i in range(len(scan.w))]
+    words = [sw.word(scan, i) for i in range(len(scan.w))]
     # Right to left within a word, so an earlier span's indexes stay valid.
     for f in sorted(found, key=lambda f: (f.index, f.span[0]), reverse=True):
         a, b = f.span
@@ -258,7 +253,7 @@ def shown(scan, f, keep=4):
     and never more than a quarter of it, then the mask, so a reason echoes
     little of a short value and never the whole of any."""
     a, b = f.span
-    return word_text(scan, f.index)[a:a + min(keep, (b - a) // 4)] + "…"
+    return sw.word(scan, f.index)[a:a + min(keep, (b - a) // 4)] + "…"
 
 
 MASK = "<secret>"
@@ -280,14 +275,14 @@ def mask(text, extra=(), texts=None):
         found = findings(s, extra, mask_only=True)
         redacted = redact(s, found, MASK)
         for i in sorted({f.index for f in found}):
-            word = word_text(s, i)
+            word = sw.word(s, i)
             if any(f.index == i and f.span[1] - f.span[0] < MIN_MASKED for f in found):
                 continue
             if word in out:
                 out = out.replace(word, redacted[i])
-                secret.update(word_text(s, f.index)[slice(*f.span)] for f in found if f.index == i)
+                secret.update(sw.word(s, f.index)[slice(*f.span)] for f in found if f.index == i)
         for f in found:
-            value = word_text(s, f.index)[slice(*f.span)]
+            value = sw.word(s, f.index)[slice(*f.span)]
             if value in secret:
                 continue
             secret.add(value)
