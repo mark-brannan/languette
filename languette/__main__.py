@@ -1,7 +1,7 @@
 """The `languette` command: `languette install`, `languette uninstall`,
-`languette config`, `languette doctor` or `languette scan`, or `languette --version`; from a clone, `python3 -m languette ...`; from a plugin install, `python3 -I
-"$PLUGIN_ROOT/languette/__main__.py" ...`. `scan` is experimental: its
-output may change in any release while "languette_scan" is a v0 version."""
+`languette config`, `languette doctor`, `languette check` or `languette scan`, or `languette --version`; from a clone, `python3 -m languette ...`; from a plugin install, `python3 -I
+"$PLUGIN_ROOT/languette/__main__.py" ...`. `scan` and `check --json` are experimental: their
+output may change in any release while "languette_scan" or "languette_check" is a v0 version."""
 
 import argparse
 import json
@@ -131,6 +131,15 @@ def main(argv=None):
     one.add_argument("--fix", action="store_true",
                      help="instead, put each option its guard refuses back to its default, through languette "
                           "config, showing the diff; the checks offer it at a terminal")
+    chk = sub.add_parser("check", help="say whether the guards would let a shell command run; exits 1 on a deny or an ask",
+                         description="Judge one shell command as the guards would judge an agent's, from the current "
+                                     "directory, and print the verdict: deny, ask or pass. The command is not run. "
+                                     "A call that needs your yes in a session is a deny here. "
+                                     "Exits 0 on a pass, 1 on a deny or an ask, 2 when there is no verdict.")
+    chk.add_argument("text", nargs="?", metavar="COMMAND",
+                     help="the command, quoted as one argument, after -- when it begins with -; read from stdin when left out")
+    chk.add_argument("--json", action="store_true",
+                     help="(experimental) print the verdict, its reason and any note as one JSON document")
     sc = sub.add_parser("scan", help="(experimental) read a shell command on stdin and print its segments as JSON",
                         description="Read a shell command on stdin, as the Bash tool would run it, and print one "
                                     "JSON document of the segments the guards would judge, nested texts included. "
@@ -149,6 +158,9 @@ def main(argv=None):
             return 1
         print(json.dumps(doc, indent=2))
         return 0
+    if args.command == "check":
+        from languette import check
+        return check.main(args.text, args.json)
     if args.command == "install":
         from languette import install
         return install.main(args.host)

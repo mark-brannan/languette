@@ -128,6 +128,10 @@ jobs:
           LANGUETTE_SMOKE_BASHLEX_PY=$v/bashlex/bin/python \
           LANGUETTE_SMOKE_TREESITTER_PY=$v/ts/bin/python \
             python -m pytest -q -rxX tests/smoke_steps.py
+      # action.yml as a workflow uses it; features/check.feature holds its verdicts.
+      - uses: ./
+        with:
+          files: action/*.sh
       # A @full test, run here too: it reads every command in features/, so a
       # row the two rungs read differently fails the pull request that adds it.
       - name: Every feature command, on both rungs
@@ -146,7 +150,7 @@ jobs:
       - run: |
           set -euo pipefail
           command -v shellcheck || (sudo apt-get update -q && sudo apt-get install -y -q shellcheck)
-          shellcheck --severity=warning tests/stubs/*
+          shellcheck --severity=warning tests/stubs/* action/*.sh
 
   # Line, section and per-change word caps on the README, from
   # docs/budgets.json. Raising a cap is its own PR that says why.

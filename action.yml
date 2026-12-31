@@ -1,0 +1,19 @@
+name: languette check
+description: Judge the shell scripts in a repository with languette's guards, and fail on a deny or an ask. No script is run.
+author: Mark Brannan
+branding:
+  icon: shield
+  color: gray-dark
+# Experimental, as `languette check --json` is. A guard's option is set by its environment
+# variable on the step, e.g. CLAUDE_PLUGIN_OPTION_GUARD_SUDO: "true".
+inputs:
+  files:
+    description: The tracked files to judge, as git pathspecs, one per line. `*.sh` matches at any depth.
+    default: "*.sh"
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        FILES: ${{ inputs.files }}
+      run: bash "$GITHUB_ACTION_PATH/action/check-files.sh"

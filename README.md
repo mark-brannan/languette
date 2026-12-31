@@ -91,7 +91,7 @@ Copy [`devcontainer/src/languette`](devcontainer/src/languette) to
 "features": { "./languette": {} }
 ```
 
-A registry and a CI Action are planned ([#102](https://github.com/mark-brannan/languette/issues/102)). [Cloud sessions](https://code.claude.com/docs/en/cloud-environments) build no dev container and drop a `/plugin` install: add this repo as a marketplace at [claude.ai](https://claude.ai/customize/plugins) instead (untried: check that `rm -rf no-such-dir` is denied).
+In CI, `uses: mark-brannan/languette@release` ([inputs](action.yml)) judges a repo's `*.sh` files. A registry is planned ([#102](https://github.com/mark-brannan/languette/issues/102)). [Cloud sessions](https://code.claude.com/docs/en/cloud-environments) build no dev container and drop a `/plugin` install: add this repo as a marketplace at [claude.ai](https://claude.ai/customize/plugins) instead (untried: check that `rm -rf no-such-dir` is denied).
 
 ### If you cannot run the installer
 
@@ -126,7 +126,7 @@ $ echo 'rm -rf build && sh -c "git push --force"' | languette scan | jq -c '.seg
 [true,["git","push","--force"]]
 ```
 
-From a checkout without installing, swap `languette scan` for `python3 -m languette scan`.
+From a checkout without installing, swap `languette scan` for `python3 -m languette scan`. `languette check 'rm -rf build'` prints the guards' verdict.
 
 ### Import it from Python (experimental)
 
@@ -445,7 +445,7 @@ sudo apt install shfmt shellcheck
 python3 -m venv .venv && . .venv/bin/activate && pip install -r requirements-dev.txt
 python3 -m pytest                       # as each push runs it; --full runs every row
 python3 tests/readme_table.py           # regenerate the table
-shellcheck --severity=warning tests/stubs/*   # as CI runs it
+shellcheck --severity=warning tests/stubs/* action/*.sh   # as CI runs it
 python3 -m languette doctor             # run this checkout without installing it
 pipx install --force git+https://github.com/mark-brannan/languette@main
 pipx install --force languette          # revert to last official release
