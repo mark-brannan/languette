@@ -25,12 +25,12 @@ GUARDS = {"guard-git-work-loss", "guard-recursive-delete", "guard-git-stacked-ba
           "guard-permissions", "guard-pipe-to-shell", "guard-disks",
           "guard-host-availability", "guard-protected-services", "guard-scheduled-jobs", "guard-cross-session-send",
           "guard-secrets", "guard-review-threads", "guard-signed-comments",
-          "guard-duplicate-prs", "deny-always", "guard-sudo"}
+          "guard-duplicate-prs", "deny-always", "guard-sudo", "guard-databases"}
 # Guards that are off unless the user turns them on: their option defaults to false.
 OPT_IN = {"guard_worktrees", "guard_review_threads", "guard_signed_comments", "guard_sudo",
-          "guard_cross_session_send"}
+          "guard_cross_session_send", "guard_databases"}
 # Options that are not a guard's on/off toggle: name -> type.
-OTHER_OPTIONS = {"redacted_terms_file": "file", "blocked_terms_file": "file", "private_repos": "string", "bypass_labels": "string", "review_thread_logins": "string",
+OTHER_OPTIONS = {"redacted_terms_file": "file", "blocked_terms_file": "file", "private_repos": "string", "bypass_labels": "string", "review_thread_logins": "string", "review_thread_resolve_command": "string",
                  "protected_services": "string",
                  "signed_comments_opening": "string", "signed_comments_signature": "string", "signed_comments_mcp": "string", "asks": "string",
                  "record_decisions": "boolean", "record_raw_commands": "boolean"}
@@ -250,6 +250,7 @@ def test_every_call_to_a_guard_generator_is_a_yield_from():
     # answer, and nothing else fails: the ports' likeliest bug (#79).
     files = sorted((ROOT / "languette" / "guards").glob("*.py")) + [
         ROOT / "languette" / f"{m}.py" for m in ("hook_skips", "branch_deletions", "infra_runs", "listed_runs",
+                                                 "database_runs", "run_approvals",
                                                  "pushes", "untrusted_reads", "issue_writes", "opened_prs",
                                                  "work_losses", "worktree_reaches", "thread_resolves",
                                                  "comment_posts")]
@@ -300,80 +301,42 @@ def _mcp_suffixes(tools):
     return set(alts.split("|"))
 
 
-def _mcp_tools_the_guard_handles():
-    # From the guard's own TOOLS, so a tool added there must be matched here.
-    suffixes = _mcp_suffixes(issue_writes.TOOLS)
-    assert suffixes >= {"create_issue", "transfer_issue", "delete_issue", "issue_write"}
-    return sorted(f"{prefix}{s}" for s in suffixes for prefix in ("mcp__github__", "mcp__plugin_github_github__"))
+def _mcp_tools(tools, known):
+    """Bash and each MCP tool in the guard's own TOOLS, so a tool added there must be matched here."""
+    suffixes = _mcp_suffixes(tools)
+    assert suffixes >= known
+    return ["Bash"] + sorted(f"{prefix}{s}" for s in suffixes for prefix in ("mcp__github__", "mcp__plugin_github_github__"))
 
 
-@pytest.mark.parametrize("tool", ["Bash"] + _mcp_tools_the_guard_handles())
-def test_the_guard_github_issues_matcher_covers_the_tool(tool):
-    assert_that(_reaches(run.GUARD["guard-github-issues"], tool), is_(True))
+# guard -> (the tools its matcher covers, tools it leaves alone)
+_MATCHERS = {
+    "guard-github-issues": (
+        _mcp_tools(issue_writes.TOOLS, {"create_issue", "transfer_issue", "delete_issue", "issue_write"}),
+        ["Read", "mcp__github__get_issue", "mcp__github__add_issue_comment"]),
+    "guard-private-terms": (
+        _mcp_tools(posts.TOOLS, {"create_issue", "add_issue_comment", "create_pull_request", "pull_request_review_write",
+                                 "create_inline_comment"}),
+        ["Read", "mcp__github__get_issue", "mcp__github__list_pull_requests"]),
+    # Any MCP tool may carry a labels field; the guard itself tells writes from reads.
+    "guard-bypass-labels": (
+        ["Bash", "mcp__github__update_issue", "mcp__plugin_github_github__issue_write", "mcp__gitea__edit_issue"],
+        ["Read", "Write", "Edit"]),
+    "guard-duplicate-prs": (
+        _mcp_tools(opened_prs.TOOLS, set()),
+        ["Read", "mcp__github__update_pull_request", "mcp__github__list_pull_requests"]),
+    "guard-signed-comments": (
+        _mcp_tools(comment_posts.TOOLS, {"add_issue_comment", "add_reply_to_pull_request_comment",
+                                         "add_comment_to_pending_review", "pull_request_review_write",
+                                         "update_issue_comment"}),
+        ["Read", "mcp__github__get_issue", "mcp__github__create_issue"]),
+}
 
 
-@pytest.mark.parametrize("tool", ["Read", "mcp__github__get_issue", "mcp__github__add_issue_comment"])
-def test_the_guard_github_issues_matcher_leaves_other_tools_alone(tool):
-    assert_that(_reaches(run.GUARD["guard-github-issues"], tool), is_(False))
-
-
-def _mcp_tools_the_guard_private_terms_handles():
-    # From the guard's own TOOLS, so a tool added there must be matched here.
-    suffixes = _mcp_suffixes(posts.TOOLS)
-    assert suffixes >= {"create_issue", "add_issue_comment", "create_pull_request", "pull_request_review_write",
-                         "create_inline_comment"}
-    return sorted(f"{prefix}{s}" for s in suffixes for prefix in ("mcp__github__", "mcp__plugin_github_github__"))
-
-
-@pytest.mark.parametrize("tool", ["Bash"] + _mcp_tools_the_guard_private_terms_handles())
-def test_the_guard_private_terms_matcher_covers_the_tool(tool):
-    assert_that(_reaches(run.GUARD["guard-private-terms"], tool), is_(True))
-
-
-@pytest.mark.parametrize("tool", ["Read", "mcp__github__get_issue", "mcp__github__list_pull_requests"])
-def test_the_guard_private_terms_matcher_leaves_other_tools_alone(tool):
-    assert_that(_reaches(run.GUARD["guard-private-terms"], tool), is_(False))
-
-
-# Any MCP tool may carry a labels field; the guard itself tells writes from reads.
-@pytest.mark.parametrize("tool", ["Bash", "mcp__github__update_issue", "mcp__plugin_github_github__issue_write",
-                                  "mcp__gitea__edit_issue"])
-def test_the_guard_bypass_labels_matcher_covers_the_tool(tool):
-    assert_that(_reaches(run.GUARD["guard-bypass-labels"], tool), is_(True))
-
-
-@pytest.mark.parametrize("tool", ["Read", "Write", "Edit"])
-def test_the_guard_bypass_labels_matcher_leaves_other_tools_alone(tool):
-    assert_that(_reaches(run.GUARD["guard-bypass-labels"], tool), is_(False))
-
-
-@pytest.mark.parametrize("tool", ["Bash"] + sorted(f"{prefix}{s}" for s in _mcp_suffixes(opened_prs.TOOLS)
-                                                   for prefix in ("mcp__github__", "mcp__plugin_github_github__")))
-def test_the_guard_duplicate_pr_matcher_covers_the_tool(tool):
-    assert_that(_reaches(run.GUARD["guard-duplicate-prs"], tool), is_(True))
-
-
-@pytest.mark.parametrize("tool", ["Read", "mcp__github__update_pull_request", "mcp__github__list_pull_requests"])
-def test_the_guard_duplicate_pr_matcher_leaves_other_tools_alone(tool):
-    assert_that(_reaches(run.GUARD["guard-duplicate-prs"], tool), is_(False))
-
-
-def _mcp_tools_the_guard_signed_comments_handles():
-    # From the guard's own TOOLS, so a tool added there must be matched here.
-    suffixes = _mcp_suffixes(comment_posts.TOOLS)
-    assert suffixes >= {"add_issue_comment", "add_reply_to_pull_request_comment", "add_comment_to_pending_review",
-                        "pull_request_review_write", "update_issue_comment"}
-    return sorted(f"{prefix}{s}" for s in suffixes for prefix in ("mcp__github__", "mcp__plugin_github_github__"))
-
-
-@pytest.mark.parametrize("tool", ["Bash"] + _mcp_tools_the_guard_signed_comments_handles())
-def test_the_guard_signed_comments_matcher_covers_the_tool(tool):
-    assert_that(_reaches(run.GUARD["guard-signed-comments"], tool), is_(True))
-
-
-@pytest.mark.parametrize("tool", ["Read", "mcp__github__get_issue", "mcp__github__create_issue"])
-def test_the_guard_signed_comments_matcher_leaves_other_tools_alone(tool):
-    assert_that(_reaches(run.GUARD["guard-signed-comments"], tool), is_(False))
+@pytest.mark.parametrize("guard, tool, covered", [
+    (guard, tool, covered) for guard, (covers, leaves) in _MATCHERS.items()
+    for tools, covered in ((covers, True), (leaves, False)) for tool in tools])
+def test_the_guard_matcher_covers_its_tools_and_no_others(guard, tool, covered):
+    assert_that(_reaches(run.GUARD[guard], tool), is_(covered))
 
 
 def _gathered(gen):

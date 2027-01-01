@@ -32,7 +32,7 @@ Feature: guard-bypass-hooks
 
     Examples:
       | mode              | says                                           |
-      | dontAsk           | In dontAsk no one is there to approve skipping |
+      | dontAsk           | In dontAsk no one is there to approve it       |
       | dontAsk           | the user makes it themselves                   |
       | dontAsk           | Fix what the blocking hook reported            |
       | bypassPermissions | call AskUserQuestion                           |
@@ -42,6 +42,17 @@ Feature: guard-bypass-hooks
     Given the permission mode is "dontAsk"
     When the agent runs `git push --no-verify`
     Then the guard denies, not naming "call AskUserQuestion"
+
+  Scenario Outline: a subagent, which has no AskUserQuestion, is told to hand the call back
+    Given the call comes from subagent "a1"
+    When the agent runs `git push --no-verify`
+    Then the guard denies, <says>
+
+    Examples:
+      | says                                               |
+      | naming "A subagent can't ask for that approval"    |
+      | naming "The session that started you can ask"      |
+      | not naming "call AskUserQuestion"                  |
 
   @also_guard-secrets
   Scenario Outline: a credential in the denied command is not quoted back whole

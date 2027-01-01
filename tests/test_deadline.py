@@ -8,7 +8,8 @@ import time
 
 import pytest
 
-from languette import run, world
+from harness import hooks_json
+from languette import ladder, run, world
 from languette.messages import say
 from languette.verdict import Need, ask, context, deny
 from languette.world import World
@@ -32,6 +33,13 @@ def ran(monkeypatch):
     return r
 
 
+def world_with(left):
+    """A World whose run has `left` seconds to its deadline."""
+    w = World({}, {})
+    w._deadline = time.monotonic() + left
+    return w
+
+
 def test_a_fact_keeps_its_own_timeout_while_the_run_has_time(ran):
     w = World({}, {})
     assert w.answer(Need("pr-list", "/", "gh", "pr", "list")) == "ok"
@@ -39,8 +47,7 @@ def test_a_fact_keeps_its_own_timeout_while_the_run_has_time(ran):
 
 
 def test_a_fact_is_cut_to_what_the_deadline_leaves(ran):
-    w = World({}, {})
-    w._deadline = time.monotonic() + 3
+    w = world_with(3)
     assert w.answer(Need("pr-list", "/", "gh", "pr", "list")) == "ok"
     assert 0 < ran.timeouts[0] <= 3
 
@@ -49,9 +56,16 @@ def test_the_run_deadline_is_under_the_shortest_known_host_limit():
     assert world.RUN_DEADLINE < 60
 
 
+def test_every_hook_has_a_timeout_a_slow_run_still_answers_inside():
+    # Past it Claude Code lets the call through and says nothing; its default is 600 s. A run
+    # reads the command before its deadline starts: shfmt's version, its parse, bash -n's.
+    longest = world.RUN_DEADLINE + 2 * ladder.SHFMT_TIMEOUT + ladder.BASH_TIMEOUT
+    timeouts = [h.get("timeout") for entries in hooks_json().values() for e in entries for h in e["hooks"]]
+    assert all(t is not None and longest < t <= 60 for t in timeouts), timeouts
+
+
 def test_facts_after_the_deadline_fail_as_timed_out_facts_do(ran):
-    w = World({}, {})
-    w._deadline = time.monotonic() - 1
+    w = world_with(-1)
     assert w.answer(Need("pr-list", "/", "gh", "pr", "list")) is None
     assert w.answer(Need("git", "git", "/", "status")) is None
     assert w._forge_api("github", "github.com", "repos/o/r") == (None, None)
@@ -59,16 +73,14 @@ def test_facts_after_the_deadline_fail_as_timed_out_facts_do(ran):
 
 
 def test_the_run_fact_raises_after_the_deadline_as_a_timeout_does(ran):
-    w = World({}, {})
-    w._deadline = time.monotonic() - 1
+    w = world_with(-1)
     with pytest.raises(subprocess.TimeoutExpired):
         w.answer(Need("run", "/", 5, "git", "status"))
     assert ran.timeouts == []
 
 
 def test_the_run_fact_is_cut_to_what_is_left(ran):
-    w = World({}, {})
-    w._deadline = time.monotonic() + 2
+    w = world_with(2)
     w.answer(Need("run", "/", 5, "git", "status"))
     assert 0 < ran.timeouts[0] <= 2
 
@@ -76,9 +88,7 @@ def test_the_run_fact_is_cut_to_what_is_left(ran):
 def test_reads_of_the_disk_are_not_cut_by_the_deadline(tmp_path):
     p = tmp_path / "f"
     p.write_text("one\n")
-    w = World({}, {})
-    w._deadline = time.monotonic() - 1
-    assert w.answer(Need("read", str(p), None, False)) == "one\n"
+    assert world_with(-1).answer(Need("read", str(p), None, False)) == "one\n"
 
 
 # --- the warning: a call that goes on though a lookup timed out tells the agent and the user ---
@@ -95,7 +105,7 @@ class Guard:
         return self.finding
 
 
-def answered(monkeypatch, *guards, slow=True):
+def responded(monkeypatch, *guards, slow=True):
     def program(argv, **kw):
         if slow:
             raise subprocess.TimeoutExpired(argv, kw["timeout"])
@@ -108,7 +118,7 @@ def answered(monkeypatch, *guards, slow=True):
 
 
 def test_a_call_let_through_unchecked_warns_the_agent_and_the_user(monkeypatch):
-    out = answered(monkeypatch, Guard("guard-a"), Guard("guard-b", asks=False))
+    out = responded(monkeypatch, Guard("guard-a"), Guard("guard-b", asks=False))
     said = say("lookup_timed_out", guards="guard-a")
     assert out == {"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": said}, "systemMessage": said}
 
@@ -124,21 +134,21 @@ def test_past_the_deadline_the_real_worktree_guard_warns(monkeypatch, tmp_path):
 
 
 def test_no_warning_when_the_lookups_answer(monkeypatch):
-    assert answered(monkeypatch, Guard("guard-a"), slow=False) is None
+    assert responded(monkeypatch, Guard("guard-a"), slow=False) is None
 
 
 def test_a_deny_carries_no_warning(monkeypatch):
-    out = answered(monkeypatch, Guard("guard-a"), Guard("guard-b", deny("no")))
+    out = responded(monkeypatch, Guard("guard-a"), Guard("guard-b", deny("no")))
     assert out["hookSpecificOutput"]["permissionDecision"] == "deny"
     assert "systemMessage" not in out
 
 
 def test_an_ask_carries_the_warning_and_stays_an_ask(monkeypatch):
-    out = answered(monkeypatch, Guard("guard-a"), Guard("guard-b", ask("sure?")))
+    out = responded(monkeypatch, Guard("guard-a"), Guard("guard-b", ask("sure?")))
     assert out["hookSpecificOutput"]["permissionDecision"] == "ask"
     assert out["systemMessage"] == say("lookup_timed_out", guards="guard-a")
 
 
 def test_a_note_is_kept_beside_the_warning(monkeypatch):
-    out = answered(monkeypatch, Guard("guard-a", context("a note")))
+    out = responded(monkeypatch, Guard("guard-a", context("a note")))
     assert out["hookSpecificOutput"]["additionalContext"] == "a note\n\n" + out["systemMessage"]

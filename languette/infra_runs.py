@@ -44,7 +44,7 @@ git commit -m, cat) and process tools (pkill -f) that merely name a command
 are not running it. Not seen: a run inside a script (`make destroy`), behind a
 variable (`terraform $ACTION`), in a config file (cdk.json's requireApproval),
 or applying a saved plan (`terraform apply plan.tfplan`); nor oc, helmfile,
-docker, ansible or a database's DROP.
+docker or ansible; a database's DROP is guard-databases'.
 
 In dontAsk, where AskUserQuestion is denied unseen, the deny leaves the run to
 the user instead of sending the agent to ask.
@@ -53,9 +53,7 @@ the user instead of sending the agent to ask.
 import re
 
 from languette import scan as sw
-from languette.messages import say
-from languette.secrets import quote
-from languette.verdict import NO_PROMPT, approve, bound, deny
+from languette.run_approvals import run_approval
 
 # id -> (approve_label, what it does, cost, what to run instead). {tool} is the
 # command word as written (terraform or tofu).
@@ -304,35 +302,5 @@ def runs(doc):
 
 
 def approval(doc, guard, found):
-    """The `infra-approval` handler: each run of a rule spends one of the user's approvals
-    of that rule; short of one per run, or in a loop, the call is denied."""
-    found, loop = found["runs"], found["looped"]
-    if loop:
-        return deny(say("loop", guard=guard, what=", ".join(f"`{r}`" for r in found),
-                        then="Run it once, on its own, after looking at what it would remove."))
-    shown = quote(doc)
-    if shown is None:          # no ask can show it without its secret
-        return deny(say("approval_unshowable", guard=guard))
-    # Bound to this command: a yes pays only for a command its ask showed.
-    key = {r: bound(RULES[r][0], shown) for r in found}
-    approved, done = yield from approve(
-        {key[r]: len(found[r]) for r in found},
-        lambda e: say("transcript_unreadable", guard=guard, err=e, cmd=shown,
-                      then="Ask the user to run it themselves."))
-    if done:
-        return done[0]
-    parts = []
-    for r in found:
-        label, what, cost, instead = RULES[r]
-        n, have = len(found[r]), len(approved[key[r]])
-        if have >= n:
-            continue
-        if doc.mode in NO_PROMPT:  # any other mode, unknown or missing included, stays an ask
-            parts.append(say("infra_unattended", cmd=shown, what=what, rule=r, cost=cost,
-                             instead=instead.format(tool=found[r][0]), mode=doc.mode))
-            continue
-        parts.append(say("infra_need", cmd=shown, what=what, rule=r,
-                         times=(say("infra_times", n=n, have=have) if n > 1 else ""),
-                         cost=cost, instead=instead.format(tool=found[r][0]), label=label))
-    parts.append(say("unattended_way") if doc.mode in NO_PROMPT else say("ask_way"))
-    return deny(say("judged", guard=guard, why="\n\n".join(parts)))
+    """The `infra-approval` handler: each run of a rule spends one of the user's approvals of that rule."""
+    return (yield from run_approval(doc, guard, found, RULES))

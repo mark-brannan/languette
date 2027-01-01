@@ -24,7 +24,7 @@ ask_first_invalid: ask-first: {path} is invalid: {err}. Every Bash command is de
 ask_first_times: ; this command runs it {n} times and has {have} unspent
 ask_first_cheaper:  Cheaper forms: {cheaper}.
 ask_first_need: `{id}` ({path}) needs the user's approval for each run{times}. Cost: {cost}.{cheaper} If a cheaper form answers the question, use it instead. Otherwise call AskUserQuestion: give the exact command, whole and in backticks (`{cmd}`; a fenced block if it holds a backtick), why it must run now, and the cost above, with one option labelled exactly "{label}" and one to skip. One approval is one run of the command the question shows; ask again before running it again.
-ask_first_unattended: `{id}` ({path}) needs the user's approval for each run, and in {mode} no one is there to approve it: AskUserQuestion is denied unseen. Cost: {cost}.{cheaper} If a cheaper form answers the question, use it instead; otherwise leave `{cmd}` for the user to run.
+ask_first_unattended: `{id}` ({path}) needs the user's approval for each run. {nobody} Cost: {cost}.{cheaper} If a cheaper form answers the question, use it instead; otherwise leave `{cmd}` unrun.
 ask_way: No one at the prompt? Don't work around it: if the call still needs making, the user makes it themselves. Say what it is for and hand them the exact call.
 ```
 
@@ -34,6 +34,13 @@ ask_way: No one at the prompt? Don't work around it: if the call still needs mak
 asks_denied: {guard}: the asks setting is `{rule}`, so this is denied instead of asked. What it would have asked: {why}
 asks_unknown: {guard}: the asks setting `{rule}` is not one of {rules}, so this is denied instead of asked. Fix the setting, or empty it to be asked. What it would have asked: {why}
 asks_denied_way: No one will be asked. Where the hook says it can't tell or can't read something, write the call so it can and run it again: the branch, repo or path written out in place of a variable, no cd before it, one call in place of a loop. Where the call is the user's to approve, don't work around it: say what it is for and hand them the exact call.
+```
+
+## backup
+
+```
+backup_timed_out: require-well-formed: crashed ({kind}: {err}), and its backup did not finish ({why}), so nothing checked whether this command is broken. It may go ahead. The crash is a bug in languette, not in the command: tell the user.
+backup_refused: require-well-formed: crashed ({kind}: {err}), and its backup says this command is broken ({why}). Nothing ran. If part of it is meant as plain text, quote or escape it; otherwise fix it and run it again. The crash is a bug in languette: tell the user
 ```
 
 ## bl
@@ -121,7 +128,7 @@ dup_open: PR {named} is open and already references {issue}, which this PR would
 
 ```
 gi_ask: Show the human the draft and wait for their yes: call AskUserQuestion with the title or number and the repo, one option labelled exactly "{label}" and one to decline. One yes is one write; ask again for the next. {way}
-gi_ask_unattended: In {mode} no one is there to say yes: AskUserQuestion is denied unseen. {way}
+gi_ask_unattended: {nobody} {way}
 gi_batch: {guard}: {n} issue creates, transfers or deletes in one call. One per human turn, never a batch.
 gi_loop: {guard}: an issue create, transfer or delete inside a loop. One per human turn, never a batch.
 gi_transcript: {guard}: cannot read the session transcript to look for the user's yes, or record it as spent ({err}). {why} {ask}
@@ -139,7 +146,7 @@ guard_crashed: {guards}: crashed ({kind}: {err}), so this call was not checked f
 
 ```
 hooks_skipped: {guard}: --no-verify, -n or core.hooksPath skips this repo's hooks, and that is the user's call, not yours: a hook that blocks a commit, push or merge is telling you something. `{cmd}` skips them {runs} time{runs_s} and has {have} unspent approval{have_s}. Better, fix what the blocking hook reported and run it without the flag. If the user must have the hooks skipped, call AskUserQuestion: give the exact command and why it cannot pass the hooks, with one option labelled exactly "{label}" and one to decline. One approval is one run; ask again before skipping the hooks again. {way}
-hooks_skipped_unattended: {guard}: --no-verify, -n or core.hooksPath skips this repo's hooks, and that is the user's call, not yours: a hook that blocks a commit, push or merge is telling you something. `{cmd}` skips them {runs} time{runs_s}. In {mode} no one is there to approve skipping them: AskUserQuestion is denied unseen. Fix what the blocking hook reported and run it without the flag. {way}
+hooks_skipped_unattended: {guard}: --no-verify, -n or core.hooksPath skips this repo's hooks, and that is the user's call, not yours: a hook that blocks a commit, push or merge is telling you something. `{cmd}` skips them {runs} time{runs_s}. {nobody} Fix what the blocking hook reported and run it without the flag. {way}
 ```
 
 ## host
@@ -156,7 +163,7 @@ host_fork_bomb: `:(){{ :|:& }};:` is blocked: that is the fork-bomb shape, a fun
 ```
 infra_times: ; it runs the rule {n} times and has {have} unspent approvals
 infra_need: `{cmd}` {what} (`{rule}`){times}. Cost: {cost}. Instead, look first: {instead}. If the user then wants this run, call AskUserQuestion: give the exact command, whole and in backticks (a fenced block if it holds a backtick), why it must run now and the cost above, with one option labelled exactly "{label}" and one to skip. One approval is one run of the command the question shows; ask again before running it again.
-infra_unattended: `{cmd}` {what} (`{rule}`). Cost: {cost}. Instead, look first: {instead}. In {mode} no one is there to approve it: AskUserQuestion is denied unseen.
+infra_unattended: `{cmd}` {what} (`{rule}`). Cost: {cost}. Instead, look first: {instead}. {nobody}
 ```
 
 ## json
@@ -189,6 +196,8 @@ loop_hooks: {guard}: skipping the hooks inside a loop, xargs, parallel or watch 
 
 ```
 no_cwd: languette: the hook payload has no working directory, or only a relative one, so no path in the call can be resolved. This is a gate and fails closed.
+no_approver_mode: In {mode} no one is there to approve it: AskUserQuestion is denied unseen.
+no_approver_subagent: A subagent can't ask for that approval: it has no AskUserQuestion.
 ```
 
 ## not
@@ -255,9 +264,9 @@ pt_body_file: {guard}: allowed, but unchecked: --body-file {bad} cannot be read 
 pt_terms_file: {guard}: the {option} option names {path}, which {why}, so text bound for a public repo cannot be judged, and every post to one is denied until it can be. Fix the path in the plugin's {option} option (/plugin configure languette@languette) or the file; a file with no terms in it is valid. To post without the check, {to_private}.
 pt_terms_default: {guard}: the {option} option is unset, so {path} is read, and it {why}: text bound for a public repo cannot be judged, and every post to one is denied until it can be. Fix or remove that file, or set the {option} option (/plugin configure languette@languette); a file with no terms in it is valid. To post without the check, {to_private}.
 pt_redacted: {guard}: the text about to be posted to a public repo held private detail. It is redacted ({changes}) and the call goes through with the replacements.
-pt_by_hand: {guard}: the text about to be posted to a public repo holds private detail to redact ({changes}), and the command is too tangled to rewrite safely: the same text stands outside what is posted, part of what is posted cannot be read, or this Claude Code cannot rewrite a call. Make the substitutions by hand, writing each replacement where its term was, and resend. To post without the check, {to_private}.
-pt_file_redact: {guard}: a file in the post ({files}) holds private detail to redact ({changes}), including a home directory, a hostname or an address, or a term of your redacted terms file. A redaction rewrites the call, never a file's contents. Make the substitutions in the file, then repeat the post, or post the text inline. To post without the check, {to_private}.
-pt_hits: {guard}: the text about to be posted to a public repo contains blocked term(s): {hits}. Private detail does not go on public GitHub, ever -- it stays in GitHub's history. Either {to_private} and link it from here, or rewrite the body without the term. Do not paraphrase it into something recognisable.
+pt_by_hand: {guard}: the text about to be posted to a public repo holds private detail to redact, given here by its line in your redacted terms file and what to write instead ({changes}), and the command is too tangled to rewrite safely: the same text stands outside what is posted, part of what is posted cannot be read, or this Claude Code cannot rewrite a call. Make the substitutions by hand, writing each replacement where its term was, and resend. To post without the check, {to_private}.
+pt_file_redact: {guard}: a file in the post ({files}) holds private detail to redact, such as a home directory, a hostname or an address, given here by its line in your redacted terms file and what to write instead ({changes}). A redaction rewrites the call, never a file's contents. Make the substitutions in the file, then repeat the post, or post the text inline. To post without the check, {to_private}.
+pt_hits: {guard}: the text about to be posted to a public repo contains blocked term(s), given here by their line in your blocked terms file: {hits}. Open the file at that line to see the term. Private detail does not go on public GitHub, ever -- it stays in GitHub's history. Either {to_private} and link it from here, or rewrite the body without the term. Do not paraphrase it into something recognisable.
 ```
 
 ## rd
@@ -286,6 +295,7 @@ rm_malformed: {guard}: LANGUETTE_RM_ALLOW is malformed ({err}). Recursive rm and
 ```
 rt_no_reply: {guard}: review thread {tid} has no reply from {viewer} after the bot's last comment, or from a login the review_thread_logins setting lists, so resolving it would close a finding nobody answered. {do}
 rt_no_link: {guard}: the reply on review thread {tid} after the bot's last comment names no commit and no link (a sha of 7 to 40 hex characters, an https:// URL, or owner/repo#n), so the dismissal rests on nothing. {do}
+rt_use_command: {guard}: a raw gh api graphql call may not resolve a review thread here: the review_thread_resolve_command setting names the command that does. This denies the raw call, not resolving the thread. Run this instead, alone in its call: {run}
 rt_unknown_thread: {guard}: allowed, but unchecked: this graphql call may resolve a review thread, and the guard cannot tell which ({why}). {do}
 rt_unreadable: {guard}: allowed, but unchecked: this resolves review thread {tid}, and GitHub could not be read to check that a bot's finding on it was answered ({got}). The answer names the fix commit or links the record the dismissal rests on.
 ```
@@ -396,6 +406,12 @@ signature_also:  It is not signed as an agent's either: {problems}. {shape}
 spend_failed: {guard}: cannot record the user's approval as spent (wanted by {guards}: {err}), so this call is denied. Ask the user to run it themselves.
 ```
 
+## subagent
+
+```
+subagent_way: Don't work around it: finish what doesn't need it, then say in your report what the call is for, with the exact call. The session that started you can ask the user.
+```
+
 ## sudo
 
 ```
@@ -417,7 +433,8 @@ symlink_out: `{what} {raw}` is blocked: {abs_} resolves through a symlink to {ph
 ## syntax
 
 ```
-syntax_check_crashed: require-well-formed: crashed ({kind}: {err}), so nothing can tell whether this command is broken, and it did not run. The bug is in languette, so rewriting the command will not help. Tell the user, who can turn this check off until it is fixed: languette config require_well_formed=false
+syntax_check_backed_up: require-well-formed: crashed ({kind}: {err}), but its backup reads this command as well formed, so it may go ahead. The bug is in languette, not in the command: tell the user.
+syntax_check_crashed: require-well-formed: crashed ({kind}: {err}), and its backup could not read this command either, so nothing can tell whether it is broken, and it did not run. The bug is in languette, so rewriting the command will not help. Tell the user, who can turn this check off until it is fixed: languette config require_well_formed=false
 ```
 
 ## too
@@ -463,6 +480,14 @@ unreadable_file: cannot be read ({err})
 user_config_nowhere: neither $HOME nor $XDG_CONFIG_HOME is set, so the user's {name} cannot be looked for: a gate that cannot look fails closed
 ```
 
+## versioned
+
+```
+versioned: {why}
+    
+    languette {version}
+```
+
 ## wl
 
 ```
@@ -473,7 +498,7 @@ wl_add_unknown: `git add {t}` is blocked: the guard does not know that option, s
 wl_add_no_value: `git add {t}` is blocked: that option takes no value.
 wl_add_u: `git add -u` with no path is blocked: stage by path.
 wl_commit_a: `git commit -a` is blocked: it is `git add -u` in disguise. Stage by path, then commit.
-wl_stash_pop: `git stash pop` is blocked: the stash stack is shared across worktrees and pop can take another session's entry. Use `git stash apply <sha>` and drop the entry afterwards.
+wl_stash_pop: `git stash pop` is blocked: the stash stack is shared across worktrees and pop can take another session's entry. To test without your changes, skip the stash: `git worktree add --detach <new dir> HEAD` and run the test there. To put back what you already stashed, find it with `git stash list --format='%H %gd %gs'` and `git stash apply <sha>`; then list again and `git stash drop stash@{{n}}` for that sha.
 wl_stash_clear: `git stash clear` is blocked: the stash stack is shared across worktrees; it is not all yours to clear.
 wl_stash_drop: bare `git stash drop` drops stash@{{0}}, which may be another session's. Name the entry: `git stash drop stash@{{n}}` after finding it by tag.
 wl_force_push: bare `git push --force` is blocked. Rebasing a session branch is the one legitimate force: use `--force-with-lease <remote> <branch>`, never to the default branch ({branches}).

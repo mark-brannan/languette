@@ -32,7 +32,7 @@ def stand_in(monkeypatch, name, value):
             monkeypatch.setattr(mod, name, value)
 # Never inherited from the caller's shell: each would change a verdict.
 SCRUB = ("LANGUETTE_RM_ALLOW", "LANGUETTE_PERM_ALLOW", "CLAUDE_PROJECT_DIR", "CLAUDE_PLUGIN_ROOT", "GH_FAIL", "GH_TAB",
-         "GH_HANG", "LANGUETTE_STUB_LOG", "CLAUDE_CODE_TMPDIR", "CLAUDE_CONFIG_DIR", "GH_RULES", "GH_PROTECTION", "GH_TIMELINE", "GH_LOGIN", "GH_THREADS", "XDG_CACHE_HOME", "XDG_CONFIG_HOME")
+         "GH_HANG", "LANGUETTE_STUB_LOG", "CLAUDE_CODE_TMPDIR", "CLAUDE_CONFIG_DIR", "GH_RULES", "GH_PROTECTION", "GH_TIMELINE", "GH_LOGIN", "GH_THREADS", "XDG_CACHE_HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME")
 
 
 _REAL_HOME = os.environ.get("HOME")
@@ -60,6 +60,65 @@ def scattered(seed, role):
     d.mkdir(parents=True, exist_ok=True)
     return str(d)
 
+
+
+def stamp(t=None):
+    """A transcript entry's timestamp, as Claude Code writes it: of `t`, or of now."""
+    return (t or datetime.now(timezone.utc)).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+def tool_use(call, inp, name="Bash", **entry):
+    """The transcript entry Claude Code writes for the tool_use `call`; `entry` adds to it."""
+    return {"type": "assistant", "message": {"role": "assistant", "content": [
+        {"type": "tool_use", "id": call, "name": name, "input": inp}]}, **entry}
+
+
+def tool_result(call, content, is_error=None, **entry):
+    """The transcript entry for `call`'s result, with no is_error when None."""
+    block = {"type": "tool_result", "tool_use_id": call, "content": content}
+    if is_error is not None:
+        block["is_error"] = is_error
+    return {"type": "user", "message": {"role": "user", "content": [block]}, **entry}
+
+
+def add_records(path, *recs):
+    """Append `recs` to the transcript at `path`, made if it is not there."""
+    with path.open("a") as f:
+        f.writelines(json.dumps(r) + "\n" for r in recs)
+
+
+def write_stub(path, body):
+    """An executable /bin/sh script at `path`."""
+    path.write_text(f"#!/bin/sh\n{body}\n")
+    path.chmod(0o755)
+
+
+def var_tmp(kind):
+    """A fresh directory under /var/tmp. Not /tmp: guard-recursive-delete allows all of /tmp,
+    so every target under it would pass."""
+    return os.path.realpath(tempfile.mkdtemp(prefix=f"languette-{kind}-", dir="/var/tmp"))
+
+
+def row_of(out, label, err=""):
+    """(mark, text) of the one row labelled `label` in a command's output."""
+    rows = [ln for ln in out.splitlines() if ln[2:].startswith(label + " ")]
+    assert_that(rows, has_length(1), f"one {label!r} row in:\n{out}{err}")
+    return rows[0][0], rows[0][2:][len(label):].strip()
+
+
+def details_of(out, label):
+    """[(depth, mark, text)] for the lines indented beneath the row `label`."""
+    lines = out.splitlines()
+    [at] = [i for i, ln in enumerate(lines) if ln[2:].startswith(label + " ")]
+    found = []
+    for ln in lines[at + 1:]:
+        if not ln.startswith(" "):
+            break
+        body = ln.lstrip(" ")
+        depth = (len(ln) - len(body)) // 4
+        mark, text = (body[0], body[2:]) if body[:1] in "✓!✗" else ("", body)
+        found.append((depth, mark, text))
+    return found
 
 
 FIXTURES = ROOT / "features/fixtures/private-terms"
@@ -215,13 +274,12 @@ class Ctx:
             return
         # Later than the last by a millisecond at least: entries of two files are ordered by their stamps alone.
         self.stamped = max(datetime.now(timezone.utc), self.stamped + timedelta(milliseconds=1))
-        now = self.stamped.isoformat(timespec="milliseconds").replace("+00:00", "Z")
+        now = stamp(self.stamped)
         if agent:
             tp = self.subagent_transcript(agent)
             if not tp.exists():
                 self.brief(agent, "the task", rec.get("cwd"), now=now)
-        with tp.open("a") as f:
-            f.write(json.dumps({**rec, "timestamp": now}) + "\n")
+        add_records(tp, {**rec, "timestamp": now})
 
     def brief(self, agent, text, cwd, flow=None, now=None):
         """Begin subagent `agent`'s own transcript with its prompt, `text`; one a workflow run
@@ -230,7 +288,7 @@ class Ctx:
             self.flows[agent] = flow
         tp = self.subagent_transcript(agent)
         tp.parent.mkdir(parents=True, exist_ok=True)
-        now = now or datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+        now = now or stamp()
         tp.write_text(json.dumps({"type": "user", "isSidechain": True, "agentId": agent, "cwd": cwd,
                                   "message": {"role": "user", "content": text}, "timestamp": now}) + "\n")
 
@@ -248,14 +306,15 @@ class Ctx:
             return
         (p, event), self.pending = self.pending, None
         call = p.get("tool_use_id") or f"toolu_post{len(self.logged)}"
+        self._log_use(call, p)
+        self._log(tool_result(call, "...", event == "PostToolUseFailure", cwd=cwd or p.get("cwd"),
+                              toolUseResult=p.get("tool_response")), p.get("agent_id"))
+
+    def _log_use(self, call, p):
+        """Log payload `p`'s tool_use as `call`, unless it is in the transcript already."""
         if call not in self.logged:
             self.logged.add(call)
-            self._log({"type": "assistant", "cwd": p.get("cwd"), "message": {"role": "assistant", "content": [
-                {"type": "tool_use", "id": call, "name": p.get("tool_name"), "input": p.get("tool_input")}]}},
-                p.get("agent_id"))
-        self._log({"type": "user", "cwd": cwd or p.get("cwd"), "message": {"role": "user", "content": [
-            {"type": "tool_result", "tool_use_id": call, "content": "...", "is_error": event == "PostToolUseFailure"}]},
-            "toolUseResult": p.get("tool_response")}, p.get("agent_id"))
+            self._log(tool_use(call, p.get("tool_input"), p.get("tool_name"), cwd=p.get("cwd")), p.get("agent_id"))
 
     def _logged(self, stdin):
         """`stdin` with a tool_use_id, as Claude Code always sends one, once its call or the human's
@@ -288,11 +347,7 @@ class Ctx:
             self.calls += 1
             p["tool_use_id"] = f"toolu_call{self.calls}"
             stdin = json.dumps(p)
-        if p["tool_use_id"] not in self.logged:
-            self.logged.add(p["tool_use_id"])
-            self._log({"type": "assistant", "cwd": p.get("cwd"), "message": {"role": "assistant", "content": [
-                {"type": "tool_use", "id": p["tool_use_id"], "name": p["tool_name"], "input": p.get("tool_input")}]}},
-                p.get("agent_id"))
+        self._log_use(p["tool_use_id"], p)
         self.agents[p["tool_use_id"]] = p.get("agent_id")
         return stdin, p["tool_use_id"]
 
@@ -300,9 +355,7 @@ class Ctx:
         """A call the hook denied never runs: Claude Code records the deny as its result."""
         v = Verdict(out)
         if call and v.decision == "deny":
-            self._log({"type": "user", "message": {"role": "user", "content": [
-                {"type": "tool_result", "tool_use_id": call, "content": v.reason, "is_error": True}]}},
-                self.agents.get(call))
+            self._log(tool_result(call, v.reason, True), self.agents.get(call))
 
     def run(self, stdin):
         stdin, call = self._logged(stdin)
@@ -318,7 +371,7 @@ class Ctx:
             env = {"HOME": os.environ["HOME"], "USER": Path(os.environ["HOME"]).name, "TMPDIR": self.doordir(), **on,
                    "PATH": self.system_path(), **self.scenario_env()}
             if self.bare or self.stubs:
-                env["PATH"] = self.bare or self.stub_dir(*self.stubs) + os.pathsep + real_path()
+                env["PATH"] = self.bare or path_with(self.stub_dir(*self.stubs))
             if self.stub_log:
                 env["LANGUETTE_STUB_LOG"] = self.stub_log
             if self.arg:
@@ -348,9 +401,7 @@ class Ctx:
                 self.verdict = Verdict(run._out(event, fields) if fields else "")
             return
         env = {k: v for k, v in os.environ.items() if k not in SCRUB and not k.startswith("CLAUDE_PLUGIN_OPTION_")}
-        path = real_path()
-        if self.stubs:
-            path = self.stub_dir(*self.stubs) + os.pathsep + path
+        path = path_with(self.stub_dir(*self.stubs)) if self.stubs else real_path()
         if self.stub_log:
             env["LANGUETTE_STUB_LOG"] = self.stub_log
         env["PATH"] = self.bare or path
@@ -404,6 +455,11 @@ def real_path():
     return os.environ["PATH"]
 
 
+def path_with(first):
+    """The machine's PATH behind the directory `first`."""
+    return f"{first}{os.pathsep}{real_path()}"
+
+
 def answered(check, answer):
     """(the Needs and Acts a guard's generator yields, in order, its result), driven by
     run.drive, the runner's own driver: each Need is answered with answer(need), and what
@@ -444,8 +500,7 @@ class FakeHome:
     and the rows it prints. A subclass adds its own stubs and steps."""
 
     def __init__(self, kind, subdirs=()):
-        # Not under /tmp: guard-recursive-delete allows all of /tmp.
-        self.home = Path(os.path.realpath(tempfile.mkdtemp(prefix=f"languette-{kind}-home-", dir="/var/tmp")))
+        self.home = Path(var_tmp(f"{kind}-home"))
         for d in subdirs:
             (self.home / d).mkdir(parents=True)
         self.aside = Path(tempfile.mkdtemp(prefix=f"languette-{kind}-"))   # stubs and copies, outside HOME
@@ -471,9 +526,7 @@ class FakeHome:
         self.out, self.err, self.code = r.stdout, r.stderr, r.returncode
 
     def row(self, label):
-        rows = [ln for ln in self.out.splitlines() if ln[2:].startswith(label + " ")]
-        assert_that(rows, has_length(1), f"one {label!r} row in:\n{self.out}{self.err}")
-        return rows[0][0], rows[0][2:][len(label):].strip()
+        return row_of(self.out, label, self.err)
 
     def assert_row(self, label, mark, text):
         assert_that(self.row(label), equal_to((mark, text)))

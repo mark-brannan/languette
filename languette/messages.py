@@ -37,6 +37,14 @@ MESSAGES = {
         "Don't work around it: if the call still needs making, the user makes it themselves. Say what "
         "it is for and hand them the exact call."
     ),
+    # Why no AskUserQuestion reaches the user from this call (languette.verdict.no_approver).
+    "no_approver_mode": "In {mode} no one is there to approve it: AskUserQuestion is denied unseen.",
+    "no_approver_subagent": "A subagent can't ask for that approval: it has no AskUserQuestion.",
+    # The way on after no_approver_subagent, as unattended_way is after no_approver_mode.
+    "subagent_way": (
+        "Don't work around it: finish what doesn't need it, then say in your report what the call is "
+        "for, with the exact call. The session that started you can ask the user."
+    ),
     # An ask under the asks option's deny (languette.verdict.ASKS), in any mode.
     "asks_denied": (
         "{guard}: the asks setting is `{rule}`, so this is denied instead of asked. What it would "
@@ -75,9 +83,22 @@ MESSAGES = {
         "{guards}: crashed ({kind}: {err}), so this call was not checked for what it guards against. The bug is in "
         "languette, not in the call, which may go ahead. Check yourself what it changes."
     ),
+    "syntax_check_backed_up": (
+        "require-well-formed: crashed ({kind}: {err}), but its backup reads this command as well formed, so it may go "
+        "ahead. The bug is in languette, not in the command: tell the user."
+    ),
+    "backup_timed_out": (
+        "require-well-formed: crashed ({kind}: {err}), and its backup did not finish ({why}), so nothing checked whether "
+        "this command is broken. It may go ahead. The crash is a bug in languette, not in the command: tell the user."
+    ),
+    "backup_refused": (
+        "require-well-formed: crashed ({kind}: {err}), and its backup says this command is broken ({why}). Nothing "
+        "ran. If part of it is meant as plain text, quote or escape it; otherwise fix it and run it again. The crash "
+        "is a bug in languette: tell the user"
+    ),
     "syntax_check_crashed": (
-        "require-well-formed: crashed ({kind}: {err}), so nothing can tell whether this command is broken, and it did "
-        "not run. The bug is in languette, so rewriting the command will not help. Tell the user, who can turn this "
+        "require-well-formed: crashed ({kind}: {err}), and its backup could not read this command either, so nothing "
+        "can tell whether it is broken, and it did not run. The bug is in languette, so rewriting the command will not help. Tell the user, who can turn this "
         "check off until it is fixed: languette config require_well_formed=false"
     ),
     "user_config_nowhere": "neither $HOME nor $XDG_CONFIG_HOME is set, so the user's {name} cannot be looked for: a gate that cannot look fails closed",
@@ -291,6 +312,8 @@ MESSAGES = {
     "signature_also": " It is not signed as an agent's either: {problems}. {shape}",
     # A command the user runs, not an agent: the host, the crontab, a protected service.
     "judged": "{guard}: {why}",
+    # The last line of every deny, added where the runner writes it (run._out).
+    "versioned": "{why}\n\nlanguette {version}",
     # A deny one rule's own switch turns off, where the guard's name does not give the setting.
     "switched": "{why} (Setting: {switch}.)",
     # guard-git-work-loss's two relaxations, which hold only where an agent works: a linked worktree
@@ -355,9 +378,8 @@ MESSAGES = {
         "One approval is one run of the command the question shows; ask again before running it again."
     ),
     "ask_first_unattended": (
-        "`{id}` ({path}) needs the user's approval for each run, and in {mode} no one is there to "
-        "approve it: AskUserQuestion is denied unseen. Cost: {cost}.{cheaper} If a cheaper form "
-        "answers the question, use it instead; otherwise leave `{cmd}` for the user to run."
+        "`{id}` ({path}) needs the user's approval for each run. {nobody} Cost: {cost}.{cheaper} If a "
+        "cheaper form answers the question, use it instead; otherwise leave `{cmd}` unrun."
     ),
     "hooks_skipped": (
         "{guard}: --no-verify, -n or core.hooksPath skips this repo's hooks, and that is the user's call, not "
@@ -370,12 +392,11 @@ MESSAGES = {
         "\"{label}\" and one to decline. One approval is one run; ask again "
         "before skipping the hooks again. {way}"
     ),
-    # hooks_skipped where no one can approve (languette.verdict.NO_PROMPT).
+    # hooks_skipped where no one can be asked (languette.verdict.no_approver).
     "hooks_skipped_unattended": (
         "{guard}: --no-verify, -n or core.hooksPath skips this repo's hooks, and that is the user's call, not "
         "yours: a hook that blocks a commit, push or merge is telling you something. "
-        "`{cmd}` skips them {runs} time{runs_s}. In {mode} no one is "
-        "there to approve skipping them: AskUserQuestion is denied unseen. Fix what the blocking hook "
+        "`{cmd}` skips them {runs} time{runs_s}. {nobody} Fix what the blocking hook "
         "reported and run it without the flag. {way}"
     ),
     "disks_way_out": (
@@ -506,8 +527,8 @@ MESSAGES = {
         "and the repo, one option labelled exactly \"{label}\" and one to decline. One yes is one write; "
         "ask again for the next. {way}"
     ),
-    # gi_ask where no one can say yes (languette.verdict.NO_PROMPT).
-    "gi_ask_unattended": "In {mode} no one is there to say yes: AskUserQuestion is denied unseen. {way}",
+    # gi_ask where no one can be asked (languette.verdict.no_approver).
+    "gi_ask_unattended": "{nobody} {way}",
     "gi_batch": "{guard}: {n} issue creates, transfers or deletes in one call. One per human turn, never a batch.",
     "gi_loop": "{guard}: an issue create, transfer or delete inside a loop. One per human turn, never a batch.",
     "gi_transcript": (
@@ -523,10 +544,9 @@ MESSAGES = {
         "and one to skip. One approval is one run of the command the question shows; ask again before "
         "running it again."
     ),
-    # infra_need where no one can approve (languette.verdict.NO_PROMPT); unattended_way follows once.
+    # infra_need where no one can be asked (languette.verdict.no_approver), whose way follows once.
     "infra_unattended": (
-        "`{cmd}` {what} (`{rule}`). Cost: {cost}. Instead, look first: {instead}. In {mode} no one is "
-        "there to approve it: AskUserQuestion is denied unseen."
+        "`{cmd}` {what} (`{rule}`). Cost: {cost}. Instead, look first: {instead}. {nobody}"
     ),
     "rd_not_allowed": (
         "`{what}` is blocked: only the scratchpad, /tmp, agent worktrees, generated directories "
@@ -599,20 +619,23 @@ MESSAGES = {
         "({changes}) and the call goes through with the replacements."
     ),
     "pt_by_hand": (
-        "{guard}: the text about to be posted to a public repo holds private detail to redact ({changes}), "
-        "and the command is too tangled to rewrite safely: the same text stands outside what is posted, "
+        "{guard}: the text about to be posted to a public repo holds private detail to redact, given here by its "
+        "line in your redacted terms file and what to write instead ({changes}), and the command is too tangled "
+        "to rewrite safely: the same text stands outside what is posted, "
         "part of what is posted cannot be read, or this Claude Code cannot rewrite a call. Make the substitutions by hand, writing each replacement "
         "where its term was, and resend. To post without the check, {to_private}."
     ),
     "pt_file_redact": (
-        "{guard}: a file in the post ({files}) holds private detail to redact ({changes}), including "
-        "a home directory, a hostname or an address, or a term of your redacted terms file. A redaction "
+        "{guard}: a file in the post ({files}) holds private detail to redact, such as "
+        "a home directory, a hostname or an address, given here by its line in your redacted terms file and "
+        "what to write instead ({changes}). A redaction "
         "rewrites the call, never a file's contents. Make the substitutions in the file, then repeat the "
         "post, or post the text inline. To post without the check, {to_private}."
     ),
     "pt_hits": (
-        "{guard}: the text about to be posted to a public repo contains blocked term(s): "
-        "{hits}. Private detail does not go on public GitHub, ever -- it stays in GitHub's "
+        "{guard}: the text about to be posted to a public repo contains blocked term(s), "
+        "given here by their line in your blocked terms file: {hits}. Open the file at that line to see the "
+        "term. Private detail does not go on public GitHub, ever -- it stays in GitHub's "
         "history. Either {to_private} and link it from here, or rewrite the body without the term. Do "
         "not paraphrase it into something recognisable."
     ),
@@ -625,6 +648,11 @@ MESSAGES = {
         "{guard}: the reply on review thread {tid} after the bot's last comment names no commit and no "
         "link (a sha of 7 to 40 hex characters, an https:// URL, or owner/repo#n), so the dismissal "
         "rests on nothing. {do}"
+    ),
+    "rt_use_command": (
+        "{guard}: a raw gh api graphql call may not resolve a review thread here: the "
+        "review_thread_resolve_command setting names the command that does. This denies the raw call, not "
+        "resolving the thread. Run this instead, alone in its call: {run}"
     ),
     "rt_unknown_thread": (
         "{guard}: allowed, but unchecked: this graphql call may resolve a review thread, and the guard cannot "
@@ -674,7 +702,10 @@ MESSAGES = {
     "wl_commit_a": "`git commit -a` is blocked: it is `git add -u` in disguise. Stage by path, then commit.",
     "wl_stash_pop": (
         "`git stash pop` is blocked: the stash stack is shared across worktrees and pop can take another "
-        "session's entry. Use `git stash apply <sha>` and drop the entry afterwards."
+        "session's entry. To test without your changes, skip the stash: `git worktree add --detach "
+        "<new dir> HEAD` and run the test there. To put back what you already stashed, find it with "
+        "`git stash list --format='%H %gd %gs'` and `git stash apply <sha>`; then list again and "
+        "`git stash drop stash@{{n}}` for that sha."
     ),
     "wl_stash_clear": (
         "`git stash clear` is blocked: the stash stack is shared across worktrees; it is not all yours to "

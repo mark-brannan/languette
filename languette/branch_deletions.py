@@ -32,7 +32,7 @@ import re
 from urllib.parse import unquote
 
 from languette import scan as sw
-from languette.cd_tracking import cd_present, cwds, _abspath
+from languette.cd_tracking import cd_present, cwds, lexical
 from languette.refs import remote_url
 from languette.messages import say
 from languette.verdict import Need, context, deny
@@ -158,7 +158,7 @@ def deletions(doc):
     scan.FORGES key a forge client's API call names, None for git's, the remote's where it runs."""
     out = []
     cwd = doc.payload.get("cwd")
-    start = _abspath(cwd) if isinstance(cwd, str) and cwd.startswith("/") else None
+    start = lexical(cwd) if isinstance(cwd, str) and cwd.startswith("/") else None
     scans = [(doc.scan(text), nested) for text, nested in doc.texts()]
     # A nested text starts where the session does only when no outer text moves.
     moved = any(cd_present(s) for s, nested in scans if not nested)

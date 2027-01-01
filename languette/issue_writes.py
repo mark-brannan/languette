@@ -42,7 +42,7 @@ import re
 
 from languette import scan as sw
 from languette.messages import say
-from languette.verdict import NO_PROMPT, Need, approve, deny, spend
+from languette.verdict import Need, approve, deny, no_approver, spend
 
 # The tools hooks.json wires this guard to; the MCP ones by their name's tail.
 TOOLS = re.compile(r"(?:Bash|mcp__.*__(?:create_issue|issue_write|transfer_issue|delete_issue))\Z")
@@ -182,11 +182,6 @@ def _writes(doc):
     return [], False
 
 
-def _session(payload):
-    sid = payload.get("session_id")
-    return sid if isinstance(sid, str) and sid else "none"
-
-
 def written(doc):
     """The `issue-writes` test: {"writes": [(verb, issue number or None, repo or None)], "loop":
     whether one sits in a loop}, or None when it writes no issue identifier or cannot be read."""
@@ -205,9 +200,9 @@ def door(doc, guard, found):
         return deny(say("gi_batch", guard=guard, n=n))
     if found["loop"]:
         return deny(say("gi_loop", guard=guard))
-    why, take = yield from _door(doc.payload, _session(doc.payload))
+    why, take = yield from _door(doc.payload, doc.session or "none")
     label = _label(*found["writes"][0])
-    ask = _ask(doc.mode, label)
+    ask = _ask(doc, label)
     if take:
         # Lost after the verdict, the door is another write's: the user's yes is the way left.
         return spend("door", *take, lost=say("gi_door", guard=guard, why=IN_FLIGHT, ask=ask))
@@ -216,11 +211,12 @@ def door(doc, guard, found):
     return done[0] if done else deny(say("gi_door", guard=guard, why=why, ask=ask))
 
 
-def _ask(mode, label):
-    """How a deny sends the agent to the user's yes; where no one can say yes (NO_PROMPT),
-    it leaves the write to the user instead."""
-    if mode in NO_PROMPT:  # any other mode, unknown or missing included, stays an ask
-        return say("gi_ask_unattended", mode=mode, way=say("unattended_way"))
+def _ask(doc, label):
+    """How a deny sends the agent to the user's yes; where no one can be asked (no_approver),
+    it says so, and the way on, instead."""
+    alone = no_approver(doc)
+    if alone:
+        return say("gi_ask_unattended", nobody=alone[0], way=alone[1])
     return say("gi_ask", label=label, way=say("ask_way"))
 
 

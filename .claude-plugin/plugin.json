@@ -173,6 +173,12 @@
       "description": "Deny terraform, terragrunt, pulumi, cdk, aws, gcloud, az, kubectl and helm commands that destroy infrastructure or apply without review until the user approves that one run through AskUserQuestion. Plans, previews and dry runs pass. Leave on unless you want those commands through unasked.",
       "default": true
     },
+    "guard_databases": {
+      "type": "boolean",
+      "title": "Block erasing stored data until approved",
+      "description": "Opt-in. Deny SQL that erases stored data (DROP TABLE, DATABASE or SCHEMA, TRUNCATE, and DELETE or UPDATE with no WHERE) typed to psql, mysql, mariadb, sqlite3, bq or snow, until the user approves that one run through AskUserQuestion. SQL in a file or a variable is not read.",
+      "default": false
+    },
     "guard_github_issues": {
       "type": "boolean",
       "title": "One issue create, transfer or delete per turn",
@@ -253,6 +259,13 @@
       "type": "string",
       "title": "Review thread reply logins",
       "description": "Logins, besides the gh login, whose reply lets guard-review-threads pass a resolved review thread: comma-separated, matched case-insensitively, a trailing [bot] ignored. Empty, the default, counts the gh login alone.",
+      "default": "",
+      "required": false
+    },
+    "review_thread_resolve_command": {
+      "type": "string",
+      "title": "Review thread resolve command",
+      "description": "The command your agents resolve a review thread with, {thread} standing for the thread's id. Set, guard-review-threads denies every raw gh api graphql call it can read that resolves a thread, answered or not, and the denial gives this command with the id filled in. For example `~/bin/resolve-thread {thread}`. Empty, the default, a raw resolve of an answered thread passes.",
       "default": "",
       "required": false
     },

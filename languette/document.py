@@ -17,11 +17,11 @@ def _source(text):
 
 
 class Document:
-    __slots__ = ("payload", "env", "event", "tool", "tool_input", "command", "mode", "_text", "_memo")
+    __slots__ = ("payload", "env", "event", "tool", "tool_input", "command", "mode", "subagent", "session", "_text", "_memo")
 
     def __init__(self, payload, env):
         ti = payload.get("tool_input")
-        tool = payload.get("tool_name")
+        tool, sid = payload.get("tool_name"), payload.get("session_id")
         cmd = ti.get("command") if isinstance(ti, dict) else None
         # A non-string command is read as its JSON text.
         text = "" if cmd is None or cmd is False else cmd if isinstance(cmd, str) else json.dumps(cmd)
@@ -30,6 +30,9 @@ class Document:
                   # The permission mode, read once and from the payload alone: it says whether
                   # anyone is there to answer an ask (languette.verdict.NO_PROMPT).
                   "mode": payload.get("permission_mode") if isinstance(payload.get("permission_mode"), str) else None,
+                  # Whether a subagent makes the call: Claude Code gives it an agent_id, the main session none.
+                  "subagent": bool(payload.get("agent_id")),
+                  "session": sid if isinstance(sid, str) and sid else None,
                   "_text": text, "_memo": {}}
         for name, value in fields.items():
             object.__setattr__(self, name, value)
@@ -97,6 +100,17 @@ class Document:
         ran out of time and a limit say nothing about the command."""
         e = self.refusal
         return None if isinstance(e, (sw.RunFailed, sw.TooBig)) else e
+
+    def backup(self):
+        """scan.backup_parse's word on the Bash command, asked once and only after a crash."""
+        return self._kept(("backup",), lambda: sw.backup_parse(self.command))
+
+    @property
+    def backup_passes(self):
+        """Whether the backup lets the command by: it read it as well formed, or its run failed,
+        which says nothing about the command."""
+        said = self.backup()
+        return said == "" or isinstance(said, sw.RunFailed)
 
     def reading(self):
         """(rung, the Unparseable that rung refused with or None) for the Bash

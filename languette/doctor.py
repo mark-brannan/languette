@@ -69,7 +69,8 @@ def _said(code):
 # A deny that came from the wrapper or the loader, not the guard: run.py is missing, a guard
 # failed to import, the syntax check crashed, or the payload was refused. Fail-closed, but nothing judged.
 FALLBACK = re.compile("|".join([re.escape(messages.FAILS_CLOSED),
-                                *map(_said, ("guard_load_failed", "payload_unreadable", "syntax_check_crashed"))]))
+                                *map(_said, ("guard_load_failed", "payload_unreadable", "syntax_check_crashed",
+                                             "backup_refused"))]))
 # The note on a call let through because a guard raised.
 CRASHED = re.compile(_said("guard_crashed") + r"[^\n]*?\)(?=, so )", re.M)
 

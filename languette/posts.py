@@ -15,11 +15,14 @@ directory in every spelling to `~`, this machine's name and LAN or tailnet
 names to `<host>`, private addresses to `<private-ip>`. No file redacts
 nothing. A term the command also holds outside
 the posted text, or inside a file's contents, which a redaction cannot reach,
-is a deny with the fix in the reason.
+is a deny with the fix in the reason: the pair's line in the file and its put.
 
 Hard block: a hit on a term from blocked_terms_file denies the whole post; the
-reason names the terms that hit and each term's message. It reads the text as
-written, before any redaction. No file, no hard block.
+reason names the file, the line of each term that hit and its message. It reads
+the text as written, before any redaction. No file, no hard block.
+
+No deny prints a term it matched: a reason is kept in a transcript, and in CI in
+a log anyone may read. The agent opens the file at the line to see the term.
 
 Both files are one tab-separated format: find, put, comment, an optional
 header row, `#` comments, case-insensitive plain text or a regular expression
@@ -76,6 +79,7 @@ from languette import scan as sw
 from languette import terms
 from languette.refs import remote_url
 from languette.messages import say
+from languette.quoting import fill_vars
 from languette.verdict import Act, Need, allow, context, deny
 
 NAME = "guard-private-terms"
@@ -234,7 +238,6 @@ class _Meta:
         g = sw.cmd_index(s, lo, hi, sw.CLIENTS, nested)
         if g is None or g + 1 > hi:
             return
-        posrepo = ""
         cli = sw.client(s.w[g])
         repo = sw.gh_env_repo(s, lo, g, cli) or ""
         sub = s.w[g + 1]
@@ -246,36 +249,45 @@ class _Meta:
             return
         if sub not in ("issue", "pr") or g + 2 > hi or s.w[g + 2] not in _ACTS:
             return
-        for f in sw.flag_words(s, g + 3, hi, _GH_FLAGS):
+        self.flags(g + 3, hi, repo, _GH_FLAGS, _FILE_FLAGS, _LABEL_FLAGS, self.gh_word)
+
+    def flags(self, lo, hi, repo, names, files, labels, word):
+        """The records of a posting verb's words lo..hi: a body file (`files`), labels
+        (`labels`) and posted text (the rest of `names`), then the repo: `repo` or its flag's,
+        and the one `word`, given each word that is no flag of `names`, returns, if any."""
+        posrepo = ""
+        for f in sw.flag_words(self.s, lo, hi, names):
             t = f.value
-            if f.name in sw.GH_REPO_FLAGS:
-                repo = repo if t is None else t
-            elif f.name is not None:
-                if t is None:
-                    continue
-                if f.name in _FILE_FLAGS:
-                    self.file(t, f.live, f.tilde)
-                elif f.name in _LABEL_FLAGS:
-                    self.lab(t)
-                else:
-                    self.val(t, f.live, say("pt_what_flag", name=f.name))
-            elif _UNSEEN.match(t):
-                # A flag whose name says it carries posted text, in a shape not read above.
-                self.add("UNSEEN", _flat(t))
-            elif re.match(r"https?://[^/]+/[^/]+/[^/]+/(?:issues|pull)/", t):
-                u = t.split("/")
-                posrepo = u[3] + "/" + u[4]
-            elif re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#[0-9]+", t):
-                posrepo = t.split("#", 1)[0]
+            if f.name is None:
+                posrepo = word(t) or posrepo
+            elif t is None:
+                continue
+            elif f.name in sw.GH_REPO_FLAGS:
+                repo = t
+            elif f.name in files:
+                self.file(t, f.live, f.tilde)
+            elif f.name in labels:
+                self.lab(t)
+            else:
+                self.val(t, f.live, say("pt_what_flag", name=f.name))
         if posrepo:
             self.add("R", _flat(posrepo))
         if repo or not posrepo:
             self.add("R", _flat(repo) if repo else "-")
 
+    def gh_word(self, t):
+        if _UNSEEN.match(t):
+            # A flag whose name says it carries posted text, in a shape not read above.
+            self.add("UNSEEN", _flat(t))
+        elif re.match(r"https?://[^/]+/[^/]+/[^/]+/(?:issues|pull)/", t):
+            return "/".join(t.split("/")[3:5])
+        elif re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#[0-9]+", t):
+            return t.split("#", 1)[0]
+
     def glab(self, g, hi, repo):
         """`glab issue|mr` verbs that post text: its title, description, note message, merge
         commit message and labels; the repo from -R/--repo, GITLAB_REPO= or a GitLab URL."""
-        s, posrepo = self.s, ""
+        s = self.s
         sub = s.w[g + 1]
         verb = sw.gh_verb(s, g + 2, hi)
         acts = _GLAB_MERGE if sub == "mr" and verb is not None and s.w[verb] in ("merge", "accept") else _GLAB_ACTS
@@ -283,31 +295,18 @@ class _Meta:
             return
         # mr merge takes no spaced label: its -l is no label flag, and only --label= is read.
         labels = () if s.w[verb] in ("merge", "accept") else ("--label", "-l")
-        for f in sw.flag_words(s, g + 2, hi, sw.GH_REPO_FLAGS + ("--description-file",) + acts[s.w[verb]] + labels):
-            t = f.value
-            if f.name in sw.GH_REPO_FLAGS:
-                repo = repo if t is None else t
-            elif f.name is not None:
-                if t is None:
-                    continue
-                if f.name == "--description-file":
-                    self.file(t, f.live, f.tilde)
-                elif f.name in labels:
-                    self.lab(t)
-                else:
-                    self.val(t, f.live, say("pt_what_flag", name=f.name))
-            elif t.startswith("--label="):
-                self.lab(t[8:])
-            elif _UNSEEN.match(t) or t.startswith("--description"):
-                self.add("UNSEEN", _flat(t))
-            elif m := re.match(r"https?://[^/]+/(.+?)/-/(?:issues|merge_requests)/", t):
-                posrepo = m.group(1)
-            elif re.fullmatch(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)+[#!][0-9]+", t):
-                posrepo = re.split(r"[#!]", t, maxsplit=1)[0]
-        if posrepo:
-            self.add("R", _flat(posrepo))
-        if repo or not posrepo:
-            self.add("R", _flat(repo) if repo else "-")
+        self.flags(g + 2, hi, repo, sw.GH_REPO_FLAGS + ("--description-file",) + acts[s.w[verb]] + labels,
+                   ("--description-file",), labels, self.glab_word)
+
+    def glab_word(self, t):
+        if t.startswith("--label="):
+            self.lab(t[8:])
+        elif _UNSEEN.match(t) or t.startswith("--description"):
+            self.add("UNSEEN", _flat(t))
+        elif m := re.match(r"https?://[^/]+/(.+?)/-/(?:issues|merge_requests)/", t):
+            return m.group(1)
+        elif re.fullmatch(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)+[#!][0-9]+", t):
+            return re.split(r"[#!]", t, maxsplit=1)[0]
 
     def api(self, g, hi, cli="gh"):
         api = sw.gh_api(self.s, g + 2, hi, cli)
@@ -358,17 +357,7 @@ class _Replay:
         v = {"HOME": self.home, **self.vars}
         if re.match(r"~(?:/|\Z)", s):                # only where it is written, never where a $VAR puts it
             s = v["HOME"] + s[1:]
-        out = ""
-        while "$" in s:
-            j = s.index("$")
-            out, s = out + s[:j], s[j + 1:]
-            m = re.match(r"\{[A-Za-z_][A-Za-z0-9_]*\}", s) or re.match(r"[A-Za-z_][A-Za-z0-9_]*", s)
-            name = m.group().strip("{}") if m else None
-            if m and name in v:
-                out, s = out + v[name], s[m.end():]
-            else:
-                out += "$"
-        return out + s
+        return fill_vars(s, v)
 
     def resolve(self, p, live=True, tilde=True):
         return paths.word_path(p, self.vcwd, self.home, live, tilde, self.vars)
@@ -396,6 +385,19 @@ def _changes(texts, applied):
             for m in t.rx.finditer(text):
                 out.append(f"`{m.group(0)}` -> `{terms.DEFAULT_PUT if t.put is None else t.put}`")
     return ", ".join(dict.fromkeys(out))
+
+
+def _lines(kind, found, env, hide):
+    """The found terms by where they are, never by what they are: the kind's file, then each
+    one's line with its put (redacted) or its message (blocked). hide takes any term out of
+    the path and the messages, which are the user's own words."""
+    out = []
+    for t in found:
+        if kind == "redacted":
+            out.append(f"line {t.line} -> `{terms.DEFAULT_PUT if t.put is None else t.put}`")
+        else:
+            out.append(f"line {t.line}" + (f" ({hide(t.put)})" if t.put else ""))
+    return f"{hide(terms.where(kind, env)[0])} " + ", ".join(out)
 
 
 def terms_init(doc, guard, found):
@@ -458,6 +460,9 @@ def check(doc):
         return refused
     applied = terms.pairs(mine)
 
+    def hide(text):
+        return terms.shown(text, applied, blocked)
+
     # Text the hard block cannot see passes with a note; what it can see is still judged.
     gate, notes = any(t.rx for t in blocked), []
     unseen = next((v for k, v in meta if k == "UNSEEN"), None)
@@ -514,16 +519,17 @@ def check(doc):
     note = context(say("notes", notes="\n\n".join(notes))) if gate and notes else None
 
     # The hard block reads the text as written, before any redaction.
-    found = terms.hits(text_cmd + text_file, blocked)
+    found = terms.matching([text_cmd + text_file], blocked)
     if found:
-        return deny(say("pt_hits", guard=NAME, hits=terms.named(found), to_private=TO_PRIVATE))
+        return deny(say("pt_hits", guard=NAME, hits=_lines("blocked", found, env, hide), to_private=TO_PRIVATE))
 
     posted = _strings(ti) if tool != "Bash" else [v for k, v in meta if k in ("T", "HDTXT")]
     if not any(terms.redact(v, applied) != v for v in posted + [text_file]):
         return note
     # A redaction rewrites the call, never a file's contents.
     if terms.redact(text_file, applied) != text_file:
-        return deny(say("pt_file_redact", guard=NAME, files=", ".join(files), changes=_changes([text_file], applied),
+        return deny(say("pt_file_redact", guard=NAME, files=hide(", ".join(files)),
+                        changes=_lines("redacted", terms.matching([text_file], applied), env, hide),
                         to_private=TO_PRIVATE))
     if tool != "Bash":
         return allow(say("pt_redacted", guard=NAME, changes=_changes(posted, applied)),
@@ -531,7 +537,8 @@ def check(doc):
     # Beside text the hook could not read, a rewrite cannot be shown complete.
     new = None if note else _rewrite_posted(doc, ti["command"], meta, applied)
     if new is None:
-        return deny(say("pt_by_hand", guard=NAME, changes=_changes(posted, applied), to_private=TO_PRIVATE))
+        return deny(say("pt_by_hand", guard=NAME, to_private=TO_PRIVATE,
+                        changes=_lines("redacted", terms.matching(posted, applied), env, hide)))
     return allow(say("pt_redacted", guard=NAME, changes=_changes(posted, applied)), {**ti, "command": new})
 
 
