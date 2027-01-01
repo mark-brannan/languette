@@ -1333,6 +1333,8 @@ Feature: guard-private-terms
         | {PROJ} | gh issue comment 4 -R o/r --body-file "~/pt-term.md"                        | warns about "guard-private-terms: allowed, but unchecked" |
         | {PROJ} | gh api repos/o/r/issues/3/comments -F body=@~/pt-term.md                    | warns about "guard-private-terms: allowed, but unchecked" |
         | {PROJ} | gh api repos/o/r/issues/3/comments -F body=@{PROJ}/body.md                  | denies, naming "line 1"     |
+        | {PROJ} | gh api repos/o/r/issues/3/comments -f body=@{PROJ}/body.md                  | is silent                   |
+        | {PROJ} | gh api repos/o/r/issues/3/comments --raw-field body=@{PROJ}/body.md          | is silent                   |
 
       @also_guard-github-issues
       Examples:

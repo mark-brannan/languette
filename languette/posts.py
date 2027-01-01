@@ -177,10 +177,10 @@ class _Meta:
             if part:
                 self.add("T", _flat(part))
 
-    def field(self, v, live):
+    def field(self, v, live, typed):
         key = v.split("=", 1)[0]
         v = v.split("=", 1)[1] if "=" in v else v
-        if v.startswith("@"):
+        if typed and v.startswith("@"):  # -f posts `@path` as written
             self.file(v[1:], live, False)  # the shell never expands a ~ after @
             return
         # An id or number field names a thing by its identifier; the API refuses
@@ -316,7 +316,7 @@ class _Meta:
             if a.flag == "--input":
                 self.file(a.text, a.live, a.tilde)
             else:
-                self.field(a.text, a.live)
+                self.field(a.text, a.live, a.typed)
         for t in api.flags:
             if _UNSEEN.match(t):
                 self.add("UNSEEN", _flat(t))
