@@ -308,19 +308,19 @@ def signatures(doc, guard, found):
                 raise _Unread(say("signature_graphql_variable", field=m.group(1), name=name))
         return out
 
-    problems, note, posted = [], None, not want    # with nothing to check in a body, every post is one
+    problems, note, any_body = [], None, not want   # with nothing to check in a body, every post is one
     for post in posts if want else ():
         for src in post:
             try:
                 got = yield from bodies(src)
             except _Unread as e:       # not sure means pass; a graphql or JSON source may post no body at all
                 note = note or context(say("signature_unread", guard=guard, why=e, signed=signed))
-                posted = posted or src[0] not in ("graphql", "json")
+                any_body = any_body or src[0] not in ("graphql", "json")
                 continue
             for body in got:
                 if not body.strip():
                     continue           # nothing posted as text: gh refuses it, or a review posts no comment
-                posted = True
+                any_body = True
                 lines = body.split("\n")
                 last = ([ln.rstrip() for ln in lines if ln.strip()] or [""])[-1]
                 if first and not lines[0].startswith(first):
@@ -331,7 +331,7 @@ def signatures(doc, guard, found):
                     problems.append(f"the last line's hex is not this session's ({hexid}): `{short(last)}`")
                 else:
                     problems.append(f"the last line is not the signature: `{short(last)}`")
-    if not posted:
+    if not any_body:
         return note
     also = say("signature_also", problems="; ".join(problems), shape=shape) if problems else ""
     if r is None:
