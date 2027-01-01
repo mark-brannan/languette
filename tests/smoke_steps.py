@@ -9,12 +9,11 @@ import shlex
 import shutil
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
 import pytest
 from pytest_bdd import given, parsers, scenarios, then, when
-from harness import hooks_json_command
+from harness import details_of, hooks_json_command, row_of, var_tmp, write_stub
 from paths import ROOT
 
 sys.path.insert(0, str(ROOT))
@@ -70,9 +69,7 @@ def make_path(tmp_path, tools, python):
         pytest.skip(f"no shfmt >= {scan.SHFMT_MIN} on PATH")
     d = tmp_path / "bin"
     d.mkdir()
-    wrapper = d / "python3"
-    wrapper.write_text(f'#!/bin/sh\nexec {shlex.quote(str(python))} "$@"\n')
-    wrapper.chmod(0o755)
+    write_stub(d / "python3", f'exec {shlex.quote(str(python))} "$@"')
     for t in tools:
         src = scan.shfmt() if t == "shfmt" else shutil.which(t)
         assert src, f"{t} is not installed here"
@@ -87,8 +84,7 @@ class Machine:
 @pytest.fixture
 def machine():
     m = Machine()
-    # Not under /tmp: guard-recursive-delete allows all of /tmp, so the doctor's `rm -rf ~` would pass.
-    m.home = Path(os.path.realpath(tempfile.mkdtemp(prefix="languette-smoke-home-", dir="/var/tmp")))
+    m.home = Path(var_tmp("smoke-home"))       # under /tmp the doctor's `rm -rf ~` would pass
     yield m
     shutil.rmtree(m.home, ignore_errors=True)
 
@@ -108,19 +104,13 @@ def given_machine(machine, name, tmp_path):
     machine.path = d
 
 
-def stub(machine, name, body):
-    f = machine.path / name
-    f.write_text(f"#!/bin/sh\n{body}\n")
-    f.chmod(0o755)
-
-
 @given("languette is installed as a plugin")
 def given_installed(machine):
     """Claude Code on this machine lists languette at user scope, from this checkout, with the
     options a user who wants every guard sets."""
     entry = {"id": "languette@languette", "version": "cd31356ad5db", "scope": "user", "enabled": True,
              "installPath": str(ROOT)}
-    stub(machine, "claude", f'[ "$*" = "plugin list --json" ] || exit 2\nprintf %s {shlex.quote(json.dumps([entry]))}')
+    write_stub(machine.path / "claude", f'[ "$*" = "plugin list --json" ] || exit 2\nprintf %s {shlex.quote(json.dumps([entry]))}')
     (machine.home / ".claude").mkdir()
     (machine.home / ".claude/settings.json").write_text(
         json.dumps({"pluginConfigs": {"languette@languette": {"options": {
@@ -130,7 +120,7 @@ def given_installed(machine):
 @given(parsers.re(r"gh is (?P<state>signed in|signed out|not installed)"))
 def given_gh(machine, state):
     if state != "not installed":
-        stub(machine, "gh", f'[ "$1 $2" = "auth status" ] && exit {0 if state == "signed in" else 1}\nexit 2')
+        write_stub(machine.path / "gh", f'[ "$1 $2" = "auth status" ] && exit {0 if state == "signed in" else 1}\nexit 2')
 
 
 @when(parsers.re(r"the agent runs `(?P<command>.*)` there"))
@@ -172,26 +162,16 @@ def silent(machine):
 
 @then(parsers.re(r'its "(?P<label>[^"]+)" row is (?P<mark>[✓!✗]) matching "(?P<pattern>.*)"'))
 def row(machine, label, mark, pattern):
-    out = machine.out
-    rows = [m for m in (re.match(r"(\S+)\s+" + re.escape(label) + r"\s+(.*)$", ln) for ln in out.splitlines()) if m]
-    assert len(rows) == 1, f"one {label!r} row in:\n{out}"
-    got, text = rows[0].groups()
-    assert (got, re.search(pattern, text) is not None) == (mark, True), f"{got} {text}\n{out}"
+    got, text = row_of(machine.out, label)
+    assert (got, re.search(pattern, text) is not None) == (mark, True), f"{got} {text}\n{machine.out}"
     machine.last = label
 
 
 @then(parsers.re(r'beneath it a line is (?P<mark>[✓!✗]) matching "(?P<pattern>.*)"'))
 def beneath(machine, mark, pattern):
     """A detail line indented beneath the row the last row step matched."""
-    lines = machine.out.splitlines()
-    at = next(i for i, ln in enumerate(lines) if re.match(r"\S+\s+" + re.escape(machine.last) + r"\s", ln))
-    below = []
-    for ln in lines[at + 1:]:
-        if not ln.startswith(" "):
-            break
-        below.append(ln.strip())
-    hits = [ln for ln in below if re.search(pattern, ln[2:])]
-    assert hits and hits[0][0] == mark, f"no {mark} line matching {pattern!r} beneath {machine.last!r}:\n{machine.out}"
+    hits = [m for _, m, t in details_of(machine.out, machine.last) if m and re.search(pattern, t)]
+    assert hits and hits[0] == mark, f"no {mark} line matching {pattern!r} beneath {machine.last!r}:\n{machine.out}"
 
 
 @then(parsers.parse("the doctor exits {code:d}"))

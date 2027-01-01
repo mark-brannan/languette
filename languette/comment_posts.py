@@ -41,6 +41,7 @@ import re
 
 from languette import paths, refs
 from languette import scan as sw
+from languette.bodies import short
 from languette.messages import say
 from languette.verdict import Need, ask, context, deny
 
@@ -70,11 +71,6 @@ _VERBS = {("pr", "comment"): "b", ("issue", "comment"): "b", ("pr", "review"): "
 
 class _Unread(Exception):
     """A body this guard cannot see before it is posted; the message is the fix."""
-
-
-def _short(v):
-    v = v.replace("\n", " ")
-    return v if len(v) <= 80 else v[:77] + "..."
 
 
 class _Read:
@@ -123,7 +119,7 @@ class _Read:
         for f in sw.flag_words(s, v + 1, hi, self._VALUED[verb]):
             if f.name is None:
                 if verb == "b" and f.value.startswith("--body"):
-                    bodies.append(("opaque", say("signature_flag_shape", flag=_short(f.value))))
+                    bodies.append(("opaque", say("signature_flag_shape", flag=short(f.value))))
             elif f.value is None:
                 bodies.append(("opaque", say("signature_flag_shape", flag=f.name)))
             elif f.name in ("--body-file", "-F"):
@@ -210,8 +206,8 @@ def signatures(doc, guard, found):
     account read unless the post is an MCP tool's, whose account this hook cannot read."""
     payload, env, tool = doc.payload, doc.env or {}, doc.tool
     posts, r = found["posts"], found["read"]
-    sid = payload.get("session_id")
-    hexid = sid[:8] if isinstance(sid, str) and re.fullmatch(r"[0-9a-f]{8}", sid[:8]) else None
+    sid = (doc.session or "")[:8]
+    hexid = sid if re.fullmatch(r"[0-9a-f]{8}", sid) else None
     first, pattern = env.get(OPENING) or "", env.get(sw.SIGNATURE) or ""
     sig = loose = None
     if pattern:
@@ -328,20 +324,20 @@ def signatures(doc, guard, found):
                 lines = body.split("\n")
                 last = ([ln.rstrip() for ln in lines if ln.strip()] or [""])[-1]
                 if first and not lines[0].startswith(first):
-                    problems.append(f"the first line does not start with `{first}`: `{_short(lines[0])}`")
+                    problems.append(f"the first line does not start with `{first}`: `{short(lines[0])}`")
                 if not sig or sig.fullmatch(last):
                     continue
                 if loose.fullmatch(last):
-                    problems.append(f"the last line's hex is not this session's ({hexid}): `{_short(last)}`")
+                    problems.append(f"the last line's hex is not this session's ({hexid}): `{short(last)}`")
                 else:
-                    problems.append(f"the last line is not the signature: `{_short(last)}`")
+                    problems.append(f"the last line is not the signature: `{short(last)}`")
     if not posted:
         return note
     also = say("signature_also", problems="; ".join(problems), shape=shape) if problems else ""
     if r is None:
         rule = env.get(MCP) or MCP_RULES[0]
         if rule not in MCP_RULES:
-            return deny(say("signature_mcp_unknown", guard=guard, rule=_short(rule), rules=", ".join(MCP_RULES)))
+            return deny(say("signature_mcp_unknown", guard=guard, rule=short(rule), rules=", ".join(MCP_RULES)))
         if rule == "deny":
             return deny(say("signature_mcp_account", guard=guard, tool=tool, also=also))
         if problems:
@@ -349,7 +345,7 @@ def signatures(doc, guard, found):
         return ask(say("signature_mcp_ask", guard=guard, tool=tool)) if rule == "ask" else None
     if r.account:
         # gh's own account is not the one this command posts as: reading it would answer for another.
-        who = f"this command picks gh's account itself, with `{_short(r.account)}`"
+        who = f"this command picks gh's account itself, with `{short(r.account)}`"
     else:
         who = yield from refs.viewer(cwd if isinstance(cwd, str) and cwd.startswith("/") else "/")
     if isinstance(who, str) and not problems:

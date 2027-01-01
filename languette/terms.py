@@ -43,7 +43,6 @@ def shipped_text():
     """The text of DEFAULTS, read through the package: inside languette.pyz there is no file to open."""
     import pkgutil
     return pkgutil.get_data(__package__, "rules/redacted-terms.tsv").decode("utf-8")
-MAX_READ = 1 << 20                                  # bytes of a terms file the guard reads
 _VAR = re.compile(r"\$([A-Za-z_][A-Za-z0-9_]*)")
 # The tag on a default entry's comment column; the version is absent in the rules file.
 TAG = re.compile(r"^default:(?P<name>[\w-]+)(?:@(?P<version>[0-9a-f]+))?(?=\s|$)")
@@ -153,7 +152,7 @@ def read(kind, env):
     if not path:
         return None, "", named, None
     try:
-        return (yield Need("read", path, MAX_READ)), path, named, None
+        return (yield Need("read", path, paths.MAX_READ)), path, named, None
     except Exception as e:  # noqa: BLE001 -- the world's own: missing, a directory, unreadable
         if not named and isinstance(e, (FileNotFoundError, NotADirectoryError)):
             return None, path, named, None

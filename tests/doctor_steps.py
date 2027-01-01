@@ -16,7 +16,7 @@ import pytest
 from hamcrest import assert_that, contains_string, equal_to, has_item, is_not
 from pytest_bdd import given, parsers, then, when
 
-from harness import FakeHome, RUN_PY, fixture_text, hooks_json
+from harness import FakeHome, RUN_PY, details_of, fixture_text, hooks_json, write_stub
 from languette import terms
 from languette.doctor import FORGES
 from paths import ROOT
@@ -51,11 +51,6 @@ class Doctor(FakeHome):
     def write_settings(self, s):
         (self.cfg / "settings.json").write_text(json.dumps(s))
 
-    def stub(self, name, body):
-        f = self.bin / name
-        f.write_text(f"#!/bin/sh\n{body}\n")
-        f.chmod(0o755)
-
     def write_installs(self):
         listed = self.aside / "plugin-list.json"
         listed.write_text(json.dumps(self.installs))
@@ -70,7 +65,7 @@ class Doctor(FakeHome):
         # `plugin configure` answers as the host does, from settings.json and this repo's manifest.
         configure = " ".join(shlex.quote(str(a)) for a in (sys.executable, ROOT / "tests/claude_configure.py",
                                                             self.cfg / "settings.json", ROOT / ".claude-plugin/plugin.json"))
-        self.stub("claude", f'case "$*" in "plugin configure "*) exec {configure} "$@";; esac\n'
+        write_stub(self.bin / "claude", f'case "$*" in "plugin configure "*) exec {configure} "$@";; esac\n'
                             f'[ "$*" = "plugin list --json" ] || exit 2\n'
                             f'{"exec cat " + str(listed) if self.claude_ok else "exit 1"}')
 
@@ -82,23 +77,12 @@ class Doctor(FakeHome):
         for name, signed in self.signed.items():
             args, lists, _ = FORGES[name]
             out = ("echo a-host" if lists else "") if signed else "echo 'No logins.' >&2" if lists else "exit 1"
-            self.stub(name, f'[ "$*" = "{" ".join(args)}" ] || exit 2\n{out}')
+            write_stub(self.bin / name, f'[ "$*" = "{" ".join(args)}" ] || exit 2\n{out}')
         self.invoke([command, *extra], cwd, os.environ["PATH"], stdin)
         self.last = None                       # the row the last row step asserted, for "beneath it"
 
     def details(self, label):
-        """[(depth, mark, text)] for the lines indented beneath the row `label`."""
-        lines = self.out.splitlines()
-        [at] = [i for i, ln in enumerate(lines) if ln[2:].startswith(label + " ")]
-        out = []
-        for ln in lines[at + 1:]:
-            if not ln.startswith(" "):
-                break
-            body = ln.lstrip(" ")
-            depth = (len(ln) - len(body)) // 4
-            mark, text = (body[0], body[2:]) if body[:1] in "✓!✗" else ("", body)
-            out.append((depth, mark, text))
-        return out
+        return details_of(self.out, label)
 
     def beneath(self, label, text, mark, depth=1):
         found = [(d, m) for d, m, t in self.details(label) if t == text and d == depth]
@@ -106,14 +90,16 @@ class Doctor(FakeHome):
         assert_that(found[0][1], equal_to(mark), f"{text!r} beneath {label!r}")
         self.last_detail = text
 
-    def group(self, name):
-        """The redacted terms file's lines tagged default:<name>, each (commented out, the line)."""
-        out = []
+    def tagged(self):
+        """(name, line) for each line of the redacted terms file tagged default:<name>."""
         for ln in self.terms_file().read_text().splitlines():
             m = terms.TAG.search(ln.split("\t")[-1]) if ln.count("\t") == 2 else None
-            if m and m["name"] == name:
-                out.append((ln.startswith("#"), ln))
-        return out
+            if m:
+                yield m["name"], ln
+
+    def group(self, name):
+        """The lines tagged default:<name>, each (commented out, the line)."""
+        return [(ln.startswith("#"), ln) for tag, ln in self.tagged() if tag == name]
 
     def terms_file(self):
         return self.home / ".config/languette/redacted-terms.tsv"
@@ -156,14 +142,9 @@ def _install(doctor, version, scope, root=ROOT, project=None, enabled=True):
     doctor.installs.append(i)
 
 
-@given(parsers.re(r'languette "(?P<version>[\w.{}]+)" is installed at user scope'))
-def _installed(doctor, version):
-    _install(doctor, version, "user")
-
-
-@given(parsers.re(r'languette "(?P<version>\w+)" is installed at user scope, disabled'))
-def _installed_disabled(doctor, version):
-    _install(doctor, version, "user", enabled=False)
+@given(parsers.re(r'languette "(?P<version>[\w.{}]+)" is installed at user scope(?P<off>, disabled)?'))
+def _installed(doctor, version, off):
+    _install(doctor, version, "user", enabled=not off)
 
 
 @given(parsers.re(r'languette "(?P<version>[\w.]+)" is installed at project scope for "(?P<project>[^"]+)"'))
@@ -174,13 +155,18 @@ def _installed_project(doctor, version, project):
 @given(parsers.re(r'languette "(?P<version>\w+)" is installed at user scope from a copy whose '
                   r'(?P<guard>[\w-]+) hook allows everything'))
 def _installed_open(doctor, version, guard):
+    # Both probed guards get a hook: the named one lets everything through, the other is the real one.
+    _install_wired(doctor, version, _real_hook_for(_other_probed(guard)),
+                   {"type": "command", "command": f'cat >/dev/null # languette/run.py" --guard {guard}'})
+
+
+def _install_wired(doctor, version, *hooks):
+    """Installed from a copy whose hooks.json runs `hooks` for Bash, over this repo's languette/."""
     copy = doctor.aside / "plugin"
     (copy / "hooks").mkdir(parents=True)
-    # Both probed guards get a hook: the named one lets everything through, the other is the real one.
-    hooks = [_real_hook_for(_other_probed(guard)),
-             {"type": "command", "command": f'cat >/dev/null # languette/run.py" --guard {guard}'}]
-    (copy / "languette").symlink_to(ROOT / "languette")      # the real guard behind the real hook
-    (copy / "hooks/hooks.json").write_text(json.dumps({"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": hooks}]}}))
+    (copy / "languette").symlink_to(ROOT / "languette")
+    (copy / "hooks/hooks.json").write_text(
+        json.dumps({"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": list(hooks)}]}}))
     _install(doctor, version, "user", root=copy)
 
 
@@ -208,12 +194,7 @@ def _real_hook_for(guard):
 @given(parsers.re(r'languette "(?P<version>\w+)" is installed at user scope from a copy without a '
                   r'(?P<guard>[\w-]+) hook'))
 def _installed_without(doctor, version, guard):
-    copy = doctor.aside / "plugin"
-    (copy / "hooks").mkdir(parents=True)
-    hooks = [_real_hook_for(_other_probed(guard))]
-    (copy / "languette").symlink_to(ROOT / "languette")
-    (copy / "hooks/hooks.json").write_text(json.dumps({"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": hooks}]}}))
-    _install(doctor, version, "user", root=copy)
+    _install_wired(doctor, version, _real_hook_for(_other_probed(guard)))
 
 
 @given(parsers.re(r'languette "(?P<version>\w+)" is installed at user scope from a copy without run\.py'))
@@ -287,14 +268,9 @@ def _no_mark(doctor):
     assert not (doctor.aside / "mark").exists(), "the doctor ran a command from a project's settings"
 
 
-@given(parsers.parse('"{path}" holds `{text}`'))
+@given(parsers.re(r'"(?P<path>[^"]+)" holds `(?P<text>.*)`', flags=re.S))
 def _holds(doctor, path, text):
     doctor.overrides[doctor.expand(path)] = text.replace("{TAB}", "\t").replace("\\n", "\n")
-
-
-@given(parsers.parse('"{path}" holds ``'))
-def _holds_nothing(doctor, path):
-    doctor.overrides[doctor.expand(path)] = ""
 
 
 @given(parsers.parse('"{path}" holds the fixture "{name}"'))
@@ -302,9 +278,9 @@ def _holds_fixture(doctor, path, name):
     doctor.overrides[doctor.expand(path)] = fixture_text(name, str(doctor.home))
 
 
-@when("the doctor runs")
-def _runs(doctor):
-    doctor.run(doctor.home / "project")
+@when(parsers.re(r"the doctor runs(?: with `(?P<args>[^`]+)`)?"))
+def _runs(doctor, args):
+    doctor.run(doctor.home / "project", *(args or "").split())
 
 
 @when(parsers.re(r'the doctor runs with `(?P<flag>--[a-z]+)` and the fixture "(?P<name>[^"]+)"(?: plus the line "(?P<extra>[^"]*)")?'))
@@ -347,20 +323,10 @@ def _beneath_two(doctor, a, ma, b, mb):
     doctor.beneath(doctor.last, b, mb)
 
 
-@then(parsers.re(r'beneath it "(?P<text>[^"]+)" is (?P<mark>[✓!✗])'))
-def _beneath(doctor, text, mark):
-    doctor.beneath(doctor.last, text, mark)
-
-
-@then(parsers.re(r'beneath it "(?P<text>[^"]+)" is bare'))
-def _beneath_bare(doctor, text):
-    doctor.beneath(doctor.last, text, "")
-
-
-@then(parsers.re(r'beneath the "(?P<label>[^"]+)" row "(?P<text>[^"]+)" is (?P<mark>[✓!✗])'))
-def _beneath_row(doctor, label, text, mark):
-    doctor.last = label
-    doctor.beneath(label, text, mark)
+@then(parsers.re(r'beneath (?:it|the "(?P<label>[^"]+)" row) "(?P<text>[^"]+)" is (?:(?P<mark>[✓!✗])|bare)'))
+def _beneath(doctor, label, text, mark):
+    doctor.last = label or doctor.last
+    doctor.beneath(doctor.last, text, mark or "")
 
 
 @then(parsers.re(r'beneath the "(?P<label>[^"]+)" row (?:is only the line "(?P<text>[^"]+)"|there is nothing)'))
@@ -434,11 +400,6 @@ def _unreadable(doctor, path):
     p.chmod(0)
 
 
-@when(parsers.re(r'the doctor runs with `(?P<args>[^`]+)`'))
-def _runs_with(doctor, args):
-    doctor.run(doctor.home / "project", *args.split())
-
-
 @when(parsers.re(r'the doctor runs with `(?P<args>[^`]+)` and the fixture "(?P<name>[^"]+)" on stdin'))
 def _runs_with_stdin(doctor, args, name):
     doctor.run(doctor.home / "project", *args.split(), stdin=fixture_text(name, str(doctor.home)))
@@ -482,7 +443,7 @@ def _edited(name):
     return terms.written(name, group)
 
 
-def _by_hand(name):
+def _hand_edited(name):
     """The default's lines with one put changed by hand, the tag left as written."""
     return [ln.replace("\t<host>\t", "\t<machine>\t", 1) if i == 0 else ln
             for i, ln in enumerate(terms.written(name, DEFAULTS[name]))]
@@ -506,7 +467,7 @@ def _holds_defaults_but(doctor, missing, rest):
 
 @given('"~/.config/languette/redacted-terms.tsv" holds "home" as an earlier version wrote it, and "host" edited by hand')
 def _holds_old_and_edited(doctor):
-    lines = [terms.header("redacted")] + _edited("home") + _by_hand("host") \
+    lines = [terms.header("redacted")] + _edited("home") + _hand_edited("host") \
         + terms.written("private-ip", DEFAULTS["private-ip"])
     doctor.overrides[str(doctor.terms_file())] = "\n".join(lines) + "\n"
 
@@ -521,12 +482,7 @@ def _diff_first(doctor):
 @then(parsers.parse('"{name}" is back where it sits in the defaults\' order'))
 def _in_order(doctor, name):
     assert_that([ln for _, ln in doctor.group(name)], equal_to(terms.written(name, DEFAULTS[name])))
-    seen = []
-    for ln in doctor.terms_file().read_text().splitlines():
-        m = terms.TAG.search(ln.split("\t")[-1]) if ln.count("\t") == 2 else None
-        if m and m["name"] not in seen:
-            seen.append(m["name"])
-    assert_that(seen, equal_to(list(DEFAULTS)))
+    assert_that(list(dict.fromkeys(tag for tag, _ in doctor.tagged())), equal_to(list(DEFAULTS)))
 
 
 @then(parsers.parse('"{name}" is still commented out'))
@@ -556,7 +512,7 @@ def _current(doctor, name):
 
 @then(parsers.parse('"{name}" is unchanged, and it prints that "{same}" was edited by hand'))
 def _left_edited(doctor, name, same):
-    assert_that([ln for _, ln in doctor.group(name)], equal_to(_by_hand(name)))
+    assert_that([ln for _, ln in doctor.group(name)], equal_to(_hand_edited(name)))
     assert_that(doctor.out, contains_string(f"{name}: edited by hand"))
 
 

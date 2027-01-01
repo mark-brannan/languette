@@ -126,11 +126,7 @@ def untrusted_read(doc):
         return tool
     if tool.startswith("mcp__"):
         return tool if _mcp_reads(tool) else None
-    if tool != "Bash":
-        return None
-    ti = doc.tool_input
-    cmd = ti.get("command") if isinstance(ti, dict) else None
-    if not isinstance(cmd, str):
+    if doc.command is None:
         return None
     try:
         what = bash_read(doc)
@@ -156,11 +152,6 @@ _UNSHOWN = re.compile(r"[\x00-\x1f\x7f-\x9f\u00ad\u061c\u180e\u200b-\u200f\u202a
 def _shown(text):
     text = _UNSHOWN.sub("?", text.strip()).replace("`", "'")
     return text if len(text) <= FIRST_LINE else text[:FIRST_LINE - 1].rstrip() + "…"
-
-
-def _sid(doc):
-    sid = doc.payload.get("session_id")
-    return sid if isinstance(sid, str) and sid else None
 
 
 def _own_agents(past, ids):
@@ -203,7 +194,7 @@ def door(doc, guard, found):
     own subagent or teammate is denied when the session's transcripts show an untrusted read."""
     if doc.mode != _JUDGED_MODE:
         return None
-    env, sid, to = doc.env, _sid(doc), found["to"]
+    env, sid, to = doc.env, doc.session, found["to"]
     try:
         past = yield Need("history", "calls", "session")
         ids = yield Need("history", "subagents")

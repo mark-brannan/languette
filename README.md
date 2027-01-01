@@ -357,6 +357,8 @@ guards no label.
 reply lets `guard-review-threads` pass a resolve: `you,your-app`; empty, the
 default, counts that one alone. A resolve through a command that wraps gh is
 judged only if `review_thread_gh_wrappers` gives its login: `my-gh=my-app[bot]`.
+`review_thread_resolve_command` (`~/bin/resolve {thread}`), empty by default, is
+the command it names when denying every raw resolve.
 
 `guard-signed-comments` is experimental. On, it denies any comment not posted
 from a bot's account (a GitHub App's, its login ending in `[bot]`), and any

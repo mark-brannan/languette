@@ -13,6 +13,7 @@ _OPENER_NEXT = re.compile(_OPENER.pattern.replace("(?<!<)", "", 1))   # after an
 _ASSIGN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
 # A word's run-time part that names one variable: $NAME or ${NAME}, the name in group 1 or 2.
 VAR_REF = re.compile(r"\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))")
+
 # A word the shell would still expand, glob or brace-expand, so its text is not yet its value.
 UNREADABLE = re.compile(r"[$`*?\[{]")
 _CASE = re.compile(r"(?<![A-Za-z0-9_])case(?![A-Za-z0-9_])")
@@ -40,6 +41,12 @@ def ansi_c(body):
         except (ValueError, OverflowError):
             return m.group(0)
     return _ANSI_C.sub(one, body).split("\0", 1)[0]
+
+
+def fill_vars(text, values):
+    """`text` with each $NAME and ${NAME} that `values` holds replaced by its value, which is
+    not read again; any other stays as written."""
+    return VAR_REF.sub(lambda m: values.get(m.group(1) or m.group(2), m.group(0)), text)
 
 
 def _sub_end(s, j):

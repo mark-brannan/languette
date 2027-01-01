@@ -269,6 +269,13 @@
       "default": "",
       "required": false
     },
+    "review_thread_resolve_command": {
+      "type": "string",
+      "title": "Review thread resolve command",
+      "description": "The command your agents resolve a review thread with, {thread} standing for the thread's id. Set, guard-review-threads denies every raw gh api graphql call it can read that resolves a thread, answered or not, and the denial gives this command with the id filled in. For example `~/bin/resolve-thread {thread}`. Empty, the default, a raw resolve of an answered thread passes.",
+      "default": "",
+      "required": false
+    },
     "guard_worktrees": {
       "type": "boolean",
       "title": "Guard worktrees: no branch switch in $HOME, a warning on a reach into another session's worktree",

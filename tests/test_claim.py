@@ -10,34 +10,39 @@ from types import SimpleNamespace
 
 import pytest
 
+from harness import add_records, tool_result, tool_use
 from languette import run
 from languette.verdict import Need, approve, bound, deny
 from languette.world import World
 
-ASK = {"type": "assistant", "message": {"role": "assistant", "content": [{
-    "type": "tool_use", "id": "toolu_A", "name": "AskUserQuestion",
-    "input": {"questions": [{"question": "Run it?", "options": [{"label": "Run e2e"}]}]}}]}}
-YES = {"type": "user", "message": {"role": "user", "content": [{
-    "type": "tool_result", "tool_use_id": "toolu_A",
-    "content": 'User has answered your questions: "Run it?"="Run e2e". Done.'}]}}
+def _ask(*asked, call="toolu_A"):
+    """The tool_use of a question to the user; `asked` is (question, the option's label) pairs."""
+    questions = [{"question": q, "options": [{"label": label}]} for q, label in asked]
+    return tool_use(call, {"questions": questions}, "AskUserQuestion")
 
 
-def _transcript(tmp_path, *recs):
+def _yes(*asked, call="toolu_A"):
+    """The user's yes to each question of _ask(*asked), as toolUseResult records it."""
+    return tool_result(call, "answered", toolUseResult={"answers": dict(asked)})
+
+
+ASK = _ask(("Run it?", "Run e2e"))
+YES = tool_result("toolu_A", 'User has answered your questions: "Run it?"="Run e2e". Done.')   # as text alone
+
+
+def _written(tmp_path, *recs):
     tp = tmp_path / "t.jsonl"
-    tp.write_text("".join(json.dumps(r) + "\n" for r in (ASK, YES, *recs)))
+    add_records(tp, *recs)
     return tp
 
 
-def _use(call, ts=None):
+def _transcript(tmp_path, *recs):
+    return _written(tmp_path, ASK, YES, *recs)
+
+
+def _use(call, ts=None, command="npm run e2e"):
     """The tool_use Claude Code writes for a Bash call before its hooks run."""
-    rec = {"type": "assistant", "message": {"role": "assistant", "content": [{
-        "type": "tool_use", "id": call, "name": "Bash", "input": {"command": "npm run e2e"}}]}}
-    return {**rec, "timestamp": ts} if ts else rec
-
-
-def _append(tp, *recs):
-    with tp.open("a") as f:
-        f.writelines(json.dumps(r) + "\n" for r in recs)
+    return tool_use(call, {"command": command}, **({"timestamp": ts} if ts else {}))
 
 
 def _world(tp, call, wants=None):
@@ -54,10 +59,8 @@ def _claim(tp, call, wants=None):
     return w.answer(Need("approvals", wants)), w.spend("approvals", wants)
 
 
-def _result(call, content, is_error=True, tur=None):
-    rec = {"type": "user", "message": {"role": "user", "content": [{
-        "type": "tool_result", "tool_use_id": call, "content": content, "is_error": is_error}]}}
-    return {**rec, "toolUseResult": tur} if tur is not None else rec
+def _result(call, content, is_error=True, **entry):
+    return tool_result(call, content, is_error, **entry)
 
 
 def test_one_approval_pays_for_the_first_of_many_parallel_runs(tmp_path):
@@ -93,14 +96,13 @@ def test_the_same_call_claims_once(tmp_path):
 
 
 def test_a_yes_pays_only_for_calls_after_it(tmp_path):
-    tp = tmp_path / "t.jsonl"
-    tp.write_text("".join(json.dumps(r) + "\n" for r in (_use("toolu_B0"), ASK, YES)))
+    tp = _written(tmp_path, _use("toolu_B0"), ASK, YES)
     assert _claim(tp, "toolu_B1")[1]
 
 
 @pytest.mark.parametrize("result", [
     _result("toolu_B1", "The user doesn't want to proceed with this tool use. The tool use was rejected.",
-            tur="User rejected tool use"),
+            toolUseResult="User rejected tool use"),
     _result("toolu_B1", "PreToolUse:Bash hook error: `dd` is blocked."),
     _result("toolu_B1", "guard-disks: dd onto /dev/sda overwrites a whole disk."),
     _result("toolu_B1", "Permission for this action was denied by the Claude Code auto mode classifier."),
@@ -108,7 +110,7 @@ def test_a_yes_pays_only_for_calls_after_it(tmp_path):
 def test_a_call_that_never_ran_gives_its_click_back(tmp_path, result):
     tp = _transcript(tmp_path, _use("toolu_B1"))
     assert _claim(tp, "toolu_B1")[1]
-    _append(tp, result)
+    add_records(tp, result)
     assert _claim(tp, "toolu_B2")[1]
 
 
@@ -122,7 +124,7 @@ def test_a_call_that_ran_or_may_have_keeps_its_click(tmp_path, result):
     tp = _transcript(tmp_path, _use("toolu_B1"))
     assert _claim(tp, "toolu_B1")[1]
     if result:
-        _append(tp, result)
+        add_records(tp, result)
     assert not _claim(tp, "toolu_B2")[1]
 
 
@@ -181,15 +183,8 @@ def test_two_guards_wanting_one_label_for_one_command_need_one_click(tmp_path, m
 
 
 def test_two_labels_answered_in_one_question_are_one_click(tmp_path, monkeypatch):
-    both = {"type": "assistant", "message": {"role": "assistant", "content": [{
-        "type": "tool_use", "id": "toolu_C", "name": "AskUserQuestion",
-        "input": {"questions": [{"question": "Run it?", "options": [{"label": "Run e2e"}]},
-                                {"question": "Skip hooks?", "options": [{"label": "Skip hooks once"}]}]}}]}}
-    yes = {"type": "user", "message": {"role": "user", "content": [{
-        "type": "tool_result", "tool_use_id": "toolu_C", "content": "answered"}]},
-        "toolUseResult": {"answers": {"Run it?": "Run e2e", "Skip hooks?": "Skip hooks once"}}}
-    tp = tmp_path / "t.jsonl"
-    tp.write_text("".join(json.dumps(r) + "\n" for r in (both, yes, _use("toolu_B1"))))
+    both = ("Run it?", "Run e2e"), ("Skip hooks?", "Skip hooks once")
+    tp = _written(tmp_path, _ask(*both, call="toolu_C"), _yes(*both, call="toolu_C"), _use("toolu_B1"))
     assert _respond(tp, monkeypatch, _asking("Run e2e"), _asking("Skip hooks once")) == ""
     assert _spent(tp, "Run e2e", "Skip hooks once") == {"toolu_C": "toolu_B1"}
 
@@ -200,7 +195,7 @@ def test_a_deny_from_another_guard_spends_nothing(tmp_path, monkeypatch):
     assert json.loads(out)["hookSpecificOutput"]["permissionDecision"] == "deny"
     # Some Claude Code versions record the reason alone, with no `PreToolUse:` before it: the
     # guard's name, which the runner puts first, is what shows the call never ran.
-    _append(tp, _result("toolu_B1", json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"]))
+    add_records(tp, _result("toolu_B1", json.loads(out)["hookSpecificOutput"]["permissionDecisionReason"]))
     assert _spent(tp, "Run e2e") == {}
 
 
@@ -209,7 +204,7 @@ def test_a_click_spent_since_the_guard_looked_is_a_deny(tmp_path, monkeypatch):
 
     def racer(doc):
         if doc.payload.get("tool_use_id") == "toolu_B1":
-            _append(tp, _use("toolu_OTHER"))   # a parallel call, ahead in the transcript, lands after the read
+            add_records(tp, _use("toolu_OTHER"))   # a parallel call, ahead in the transcript, lands after the read
         return None
 
     out = _respond(tp, monkeypatch, _asking("Run e2e"), racer)
@@ -245,52 +240,32 @@ E2E, ONE = "npm run e2e", "npm run e2e -- --jobs=1"
 
 def _shown(*cmds):
     """An ask whose question shows each of `cmds` as code, and the user's yes to it."""
-    q = "Run " + " or ".join(f"`{c}`" for c in cmds) + "?"
-    ask = {"type": "assistant", "message": {"role": "assistant", "content": [{
-        "type": "tool_use", "id": "toolu_A", "name": "AskUserQuestion",
-        "input": {"questions": [{"question": q, "options": [{"label": "Run e2e"}]}]}}]}}
-    yes = {"type": "user", "message": {"role": "user", "content": [{
-        "type": "tool_result", "tool_use_id": "toolu_A", "content": "answered"}]},
-        "toolUseResult": {"answers": {q: "Run e2e"}}}
-    return ask, yes
-
-
-def _run(call, cmd):
-    return {"type": "assistant", "message": {"role": "assistant", "content": [{
-        "type": "tool_use", "id": call, "name": "Bash", "input": {"command": cmd}}]}}
-
-
-def _bound_world(tp, call):
-    """A World for `call` whose past calls each want the label bound to their own command."""
-    w = World({}, {"transcript_path": str(tp), "tool_use_id": call})
-    w.wants_of = lambda payload, door: ({bound("Run e2e", payload["tool_input"]["command"]): 1}, False)
-    return w
+    asked = "Run " + " or ".join(f"`{c}`" for c in cmds) + "?", "Run e2e"
+    return _ask(asked), _yes(asked)
 
 
 def _bound_claim(tp, call, cmd):
-    wants = {bound("Run e2e", cmd): 1}
-    return _bound_world(tp, call).spend("approvals", wants)
+    """Whether `call`'s spend goes through, each past call wanting the label bound to its own command."""
+    w = _world(tp, call)
+    w.wants_of = lambda payload, door: ({bound("Run e2e", payload["tool_input"]["command"]): 1}, False)
+    return w.spend("approvals", {bound("Run e2e", cmd): 1})
 
 
 def test_a_bound_yes_pays_only_for_a_command_its_ask_showed(tmp_path):
-    tp = tmp_path / "t.jsonl"
-    tp.write_text("".join(json.dumps(r) + "\n" for r in (*_shown(ONE), _run("toolu_B1", E2E))))
+    tp = _written(tmp_path, *_shown(ONE), _use("toolu_B1", command=E2E))
     assert not _bound_claim(tp, "toolu_B1", E2E)
     assert _bound_claim(tp, "toolu_B1", ONE)
 
 
 def test_a_yes_spent_on_one_command_its_ask_showed_is_gone_for_the_other(tmp_path):
-    tp = tmp_path / "t.jsonl"
-    tp.write_text("".join(json.dumps(r) + "\n" for r in (*_shown(E2E, ONE), _run("toolu_B1", E2E),
-                                                          _run("toolu_B2", ONE))))
+    tp = _written(tmp_path, *_shown(E2E, ONE), _use("toolu_B1", command=E2E), _use("toolu_B2", command=ONE))
     assert _bound_claim(tp, "toolu_B1", E2E)
     assert not _bound_claim(tp, "toolu_B2", ONE)
 
 
 def test_two_parallel_hooks_on_two_commands_one_ask_showed_spend_one_click(tmp_path):
-    tp = tmp_path / "t.jsonl"
     calls = [(f"toolu_B{n:02}", (E2E, ONE)[n % 2]) for n in range(32)]
-    tp.write_text("".join(json.dumps(r) + "\n" for r in (*_shown(E2E, ONE), *(_run(c, cmd) for c, cmd in calls))))
+    tp = _written(tmp_path, *_shown(E2E, ONE), *(_use(c, command=cmd) for c, cmd in calls))
     with ThreadPoolExecutor(max_workers=16) as ex:
         results = list(ex.map(lambda c: _bound_claim(tp, *c), calls))
     assert results == [True] + [False] * 31

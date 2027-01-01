@@ -11,10 +11,15 @@ import pytest
 from hamcrest import assert_that, contains_string, equal_to, has_item, not_
 from pytest_bdd import given, parsers, then, when
 
-from harness import FakeHome
+from harness import FakeHome, write_stub
 from languette.host import PLUGIN, REPO, SOURCE
 from paths import ROOT
 
+
+
+def _entry(repo):
+    """The languette marketplace as `claude plugin marketplace list --json` shows it."""
+    return {"name": "languette", "source": "github", "repo": repo}
 
 
 class Install(FakeHome):
@@ -24,7 +29,7 @@ class Install(FakeHome):
         self.claude = True
         self.plugins, self.marketplaces = [], []
         self.add = (0, "")                     # exit code and stderr of `claude plugin marketplace add`
-        self.after_add = [{"name": "languette", "source": "github", "repo": REPO}]   # what list shows after an add
+        self.after_add = [_entry(REPO)]        # what list shows after an add
         self.remove = (0, "")                  # exit code and stderr of `claude plugin uninstall`
         self.list_fails = False                # whether `claude plugin marketplace list` exits 1
         self.answer = None                     # what uninstall reads on stdin
@@ -52,10 +57,8 @@ class Install(FakeHome):
         cases = "".join(f"  {shlex.quote(asked)}) {run} printf '%s' {shlex.quote(out)}; "
                         f"printf '%s' {shlex.quote(err)} >&2; exit {code};;\n"
                         for asked, (code, out, err, run) in answers.items())
-        f = self.bin / "claude"
-        f.write_text(f'#!/bin/sh\nprintf \'%s\\n\' "$*" >> {shlex.quote(str(self.log))}\ncase "$*" in\n{cases}'
-                     "  *) exit 2;;\nesac\n")
-        f.chmod(0o755)
+        write_stub(self.bin / "claude", f'printf \'%s\\n\' "$*" >> {shlex.quote(str(self.log))}\ncase "$*" in\n{cases}'
+                                        "  *) exit 2;;\nesac")
 
     def run(self, *args, command="install"):
         if self.claude:
@@ -99,19 +102,14 @@ def _listed_project(installer, version, project):
                               "installPath": str(ROOT), "projectPath": _expand(project, installer.home)})
 
 
-@given("claude lists the languette marketplace")
-def _marketplace(installer):
-    installer.marketplaces.append({"name": "languette", "source": "github", "repo": REPO})
-
-
-@given(parsers.parse('claude lists a languette marketplace from "{repo}"'))
-def _foreign_marketplace(installer, repo):
-    installer.marketplaces.append({"name": "languette", "source": "github", "repo": repo})
+@given(parsers.re(r'claude lists (?:the languette marketplace|a languette marketplace from "(?P<repo>[^"]+)")'))
+def _marketplace(installer, repo):
+    installer.marketplaces.append(_entry(repo or REPO))
 
 
 @given(parsers.parse('after an add, claude lists a languette marketplace from "{repo}"'))
 def _foreign_after_add(installer, repo):
-    installer.after_add = [{"name": "languette", "source": "github", "repo": repo}]
+    installer.after_add = [_entry(repo)]
 
 
 @given(parsers.parse('claude plugin marketplace add fails with "{err}"'))
@@ -199,25 +197,15 @@ def _terms_unchanged(installer):
     assert_that(installer.out, not_(contains_string("redacted terms")))
 
 
-@when("install runs")
-def _runs(installer):
-    installer.run()
+@when(parsers.re(r'install runs(?: for "(?P<host>[^"]+)")?'))
+def _runs(installer, host):
+    installer.run(*filter(None, [host]))
 
 
-@when(parsers.parse('install runs for "{host}"'))
-def _runs_for(installer, host):
-    installer.run(host)
-
-
-@when(parsers.re(r'uninstall runs, answering "(?P<answer>[^"]*)"'))
-def _uninstall_runs(installer, answer):
+@when(parsers.re(r'uninstall runs(?:, answering "(?P<answer>[^"]*)"| for "(?P<host>[^"]+)")'))
+def _uninstall_runs(installer, answer, host):
     installer.answer = answer + "\n" if answer else None
-    installer.run(command="uninstall")
-
-
-@when(parsers.parse('uninstall runs for "{host}"'))
-def _uninstall_runs_for(installer, host):
-    installer.run(host, command="uninstall")
+    installer.run(*filter(None, [host]), command="uninstall")
 
 
 @then("uninstall listed, before asking:")

@@ -19,10 +19,14 @@ whatever it holds, since GraphQL runs no mutation from it. A `gh api graphql`
 whose query it cannot read otherwise (a run-time word, a file it cannot open
 or another command could rewrite, stdin with no heredoc), an id it cannot
 read, or GitHub that cannot answer passes with a note; a `gh api` whose
-endpoint is built at run time passes. Only gh is read, and a command the
-review_thread_gh_wrappers setting maps to the login it acts as, which then stands
-in for the gh login; the thread is still read through gh, and the command is never
-run. A POST to the GraphQL endpoint by another client (curl, a script) is not read.
+endpoint is built at run time passes. With a command in the
+review_thread_resolve_command setting, a call whose GraphQL document the guard
+can read, and which runs the mutation, is denied with no thread read, and the
+deny gives that command with the thread's id filled in. Only gh is read, and a
+command the review_thread_gh_wrappers setting maps to the login it acts as, which
+then stands in for the gh login; the thread is still read through gh, and the
+command is never run. A POST to the GraphQL endpoint by another client (curl, a
+script) is not read.
 """
 
 import json
@@ -34,6 +38,7 @@ from languette.messages import say
 from languette.verdict import Need, context, deny
 
 OPTION = "CLAUDE_PLUGIN_OPTION_REVIEW_THREAD_LOGINS"
+COMMAND = "CLAUDE_PLUGIN_OPTION_REVIEW_THREAD_RESOLVE_COMMAND"
 RESOLVE = re.compile(r"(?<![A-Za-z0-9_])resolveReviewThread(?![A-Za-z0-9_])")
 WRAPPERS = "CLAUDE_PLUGIN_OPTION_REVIEW_THREAD_GH_WRAPPERS"
 WRAPPER = re.compile(r"(?!gh=)([\w.+-]+)=([\w-]+(?:\[bot\])?)")
@@ -41,6 +46,8 @@ THREAD = re.compile(r"PRRT_[A-Za-z0-9_-]+")
 BOTS = frozenset("coderabbitai claude copilot-pull-request-reviewer github-actions".split())
 SHA = re.compile(r"(?<![0-9A-Za-z])[0-9a-f]{7,40}(?![0-9A-Za-z])", re.I)
 LINK = re.compile(r"https://\S+|(?<![\w./-])[\w.-]+/[\w.-]+#[0-9]+\b")
+# A GraphQL document's tokens: a block string, a string, a comment, a name or $variable, any other mark.
+TOKEN = re.compile(r'"""(?:\\"""|(?!""")[\s\S])*"""|"(?:[^"\\\n]|\\.)*"|#[^\n\r]*|\$?[A-Za-z_][A-Za-z0-9_]*|[^\s,]')
 VAR = re.compile(r"\$(?:\{[^}]*\}|[A-Za-z_][A-Za-z0-9_]*|[0-9@*#?$!-])|\$\([^)]*\)|`[^`]*`")
 TIMEOUT = 10
 # The last 100 comments: the bot's last word and every reply after it.
@@ -55,7 +62,7 @@ def _decoded(body):
     spell the mutation's name."""
     try:
         return body + "\n" + json.dumps(json.loads(body), ensure_ascii=False)
-    except ValueError:
+    except (ValueError, RecursionError):
         return body
 
 
@@ -78,6 +85,79 @@ def _args(s, g, b):
                 fields.append((a.typed, a.key, a.value, a.live))
         i += 1
     return fields, inputs, words
+
+
+def _operation(query, name):
+    """The body, as tokens, of the mutation the GraphQL document `query` runs, `name` being the
+    operationName sent or None; [] when it runs a read or the guard cannot tell what it runs."""
+    toks = [t for t in TOKEN.findall(query) if t[0] != "#"]
+    if '"' in toks:                                        # a string that never closes
+        return []
+    ops, depth, start, body = [], 0, 0, 0
+    for i, t in enumerate(toks):
+        if t in ("(", "[", "{"):
+            if t == "{" and not depth:
+                body = i
+            depth += 1
+        elif t in (")", "]", "}"):
+            depth -= 1
+            if t == "}" and not depth:
+                ops.append((toks[start:body], toks[body:i + 1]))
+                start = i + 1
+    ops = [(head, b) for head, b in ops if head[:1] != ["fragment"] and (not name or head[1:2] == [name])]
+    return ops[0][1] if len(ops) == 1 and ops[0][0][:1] == ["mutation"] else []
+
+
+def _targets(query, name, values):
+    """The thread id of each resolveReviewThread field the document `query` runs, in order, None
+    for an id not written out. `values` are the variables sent, by name."""
+    body, out = _operation(query, name), []
+    for i, t in enumerate(body):
+        if t != "resolveReviewThread" or body[i + 1] != "(":
+            continue                                       # an alias of that name
+        args = body[i + 2:(body + [")"]).index(")", i)]
+        args = {k: v for k, colon, v in zip(args, args[1:], args[2:]) if colon == ":"}
+        tid, whole = args.get("threadId", ""), args.get("input", "")
+        if whole[0:1] == "$":
+            given = values.get(whole[1:])
+            tid = given.get("threadId") if isinstance(given, dict) else values.get(whole[1:] + "[threadId]")
+        elif tid[0:1] == "$":
+            tid = values.get(tid[1:])
+        else:
+            tid = tid.strip('"')
+        out.append(tid if isinstance(tid, str) and THREAD.fullmatch(tid) else None)
+    return out
+
+
+def _documents(fields, inputs, heredocs):
+    """What holds the document a gh call sends: its texts, any of which may be the one sent
+    (`heredocs`, those fed to the command), or None for the last file the call names."""
+    query = [(typed, v) for typed, name, v, _ in fields if name == "query"]
+    if inputs:
+        src, live = inputs[-1]
+        if live:
+            return []
+    elif query and query[-1][0] and query[-1][1].startswith("@"):
+        src = query[-1][1][1:]
+    else:
+        return [v for _, v in query[-1:]]
+    return heredocs if src == "-" else None
+
+
+def _sent(rec, text):
+    """_targets of the document `text` holds: the text itself, or a JSON payload's query."""
+    name, values = rec["operation"], rec["values"]
+    if rec["payload"]:
+        try:
+            got = json.loads(text)
+        except (ValueError, RecursionError):
+            return []
+        if not isinstance(got, dict) or not isinstance(got.get("query"), str):
+            return []
+        text, name = got["query"], got.get("operationName")
+        if isinstance(got.get("variables"), dict):
+            values = {**values, **got["variables"]}
+    return _targets(text, name, values)
 
 
 def _wrappers(env):
@@ -115,7 +195,8 @@ def _calls(doc, command, cwd, home, wrappers):
     query's apart), and why it cannot be read, or None. The files are read by
     _resolves, through the runner."""
     buf = command.replace("HEREDOC", "HEREDOC_") + "\n"      # a typed HEREDOC must not pass for scan's mark
-    hd = "\n".join(_decoded(b) for b in doc.heredoc_bodies(buf))
+    bodies = doc.heredoc_bodies(buf)
+    hd = "\n".join(_decoded(b) for b in bodies)
     scans = [(doc.scan(t), nested) for t, nested in doc.texts(prose=sw.PROSE.union(wrappers), text=buf)]
     index = _client_index(wrappers)
     alone, moved = sw.alone(scans, sw.GH, index), paths.moves_directory(scans)
@@ -146,6 +227,10 @@ def _calls(doc, command, cwd, home, wrappers):
                     rec[key].append(None)
 
             query = [f for f in fields if f[1] == "query"]
+            rec["payload"] = bool(inputs)
+            rec["documents"] = _documents(fields, inputs, bodies if "HEREDOC" in words else [])
+            rec["operation"] = next((v for _, name, v, _ in fields if name == "operationName"), None)
+            rec["values"] = {name: v for _, name, v, live in fields if not live}
             if any(VAR.search(f[1]) for f in fields if f[3]):
                 rec["why"] = "a field's name is built at run time"
             elif any(live and not (sw.GRAPHQL_READ.match(v) and not any(f[1] == "operationName" for f in fields))
@@ -170,43 +255,47 @@ def _calls(doc, command, cwd, home, wrappers):
 
 
 def _read(p):
-    """A file's text, decoded too when it is JSON, or None when it cannot be
-    read (past MAX_READ included)."""
+    """A file's text, or None when it cannot be read (past MAX_READ included)."""
     if p is None or not (yield Need("path", "isfile", p)):
         return None
     try:
-        return _decoded((yield Need("read", p, paths.MAX_READ)))
+        return (yield Need("read", p, paths.MAX_READ))
     except Exception:  # noqa: BLE001 -- unreadable or not text: the caller says so
         return None
 
 
 def _resolves(calls):
-    """([(thread id, login)], why): the PRRT_ ids each resolving call of `calls` (_calls's records)
-    names, with the login its wrapper acts as (None for gh, "" when the setting does not say), in
-    order, and why the first that cannot be read in full cannot, or None. The ids that can be read
-    are still named."""
-    ids, whys = [], []
+    """([(thread id, login)], why, targets): the PRRT_ ids each resolving call of `calls` (_calls's
+    records) names, with the login its wrapper acts as (None for gh, "" when the setting does not
+    say), in order, and why the first that cannot be read in full cannot, or None. The ids that can
+    be read are still named. targets: the thread id, or None, of each resolve a document the guard
+    read runs."""
+    ids, whys, targets = [], [], []
     for rec in calls:
         whys += [rec["why"]] if rec["why"] else []
-        text, query = rec["text"], rec["query"]
+        text, query, last = rec["text"], rec["query"], None
         for p in rec["qfiles"]:
-            got = yield from _read(p)
+            got = last = yield from _read(p)
             if got is None:
                 whys.append("it reads its query from a file the guard cannot open, or that another command in the call could rewrite")
-            query += "\n" + (got or "")
+            query += "\n" + _decoded(got or "")
         if not RESOLVE.search(query):         # only the query can hold the mutation, not a reply's text
             continue
+        documents = [last or ""] if rec["documents"] is None else rec["documents"]
+        sent = [_sent(rec, d) for d in documents]
+        if all(sent):                         # two heredocs: whichever feeds it, it resolves a thread
+            targets += [tid for each in sent for tid in each]
         text += "\n" + query
         for p in rec["files"]:
             got = yield from _read(p)
             if got is None:
                 whys.append("a field reads a file the guard cannot open, or that another command in the call could rewrite")
-            text += "\n" + (got or "")
+            text += "\n" + _decoded(got or "")
         found = THREAD.findall(text)
         if not found or rec["live"]:
             whys.append("the thread id is built at run time or not in the command")
         ids += [(t, rec["login"]) for t in found]
-    return list(dict.fromkeys(ids)), next(iter(whys), None)
+    return list(dict.fromkeys(ids)), next(iter(whys), None), targets
 
 
 def _norm(login):
@@ -288,7 +377,7 @@ def resolves(doc):
 def replies(doc, guard, found):
     """The `thread-replies` handler: the thread ids the calls the `thread-resolves` test found
     name, each read from GitHub and judged; a call it cannot read, or GitHub that cannot
-    answer, passes with a note."""
+    answer, passes with a note. With COMMAND set, a known resolve is denied, naming it."""
     cwd = found["cwd"]
     env = doc.env or {}
     pattern = env.get(sw.SIGNATURE) or ""
@@ -296,7 +385,11 @@ def replies(doc, guard, found):
         sig = sw.signature_patterns(pattern)[1] if pattern else None
     except re.error as e:
         return deny(say("signature_not_regex", guard=guard, pattern=pattern, err=e))
-    ids, why = yield from _resolves(found["calls"])
+    ids, why, targets = yield from _resolves(found["calls"])
+    command = (env.get(COMMAND) or "").strip()
+    if command and targets:
+        run = "\n".join(command.replace("{thread}", tid or "<thread id>") for tid in dict.fromkeys(targets))
+        return deny(say("rt_use_command", guard=guard, run=run))
     note = context(say("rt_unknown_thread", guard=guard, why=why, do=DO)) if why else None
     if ids and found["bad"]:
         note = note or context(say("rt_bad_wrapper", guard=guard, entry=found["bad"]))

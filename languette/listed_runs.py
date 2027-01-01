@@ -63,8 +63,8 @@ import os
 from languette import paths
 from languette import scan as sw
 from languette.messages import say
-from languette.secrets import quote
-from languette.verdict import Need, Refuse, approve, bound, deny, no_approver
+from languette.run_approvals import spend_runs
+from languette.verdict import Need, Refuse, deny
 
 CONFIG = ".languette/ask-first.json"
 USER = "ask-first.json"             # the user's own list, under paths.user_config
@@ -176,33 +176,13 @@ def approval(doc, guard, found):
         return deny(say("loop", guard=guard, what=", ".join(f"`{c['id']}`" for c in looped),
                         then="Run it once, on its own."))
 
-    # A label two lists share is one button, and each run of either spends it: the counts add.
-    # Each is bound to this command: a yes pays only for a command its ask showed.
-    shown = quote(doc)
-    if shown is None:          # no ask can show it without its secret
-        return deny(say("approval_unshowable", guard=guard))
-    key = {c["approve_label"]: bound(c["approve_label"], shown) for _, c, _ in hits}
-    wants = {}
-    for _, c, n in hits:
-        wants[key[c["approve_label"]]] = n + wants.get(key[c["approve_label"]], 0)
-    approved, done = yield from approve(
-        wants,
-        lambda e: say("transcript_unreadable", guard=guard, err=e, cmd=shown,
-                      then="Ask the user to run it themselves."))
-    if done:
-        return done[0]
-    parts, alone = [], no_approver(doc)
-    for path, c, n in hits:
-        have = len(approved[key[c["approve_label"]]])
-        if have >= wants[key[c["approve_label"]]]:
-            continue
+    def entry(path, c, n):
         cheaper = say("ask_first_cheaper", cheaper=c["cheaper"]) if c.get("cheaper") else ""
-        if alone:
-            parts.append(say("ask_first_unattended", id=c["id"], path=path, nobody=alone[0], cost=c["cost"],
-                             cheaper=cheaper, cmd=shown))
-            continue
-        parts.append(say("ask_first_need", id=c["id"], path=path,
-                         times=(say("ask_first_times", n=n, have=have) if n > 1 else ""),
-                         cost=c["cost"], cheaper=cheaper, cmd=shown, label=c["approve_label"]))
-    parts.append(alone[1] if alone else say("ask_way"))
-    return deny(say("judged", guard=guard, why="\n\n".join(parts)))
+        return (c["approve_label"], n,
+                lambda cmd, nobody: say("ask_first_unattended", id=c["id"], path=path, nobody=nobody,
+                                        cost=c["cost"], cheaper=cheaper, cmd=cmd),
+                lambda cmd, have: say("ask_first_need", id=c["id"], path=path,
+                                      times=(say("ask_first_times", n=n, have=have) if n > 1 else ""),
+                                      cost=c["cost"], cheaper=cheaper, cmd=cmd, label=c["approve_label"]))
+    # A label two lists share is one button, and each run of either spends it: the counts add.
+    return (yield from spend_runs(doc, guard, [entry(*hit) for hit in hits]))
