@@ -188,6 +188,82 @@ Feature: guard-review-threads
       | command | named | note |
       | gh api graphql -f query='mutation{a:resolveReviewThread(input:{threadId:"PRRT_t1"}){thread{id}} b:resolveReviewThread(input:{threadId:"PRRT_t2"}){thread{id}}}' | resolve PRRT_t2 | each thread gets its line |
       | gh api graphql -f query='mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{isResolved}}}' -f id="$T" | resolve <thread id> | the id built at run time |
+      | gh api graphql -f query='mutation($i:ResolveReviewThreadInput!){resolveReviewThread(input:$i){thread{id}}}' -f 'i[threadId]=PRRT_t1' | resolve PRRT_t1 | the whole input in a variable |
+      | gh api graphql -f query='query A{viewer{login}} mutation B{resolveReviewThread(input:{threadId:"PRRT_t1"}){thread{id}}}' -f operationName=B | resolve PRRT_t1 | the operation it names |
+
+  Scenario Outline: the resolve command is named only for the threads the call resolves
+    Given CLAUDE_PLUGIN_OPTION_REVIEW_THREAD_RESOLVE_COMMAND is "resolve {thread}"
+    When the agent runs `<command>`
+    Then the guard denies, naming "<named>"
+    And the guard denies, not naming "PRRT_other"
+
+    Examples:
+      | command | named | note |
+      | gh api graphql -f query='mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{id}}}' -f id=PRRT_t1 -f note='same cause as PRRT_other, still open' | resolve PRRT_t1 | another field names a thread |
+      | gh api graphql -f query='mutation($a:ID!,$b:ID!){a:resolveReviewThread(input:{threadId:$a}){thread{id}} b:resolveReviewThread(input:{threadId:$b}){thread{id}}}' -f a=PRRT_t1 -f b="$T" | resolve <thread id> | one id literal, one built at run time |
+
+    @also_guard-signed-comments
+    Examples:
+      | command | named | note |
+      | gh api graphql -f query='mutation{addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:"PRRT_other",body:"x"}){comment{id}} resolveReviewThread(input:{threadId:"PRRT_t2"}){thread{id}}}' | resolve PRRT_t2 | a reply to one, a resolve of another |
+
+  Scenario Outline: a resolve command set, the document --input sends from a heredoc decides
+    Given CLAUDE_PLUGIN_OPTION_REVIEW_THREAD_RESOLVE_COMMAND is "resolve {thread}"
+    When the agent runs:
+      """
+      gh api graphql --input - <<'EOF'
+      <payload>
+      EOF
+      """
+    Then the guard <outcome>
+
+    Examples:
+      | payload | outcome | note |
+      | {"query":"mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{id}}}","variables":{"id":"PRRT_t1"}} | denies, naming "resolve PRRT_t1" | a resolve, its id in the variables |
+      | {"query":"mutation($i:ResolveReviewThreadInput!){resolveReviewThread(input:$i){thread{id}}}","variables":{"i":{"threadId":"PRRT_t1"}}} | denies, naming "resolve PRRT_t1" | the whole input in a variable |
+      | {"query":"query{search(query:\"mutation resolveReviewThread\",type:ISSUE,first:1){issueCount}}"} | warns about "allowed, but unchecked" | a read that holds the name |
+      | {"query":"mutation{resolveReviewThread(input:{threadId:\"PRRT_t1}){thread{id}}}"} | warns about "allowed, but unchecked" | a string that never closes |
+
+    @also_guard-signed-comments
+    Examples:
+      | payload | outcome | note |
+      | {"query":"mutation($b:String!){addComment(input:{subjectId:\"PR_1\",body:$b}){clientMutationId}}","variables":{"b":"never call resolveReviewThread(input) raw"}} | warns about "allowed, but unchecked" | a comment whose variable holds the name |
+      | {"query":"mutation{resolveReviewThread(input:{threadId:\"PRRT_t1\"}){thread{id}}}" | warns about "allowed, but unchecked" | JSON cut short |
+      | ["mutation{resolveReviewThread(input:{threadId:PRRT_t1}){thread{id}}}"] | warns about "allowed, but unchecked" | JSON with no query |
+
+  Scenario Outline: a resolve command set, two heredocs deny only when both resolve a thread
+    Given CLAUDE_PLUGIN_OPTION_REVIEW_THREAD_RESOLVE_COMMAND is "resolve {thread}"
+    When the agent runs:
+      """
+      <first> <<'A'
+      {"query":"mutation{resolveReviewThread(input:{threadId:\"PRRT_t1\"}){thread{id}}}"}
+      A
+      gh api graphql --input - <<'B'
+      {"query":"<second>"}
+      B
+      """
+    Then the guard <outcome>
+
+    Examples:
+      | first | second | outcome |
+      | gh api graphql --input - | mutation{resolveReviewThread(input:{threadId:\"PRRT_t2\"}){thread{id}}} | denies, naming "resolve PRRT_t2" |
+      | wc -c | query{viewer{login}} | warns about "allowed, but unchecked" |
+
+  Scenario Outline: a resolve command set, the document a file holds decides
+    Given CLAUDE_PLUGIN_OPTION_REVIEW_THREAD_RESOLVE_COMMAND is "resolve {thread}"
+    And a project directory
+    And the working directory is "{PROJ}"
+    And the file "q.graphql" holds:
+      """
+      <document>
+      """
+    When the agent runs `gh api graphql -F query=@q.graphql -f id=PRRT_t1`
+    Then the guard <outcome>
+
+    Examples:
+      | document | outcome | note |
+      | mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{id}}} | denies, naming "resolve PRRT_t1" | a resolve |
+      | query{search(query:"mutation resolveReviewThread",type:ISSUE,first:1){issueCount}} | warns about "allowed, but unchecked" | a read that holds the name |
 
   Scenario Outline: a resolve command set, a call not known to resolve a thread passes as before
     Given CLAUDE_PLUGIN_OPTION_REVIEW_THREAD_RESOLVE_COMMAND is "resolve {thread}"
@@ -198,7 +274,14 @@ Feature: guard-review-threads
       | command | outcome | note |
       | Q='mutation{resolveReviewThread(input:{threadId:"PRRT_t1"}){thread{id}}}'; gh api graphql -f query="$Q" | warns about "allowed, but unchecked" | a query in a variable |
       | gh api graphql -f query='query{search(query:"mutation resolveReviewThread",type:ISSUE,first:1){issueCount}}' | warns about "allowed, but unchecked" | a read that holds the name |
+      | gh api graphql -f query='mutation{addStar(input:{starrableId:"R_1"}){clientMutationId}} # not resolveReviewThread(input)' | warns about "allowed, but unchecked" | a comment that holds the name |
+      | gh api graphql -f query='query A{viewer{login}} mutation B{resolveReviewThread(input:{threadId:"PRRT_t1"}){thread{id}}}' -f operationName=A | warns about "allowed, but unchecked" | the operation it names is a read |
       | gh api graphql -f query='mutation{unresolveReviewThread(input:{threadId:"PRRT_t1"}){thread{id}}}' | is silent | reopening a thread |
+
+    @also_guard-signed-comments
+    Examples:
+      | command | outcome | note |
+      | gh api graphql -f query='mutation{addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:"PRRT_t1",body:"never call resolveReviewThread(input) raw"}){comment{id}}}' | warns about "allowed, but unchecked" | a reply whose body holds the name |
 
   Scenario Outline: each kind of bot is recognised
     Given review thread "PRRT_t1" holds:
