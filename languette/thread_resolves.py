@@ -22,8 +22,11 @@ read, or GitHub that cannot answer passes with a note; a `gh api` whose
 endpoint is built at run time passes. With a command in the
 review_thread_resolve_command setting, a call whose GraphQL document the guard
 can read, and which runs the mutation, is denied with no thread read, and the
-deny gives that command with the thread's id filled in. Only gh is read:
-a POST to the GraphQL endpoint by another client (curl, a script) is not.
+deny gives that command with the thread's id filled in. Only gh is read, and a
+command the review_thread_gh_wrappers setting maps to the login it acts as, which
+then stands in for the gh login; the thread is still read through gh, and the
+command is never run. A POST to the GraphQL endpoint by another client (curl, a
+script) is not read.
 """
 
 import json
@@ -37,6 +40,8 @@ from languette.verdict import Need, context, deny
 OPTION = "CLAUDE_PLUGIN_OPTION_REVIEW_THREAD_LOGINS"
 COMMAND = "CLAUDE_PLUGIN_OPTION_REVIEW_THREAD_RESOLVE_COMMAND"
 RESOLVE = re.compile(r"(?<![A-Za-z0-9_])resolveReviewThread(?![A-Za-z0-9_])")
+WRAPPERS = "CLAUDE_PLUGIN_OPTION_REVIEW_THREAD_GH_WRAPPERS"
+WRAPPER = re.compile(r"(?!gh=)([\w.+-]+)=([\w-]+(?:\[bot\])?)")
 THREAD = re.compile(r"PRRT_[A-Za-z0-9_-]+")
 BOTS = frozenset("coderabbitai claude copilot-pull-request-reviewer github-actions".split())
 SHA = re.compile(r"(?<![0-9A-Za-z])[0-9a-f]{7,40}(?![0-9A-Za-z])", re.I)
@@ -155,20 +160,50 @@ def _sent(rec, text):
     return _targets(text, name, values)
 
 
-def _calls(doc, command, cwd, home):
-    """One record per gh call that may reach the GraphQL endpoint and is not
-    a plain read: its literal text, its query's text, the files it reads
-    (the query's apart), and why it cannot be read, or None. The files are
-    read by _resolves, through the runner."""
+def _wrappers(env):
+    """({command: the login it acts as}, the first entry that is not one command=login, or None)
+    from the review_thread_gh_wrappers setting. Each word of such an entry but gh, whose login
+    is read from GitHub, is kept as a command with no login, so a resolve through the command it
+    meant is seen, and passes with a note."""
+    acts, bad = {}, None
+    for entry in sw.listed(env.get(WRAPPERS)):
+        m = WRAPPER.fullmatch(entry)
+        if m and acts.setdefault(m[1], m[2]) == m[2]:
+            continue
+        bad = bad or entry
+        acts.update(dict.fromkeys(set(re.findall(r"[\w.+-]+", entry)) - {"gh"}, ""))
+    return acts, bad
+
+
+def _client_index(wrappers):
+    """cmd_index for gh or a command in `wrappers`: gh as cmd_index finds it, a wrapper only
+    where it runs, since a script's path is often another command's operand (cp, shellcheck, cd)."""
+    if not wrappers:
+        return sw.cmd_index
+    rx = re.compile(r"(?:^|/)(?:%s)\Z" % "|".join(map(re.escape, wrappers)))
+
+    def index(s, a, b, gh, nested):
+        found = (sw.cmd_index(s, a, b, gh, nested), sw.placed_index(s, a, b, rx))
+        return min((i for i in found if i is not None), default=None)
+    return index
+
+
+def _calls(doc, command, cwd, home, wrappers):
+    """One record per call of gh, or of a command in `wrappers`, that may reach
+    the GraphQL endpoint and is not a plain read: the login its wrapper acts as
+    (None for gh), its literal text, its query's text, the files it reads (the
+    query's apart), and why it cannot be read, or None. The files are read by
+    _resolves, through the runner."""
     buf = command.replace("HEREDOC", "HEREDOC_") + "\n"      # a typed HEREDOC must not pass for scan's mark
     bodies = doc.heredoc_bodies(buf)
     hd = "\n".join(_decoded(b) for b in bodies)
-    scans = [(doc.scan(t), nested) for t, nested in doc.texts(text=buf)]
-    alone, moved = sw.alone(scans, sw.GH), paths.moves_directory(scans)
+    scans = [(doc.scan(t), nested) for t, nested in doc.texts(prose=sw.PROSE.union(wrappers), text=buf)]
+    index = _client_index(wrappers)
+    alone, moved = sw.alone(scans, sw.GH, index), paths.moves_directory(scans)
     out = []
     for s, nested in scans:
         for a, b in s.segments():
-            g = sw.cmd_index(s, a, b, sw.GH, nested) if a <= b else None
+            g = index(s, a, b, sw.GH, nested) if a <= b else None
             if g is None:
                 continue
             fields, inputs, words = _args(s, g, b)
@@ -178,8 +213,8 @@ def _calls(doc, command, cwd, home):
                 continue
             if not any(sw.GRAPHQL.fullmatch(sw.gh_api_path(w)) for w in words):
                 continue                                   # an endpoint built at run time among them
-            rec = {"text": "\n".join(words), "qfiles": [], "files": [], "stdin": False, "live": bool(live_at),
-                   "why": None}
+            rec = {"login": wrappers.get(sw.basename(s.w[g])), "text": "\n".join(words), "qfiles": [], "files": [],
+                   "stdin": False, "live": bool(live_at), "why": None}
 
             def file(p, key):
                 if p == "-":
@@ -230,10 +265,11 @@ def _read(p):
 
 
 def _resolves(calls):
-    """(thread ids, why, targets): the PRRT_ ids each resolving gh call of `calls` (_calls's records)
-    names, in order, and why the first that cannot be read in full cannot, or None. The ids
-    that can be read are still named. targets: the thread id, or None, of each resolve a document the
-    guard read runs."""
+    """([(thread id, login)], why, targets): the PRRT_ ids each resolving call of `calls` (_calls's
+    records) names, with the login its wrapper acts as (None for gh, "" when the setting does not
+    say), in order, and why the first that cannot be read in full cannot, or None. The ids that can
+    be read are still named. targets: the thread id, or None, of each resolve a document the guard
+    read runs."""
     ids, whys, targets = [], [], []
     for rec in calls:
         whys += [rec["why"]] if rec["why"] else []
@@ -258,7 +294,7 @@ def _resolves(calls):
         found = THREAD.findall(text)
         if not found or rec["live"]:
             whys.append("the thread id is built at run time or not in the command")
-        ids += found
+        ids += [(t, rec["login"]) for t in found]
     return list(dict.fromkeys(ids)), next(iter(whys), None), targets
 
 
@@ -284,8 +320,8 @@ def _unsigned(body, sig):
 
 
 def _judge(guard, tid, viewer, comments, also=(), sig=None):
-    """deny for one thread, or None. The viewer's comments are replies, even
-    when the viewer is itself a bot; so is a comment from a login in the
+    """deny for one thread, or None. The viewer is the login the call acts as:
+    its comments are replies, even when it is a bot; so is one from a login in the
     review_thread_logins option, unless it opens the thread. The thread's
     first comment, if a bot wrote it, is a finding even from a listed
     login, unless the viewer did."""
@@ -324,15 +360,18 @@ def _thread(cwd, tid):
 
 def resolves(doc):
     """The `thread-resolves` test: {"calls": _calls's records, "cwd": the payload's cwd when
-    absolute, else ""} for a Bash command holding a gh call that may reach the GraphQL
-    endpoint and is not a plain read, or None."""
+    absolute, else "", "bad": the setting's entry _wrappers cannot read, or None} for a Bash
+    command holding a call of gh, or of a wrapper, that may reach the GraphQL endpoint and is
+    not a plain read, or None."""
     cmd = doc.command
     if not isinstance(cmd, str):
         return None
     cwd = doc.payload.get("cwd")
     cwd = cwd if isinstance(cwd, str) and cwd.startswith("/") else ""
-    calls = _calls(doc, cmd, cwd, (doc.env or {}).get("HOME") or "")
-    return {"calls": calls, "cwd": cwd} if calls else None
+    env = doc.env or {}
+    wrappers, bad = _wrappers(env)
+    calls = _calls(doc, cmd, cwd, env.get("HOME") or "", wrappers)
+    return {"calls": calls, "cwd": cwd, "bad": bad} if calls else None
 
 
 def replies(doc, guard, found):
@@ -352,12 +391,17 @@ def replies(doc, guard, found):
         run = "\n".join(command.replace("{thread}", tid or "<thread id>") for tid in dict.fromkeys(targets))
         return deny(say("rt_use_command", guard=guard, run=run))
     note = context(say("rt_unknown_thread", guard=guard, why=why, do=DO)) if why else None
-    for tid in ids:
+    if ids and found["bad"]:
+        note = note or context(say("rt_bad_wrapper", guard=guard, entry=found["bad"]))
+    for tid, login in ids:
+        if login == "":                    # a bad entry's command: whose reply counts is not known
+            continue
         got = yield from _thread(cwd, tid)
         if isinstance(got, str):
             note = note or context(say("rt_unreadable", guard=guard, tid=tid, got=got))
             continue
-        v = _judge(guard, tid, *got, sw.listed(env.get(OPTION)), sig)
+        viewer, comments = got             # gh's own login, which a wrapper's call does not act as
+        v = _judge(guard, tid, login or viewer, comments, sw.listed(env.get(OPTION)), sig)
         if v:
             return v
     return note

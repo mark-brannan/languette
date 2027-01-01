@@ -658,6 +658,11 @@ MESSAGES = {
         "{guard}: allowed, but unchecked: this graphql call may resolve a review thread, and the guard cannot "
         "tell which ({why}). {do}"
     ),
+    "rt_bad_wrapper": (
+        "{guard}: the review_thread_gh_wrappers setting holds `{entry}`, which is not one command=login "
+        "(a command's name, no path and not gh, then the login it acts as; a command once), so a "
+        "resolve through that command is allowed, but unchecked. Fix the setting, or empty it to read gh alone."
+    ),
     "rt_unreadable": (
         "{guard}: allowed, but unchecked: this resolves review thread {tid}, and GitHub could not be read to "
         "check that a bot's finding on it was answered ({got}). The answer names the fix commit or links the "

@@ -159,7 +159,7 @@ _RUNS_A_COMMAND = EXEC | WRAP | LOOP | LAUNCH | _FIND_WRAPPERS | frozenset(
     "setpriv systemd-run fakeroot unbuffer sg capsh bwrap firejail proxychains torsocks caffeinate cgexec".split())
 
 
-def _placed_index(s, a, b, rx):
+def placed_index(s, a, b, rx):
     """Index in a..b of the word `rx` describes where it runs: the command word, past
     assignments, or once that word is a program that runs a command, any later word."""
     i = a
@@ -171,7 +171,7 @@ def _placed_index(s, a, b, rx):
         return i
     if basename(s.w[i]) == "find":                # find's -exec and kin start a command of their own
         return next((j for k in range(i + 1, b) if s.k[k] == "w" and s.w[k] in _FIND_EXECS
-                     for j in [_placed_index(s, k + 1, b, rx)] if j is not None), None)
+                     for j in [placed_index(s, k + 1, b, rx)] if j is not None), None)
     if basename(s.w[i]) not in _RUNS_A_COMMAND:
         return None
     return next((j for j in range(i + 1, b + 1) if s.k[j] == "w" and rx.search(s.w[j])), None)
@@ -179,7 +179,7 @@ def _placed_index(s, a, b, rx):
 
 def _word_hit(doc, match, prose, launchers, at=None):
     """(how many times the command runs `match`, whether any text holds a LOOP word). With
-    `at: "command"`, a word another command takes as its argument does not count (_placed_index).
+    `at: "command"`, a word another command takes as its argument does not count (placed_index).
     With `at`, (the directory the command starts in, or None, the root a `script` is written
     from), a word is resolved where it runs (cwds): the start, moved by the text's cd; a
     nested text starts there only when no outer text moves."""
@@ -201,7 +201,7 @@ def _word_hit(doc, match, prose, launchers, at=None):
     for s, a, b, nested in segs:
         place = (places[id(s)][a], root) if places else None
         nested = nested or placed
-        g = _placed_index(s, a, b, rx) if placed else cmd_index(s, a, b, rx, nested, prose=prose)
+        g = placed_index(s, a, b, rx) if placed else cmd_index(s, a, b, rx, nested, prose=prose)
         # cmd_index stops at the first launcher; a later word may be the command.
         while g is not None:
             if _hit(match, basename(s.w[g]), s.w[g + 1:b + 1], place):

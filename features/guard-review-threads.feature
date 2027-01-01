@@ -37,6 +37,15 @@ Feature: guard-review-threads
   reply names a record, not that the commit exists. Only gh is read: a POST to
   the GraphQL endpoint by another client (curl, a script) is not this guard's.
 
+  The review_thread_gh_wrappers option, empty by default, names commands that
+  run gh under another login, each as `command=login`, comma-separated. A
+  resolve through one is judged as one through gh, except that its login
+  stands in for the gh login, whose own replies no longer count. The guard
+  reads the thread through gh and never runs the command. It counts only where
+  it runs, not where its path is another command's operand. With an entry the
+  guard cannot read, a resolve gets a note that names the entry: one through a
+  command it names passes unchecked, and one through gh is judged as ever.
+
   The review_thread_resolve_command option names the command a setup resolves
   threads with. Set, every resolve the guard can read is denied, answered or
   not, and the denial gives that command with the thread's id for {thread}.
@@ -374,6 +383,105 @@ Feature: guard-review-threads
     Then the guard warns about "guard-review-threads: allowed, but unchecked"
     And the stub "gh" was called with "id=PRRT_t1"
 
+  Scenario Outline: a resolve through a mapped gh wrapper needs a reply from the login it acts as
+    Given CLAUDE_PLUGIN_OPTION_REVIEW_THREAD_GH_WRAPPERS is "<setting>"
+    And review thread "PRRT_t1" holds:
+      | type | author       | body               |
+      | Bot  | coderabbitai | Consider a rename. |
+      | Bot  | <replier>    | <reply>            |
+    When the agent runs `<client> api graphql -f query='mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{isResolved}}}' -f id=PRRT_t1`
+    Then the guard <outcome>
+    And the stub "gh" was called with "id=PRRT_t1"
+    And the stub "my-gh" was not called
+
+    Examples:
+      | setting                         | client    | replier | reply             | outcome                                 | note                                   |
+      | my-gh=my-app[bot]               | my-gh     | my-app  | Fixed in 3f2a9c1. | is silent                               | the mapped login's reply               |
+      | my-gh=My-App                    | my-gh     | my-app  | Fixed in 3f2a9c1. | is silent                               | case and [bot] are ignored             |
+      | other=x, my-gh=my-app[bot]      | bin/my-gh | my-app  | Fixed in 3f2a9c1. | is silent                               | one of several, run by its path        |
+      | my-gh=my-app[bot]               | my-gh     | my-app  | Done.             | denies, naming "names no commit"        | the mapped login's reply, no record    |
+      | my-gh=my-app[bot]               | my-gh     | me      | Fixed in 3f2a9c1. | denies, naming "no reply from my-app[bot]" | gh's own login is not the wrapper's |
+      | my-gh=my-app[bot]               | gh        | me      | Fixed in 3f2a9c1. | is silent                               | gh keeps its own login                 |
+      | my-gh=my-app[bot]               | gh        | my-app  | Fixed in 3f2a9c1. | denies, naming "no reply from me"       | the wrapper's login is not gh's        |
+
+  Scenario Outline: a wrapper no setting maps is another client
+    Given CLAUDE_PLUGIN_OPTION_REVIEW_THREAD_GH_WRAPPERS is "<setting>"
+    And review thread "PRRT_t1" holds:
+      | author       | body               |
+      | coderabbitai | Consider a rename. |
+    When the agent runs `my-gh api graphql -f query='mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{isResolved}}}' -f id=PRRT_t1`
+    Then the guard is silent
+    And the stub "gh" was not called
+    And the stub "my-gh" was not called
+
+    Examples:
+      | setting       | note             |
+      |               | empty            |
+      | other=my-app  | another is named |
+
+  Scenario Outline: a mapped wrapper is read where it runs, however it is started
+    Given CLAUDE_PLUGIN_OPTION_REVIEW_THREAD_GH_WRAPPERS is "my-gh=my-app[bot]"
+    When the agent runs `<command>`
+    Then the guard warns about "the thread id is built at run time"
+    And the stub "my-gh" was not called
+
+    Examples:
+      | command                                                                                                 | note               |
+      | X=1 bin/my-gh api graphql -f query='mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){x}}' | past an assignment |
+      | xargs my-gh api graphql -f query='mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){x}}'   | through xargs      |
+
+  Scenario Outline: a mapped wrapper's path another command takes is not a run of it
+    Given CLAUDE_PLUGIN_OPTION_REVIEW_THREAD_GH_WRAPPERS is "my-gh=my-app[bot]"
+    When the agent runs `<command>`
+    Then the guard is silent
+    And the stub "gh" was not called
+
+    Examples:
+      | command                      | note   |
+      | cp bin/my-gh "$tmp"          | copied |
+      | shellcheck bin/my-gh $FILES  | linted |
+
+  Scenario Outline: a wrappers entry the guard cannot read passes a resolve with a note
+    Given CLAUDE_PLUGIN_OPTION_REVIEW_THREAD_GH_WRAPPERS is "<setting>"
+    And review thread "PRRT_t1" holds:
+      | author       | body               |
+      | coderabbitai | Consider a rename. |
+      | me           | Fixed in 3f2a9c1.  |
+    When the agent runs `<client> api graphql -f query='mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{isResolved}}}' -f id=PRRT_t1`
+    Then the guard warns about "review_thread_gh_wrappers setting holds `<entry>`"
+    And the stub "my-gh" was not called
+
+    Examples:
+      | setting                 | client | entry                | note                               |
+      | my-gh                   | my-gh  | my-gh                | no login                           |
+      | my-gh                   | gh     | my-gh                | gh's own is noted too              |
+      | my-gh=                  | my-gh  | my-gh=               | an empty login                     |
+      | my-gh:my-app[bot]       | my-gh  | my-gh:my-app[bot]    | not an equals sign                 |
+      | bin/my-gh=my-app        | my-gh  | bin/my-gh=my-app     | a path, not a name                 |
+      | =my-app                 | gh     | =my-app              | no command                         |
+      | ok=my-app, my-gh=a b    | my-gh  | my-gh=a b            | a good entry does not hide the bad |
+      | my-gh=one, my-gh=two    | my-gh  | my-gh=two            | one command, two logins            |
+      | gh=my-app               | gh     | gh=my-app            | gh's login is read from GitHub     |
+
+  Scenario Outline: beside a wrappers entry the guard cannot read, only what it names goes unchecked
+    Given CLAUDE_PLUGIN_OPTION_REVIEW_THREAD_GH_WRAPPERS is "ok=my-app, my-gh"
+    And review thread "PRRT_t1" holds:
+      | author       | body               |
+      | coderabbitai | Consider a rename. |
+    When the agent runs `<client> api graphql -f query='mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{isResolved}}}' -f id=PRRT_t1`
+    Then the guard <outcome>
+
+    Examples:
+      | client | outcome                              | note                |
+      | my-gh  | warns about "allowed, but unchecked" | its login is unsaid |
+      | gh     | denies, naming "no reply from me"    | gh's own login      |
+      | ok     | denies, naming "no reply from my-app" | a good entry       |
+
+  Scenario: a wrappers entry the guard cannot read leaves a read alone
+    Given CLAUDE_PLUGIN_OPTION_REVIEW_THREAD_GH_WRAPPERS is "my-gh"
+    When the agent runs `gh api graphql -f query='query { viewer { login } }'`
+    Then the guard is silent
+
   Scenario Outline: a bot's own login replying with the fix may resolve its thread
     Given GH_LOGIN is "<viewer>"
     And review thread "PRRT_t1" holds:
@@ -556,6 +664,35 @@ Feature: guard-review-threads
       | command                                                                                                         | note                          |
       | gh api graphql -f query='mutation{addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:"PRRT_t1",body:"x"}){comment{id}}}' | a reply |
       | gh api graphql -f query='mutation($id:ID!,$b:String!){addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:$id,body:$b}){comment{url}}}' -f id=PRRT_t1 -f b='resolveReviewThread is guarded now' | a reply that names the mutation |
+
+  Scenario Outline: with a wrapper mapped, a query file is read for the client that runs
+    Given CLAUDE_PLUGIN_OPTION_REVIEW_THREAD_GH_WRAPPERS is "my-gh=my-app[bot]"
+    And a project directory
+    And the working directory is "{PROJ}"
+    And review thread "PRRT_t1" holds:
+      | author       | body               |
+      | coderabbitai | Consider a rename. |
+      | me           | Fixed in 3f2a9c1.  |
+    And the file "resolve.graphql" holds:
+      """
+      mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{id}}}
+      """
+    When the agent runs `<command>`
+    Then the guard <verdict>
+    And the stub "my-gh" was not called
+
+    Examples:
+      | command                                                                              | verdict                                    | note                                    |
+      | my-gh api graphql -F query=@resolve.graphql -f id=PRRT_t1 --jq '.data \| .x'         | denies, naming "no reply from my-app[bot]" | a quoted argument with a space beside it |
+
+    Examples:
+      | command                                                                              | verdict                                    | note                                    |
+      | cd /x/my-gh && gh api graphql -F query=@{PROJ}/resolve.graphql -f id=PRRT_t1        | is silent                                  | my-gh only names a directory            |
+
+    @also_guard-bypass-labels
+    Examples:
+      | command | verdict | note |
+      | my-gh api graphql -F query=@resolve.graphql -f id=PRRT_t1 && gh api graphql -F query=@resolve.graphql -f id=PRRT_t1 | warns about "another command in the call could rewrite" | gh does not run alone |
 
   Scenario Outline: a file a field or --input names is read, when gh runs alone
     Given a project directory
