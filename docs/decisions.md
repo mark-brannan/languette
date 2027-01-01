@@ -35,7 +35,7 @@ line is the maintainer's (@mark-brannan) unless it says otherwise.
 - Why (the agent's reading, not a quote): in the week to 2026-12-26, on one
   machine, languette raised 59 prompts. None was declined, and sessions waited
   about 112 hours on them, nights included.
-- The agent's reading: this replaces README's "The promise" (2026-10-03, written by an agent),
+- The agent's reading: this replaces README's "The promise" (committed 2026-10-03),
   where a guard that can't tell denies. Its text changes with the guards.
 
 ## When a guard crashes: 2026-12-27
@@ -82,7 +82,7 @@ line is the maintainer's (@mark-brannan) unless it says otherwise.
   defined, needs no `ready` label: its issue is filed and it is built here,
   with no prototype elsewhere. A guard that arrives with no such discussion
   still waits for `ready` ([#457](https://github.com/mark-brannan/languette/pull/457)).
-  Narrows the `ready` wait under New guards.
+  Narrows the `ready` wait and "No prototypes here" under New guards.
 - Why (the agent's reading, not a quote): work already talked through should
   not stall on a second sign-off.
 
