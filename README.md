@@ -358,6 +358,12 @@ guards no label.
 lets `guard-review-threads` pass a thread's resolve, comma-separated, for
 example `you,your-app`; empty, the default, counts the gh login alone.
 
+`review_thread_resolve_command` is the command your agents resolve a thread
+with, for example `~/bin/resolve-thread {thread}`. Set, `guard-review-threads`
+denies every raw `gh api graphql` resolve it can read, and the denial gives the
+command with the thread's id filled in; empty, the default, a raw resolve of an
+answered thread passes.
+
 `guard-signed-comments` is experimental. On, it denies any comment not posted
 from a bot's account (a GitHub App's, its login ending in `[bot]`), and any
 through a GitHub MCP tool, whose account it cannot read, unless

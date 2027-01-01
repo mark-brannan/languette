@@ -19,7 +19,10 @@ whatever it holds, since GraphQL runs no mutation from it. A `gh api graphql`
 whose query it cannot read otherwise (a run-time word, a file it cannot open
 or another command could rewrite, stdin with no heredoc), an id it cannot
 read, or GitHub that cannot answer passes with a note; a `gh api` whose
-endpoint is built at run time passes. Only gh is read:
+endpoint is built at run time passes. With a command in the
+review_thread_resolve_command setting, every call whose text or files hold the
+mutation is denied unread, and the deny gives that command with the thread's id
+filled in. Only gh is read:
 a POST to the GraphQL endpoint by another client (curl, a script) is not.
 """
 
@@ -32,7 +35,9 @@ from languette.messages import say
 from languette.verdict import Need, context, deny
 
 OPTION = "CLAUDE_PLUGIN_OPTION_REVIEW_THREAD_LOGINS"
+COMMAND = "CLAUDE_PLUGIN_OPTION_REVIEW_THREAD_RESOLVE_COMMAND"
 RESOLVE = re.compile(r"(?<![A-Za-z0-9_])resolveReviewThread(?![A-Za-z0-9_])")
+MUTATION = re.compile(r"\bmutation\b")           # a read may hold resolveReviewThread as a string
 THREAD = re.compile(r"PRRT_[A-Za-z0-9_-]+")
 BOTS = frozenset("coderabbitai claude copilot-pull-request-reviewer github-actions".split())
 SHA = re.compile(r"(?<![0-9A-Za-z])[0-9a-f]{7,40}(?![0-9A-Za-z])", re.I)
@@ -147,10 +152,10 @@ def _read(p):
 
 
 def _resolves(calls):
-    """(thread ids, why): the PRRT_ ids each resolving gh call of `calls` (_calls's records)
+    """(thread ids, why, sure): the PRRT_ ids each resolving gh call of `calls` (_calls's records)
     names, in order, and why the first that cannot be read in full cannot, or None. The ids
-    that can be read are still named."""
-    ids, whys = [], []
+    that can be read are still named. sure: a query that was read holds the mutation."""
+    ids, whys, sure = [], [], False
     for rec in calls:
         whys += [rec["why"]] if rec["why"] else []
         text, query = rec["text"], rec["query"]
@@ -161,6 +166,7 @@ def _resolves(calls):
             query += "\n" + (got or "")
         if not RESOLVE.search(query):         # only the query can hold the mutation, not a reply's text
             continue
+        sure = sure or bool(MUTATION.search(query))
         text += "\n" + query
         for p in rec["files"]:
             got = yield from _read(p)
@@ -171,7 +177,7 @@ def _resolves(calls):
         if not found or rec["live"]:
             whys.append("the thread id is built at run time or not in the command")
         ids += found
-    return list(dict.fromkeys(ids)), next(iter(whys), None)
+    return list(dict.fromkeys(ids)), next(iter(whys), None), sure
 
 
 def _norm(login):
@@ -250,7 +256,7 @@ def resolves(doc):
 def replies(doc, guard, found):
     """The `thread-replies` handler: the thread ids the calls the `thread-resolves` test found
     name, each read from GitHub and judged; a call it cannot read, or GitHub that cannot
-    answer, passes with a note."""
+    answer, passes with a note. With COMMAND set, a known resolve is denied, naming it."""
     cwd = found["cwd"]
     env = doc.env or {}
     pattern = env.get(sw.SIGNATURE) or ""
@@ -258,7 +264,11 @@ def replies(doc, guard, found):
         sig = sw.signature_patterns(pattern)[1] if pattern else None
     except re.error as e:
         return deny(say("signature_not_regex", guard=guard, pattern=pattern, err=e))
-    ids, why = yield from _resolves(found["calls"])
+    ids, why, sure = yield from _resolves(found["calls"])
+    command = (env.get(COMMAND) or "").strip()
+    if command and sure:
+        run = "\n".join(command.replace("{thread}", tid) for tid in ids or ["<thread id>"])
+        return deny(say("rt_use_command", guard=guard, run=run))
     note = context(say("rt_unknown_thread", guard=guard, why=why, do=DO)) if why else None
     for tid in ids:
         got = yield from _thread(cwd, tid)

@@ -37,6 +37,10 @@ Feature: guard-review-threads
   reply names a record, not that the commit exists. Only gh is read: a POST to
   the GraphQL endpoint by another client (curl, a script) is not this guard's.
 
+  The review_thread_resolve_command option names the command a setup resolves
+  threads with. Set, every resolve the guard can read is denied, answered or
+  not, and the denial gives that command with the thread's id for {thread}.
+
   Background:
     Given the stub "gh" is first on PATH, for a Python guard
     And GH_LOGIN is "me"
@@ -159,6 +163,42 @@ Feature: guard-review-threads
       | Bot  | app          | The replacement is intended.            |
     When the agent runs `gh api graphql -f query='mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{isResolved}}}' -f id=PRRT_t1`
     Then the guard denies, naming "names no commit and no link"
+
+  Scenario Outline: a raw resolve of an answered thread is denied once a resolve command is set
+    Given CLAUDE_PLUGIN_OPTION_REVIEW_THREAD_RESOLVE_COMMAND is "<setting>"
+    And review thread "PRRT_t1" holds:
+      | author       | body                                   |
+      | coderabbitai | This reverses the earlier instruction.  |
+      | me           | Fixed in 3f2a9c1.                       |
+    When the agent runs `gh api graphql -f query='mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{isResolved}}}' -f id=PRRT_t1`
+    Then the guard <outcome>
+
+    Examples:
+      | setting                                  | outcome                                                          | note              |
+      | ~/bin/resolve {thread} --reply '<body>'  | denies, naming "alone in its call: ~/bin/resolve PRRT_t1 --reply '<body>'" | the id filled in  |
+      |                                          | is silent                                                        | unset             |
+
+  Scenario Outline: the resolve command is named without asking GitHub
+    Given CLAUDE_PLUGIN_OPTION_REVIEW_THREAD_RESOLVE_COMMAND is "resolve {thread}"
+    When the agent runs `<command>`
+    Then the guard denies, naming "<named>"
+    And the stub "gh" was not called
+
+    Examples:
+      | command | named | note |
+      | gh api graphql -f query='mutation{a:resolveReviewThread(input:{threadId:"PRRT_t1"}){thread{id}} b:resolveReviewThread(input:{threadId:"PRRT_t2"}){thread{id}}}' | resolve PRRT_t2 | each thread gets its line |
+      | gh api graphql -f query='mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{isResolved}}}' -f id="$T" | resolve <thread id> | the id built at run time |
+
+  Scenario Outline: a resolve command set, a call not known to resolve a thread passes as before
+    Given CLAUDE_PLUGIN_OPTION_REVIEW_THREAD_RESOLVE_COMMAND is "resolve {thread}"
+    When the agent runs `<command>`
+    Then the guard <outcome>
+
+    Examples:
+      | command | outcome | note |
+      | Q='mutation{resolveReviewThread(input:{threadId:"PRRT_t1"}){thread{id}}}'; gh api graphql -f query="$Q" | warns about "allowed, but unchecked" | a query in a variable |
+      | gh api graphql -f query='query{search(query:"resolveReviewThread",type:ISSUE,first:1){issueCount}}' | warns about "allowed, but unchecked" | a read that holds the name |
+      | gh api graphql -f query='mutation{unresolveReviewThread(input:{threadId:"PRRT_t1"}){thread{id}}}' | is silent | reopening a thread |
 
   Scenario Outline: each kind of bot is recognised
     Given review thread "PRRT_t1" holds:

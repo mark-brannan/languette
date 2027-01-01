@@ -649,6 +649,11 @@ MESSAGES = {
         "link (a sha of 7 to 40 hex characters, an https:// URL, or owner/repo#n), so the dismissal "
         "rests on nothing. {do}"
     ),
+    "rt_use_command": (
+        "{guard}: a raw gh api graphql call may not resolve a review thread here: the "
+        "review_thread_resolve_command setting names the command that does. This denies the raw call, not "
+        "resolving the thread. Run this instead, alone in its call: {run}"
+    ),
     "rt_unknown_thread": (
         "{guard}: allowed, but unchecked: this graphql call may resolve a review thread, and the guard cannot "
         "tell which ({why}). {do}"
