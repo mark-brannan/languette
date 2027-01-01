@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.0.39](https://github.com/mark-brannan/languette/compare/v0.0.38...v0.0.39) (2027-01-01)
+
+
+### Features
+
+* **guard-databases:** deny SQL that erases stored data until the user approves the run ([#523](https://github.com/mark-brannan/languette/issues/523)) ([035ff84](https://github.com/mark-brannan/languette/commit/035ff84d637685aa452abe8424d48d58ef1a2528))
+* **guard-review-threads:** a setting names the command that resolves a thread ([#537](https://github.com/mark-brannan/languette/issues/537)) ([5b4c65d](https://github.com/mark-brannan/languette/commit/5b4c65db2c6faa1c6d3e2037ec1350ec5db4f52d))
+
 ## [0.0.38](https://github.com/mark-brannan/languette/compare/v0.0.37...v0.0.38) (2026-12-30)
 
 
