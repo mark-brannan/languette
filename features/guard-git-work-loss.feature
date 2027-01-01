@@ -1037,9 +1037,84 @@ Feature: guard-git-work-loss
         | git reset --hard origin/main                    | another branch's remote               |
         | git reset --hard origin/feat~1                  | not the remote head itself            |
         | git reset --hard origin/feat && git log -1      | a second git: not on its own          |
-        | cd {TMP}/repo/.claude/worktrees/feat && git reset --hard origin/feat | a cd moves the tree |
         | git -C {TMP}/repo reset --hard origin/feat      | -C names another tree                 |
+        | cd {TMP}/repo && git reset --hard origin/feat   | a cd to another tree                  |
+        | git -C $W reset --hard origin/feat              | a directory the words do not say      |
+        | git -C . -c core.worktree={TMP}/repo reset --hard origin/feat | a config moves the tree |
         | git reset --hard --recurse-submodules origin/feat | an option the guard does not weigh  |
+
+    Scenario Outline: a reset to the branch's own remote passes when a cd or -C names the session's own worktree
+      Given the session started in "{TMP}/repo/.claude/worktrees/feat"
+      And the working directory is "<cwd>"
+      When the agent runs `<command>`
+      Then the guard is silent
+
+      Examples:
+        | cwd                               | command                                                                 | note              |
+        | {TMP}/repo                        | git -C {TMP}/repo/.claude/worktrees/feat reset --hard origin/feat       | -C                |
+        | {TMP}/repo                        | git -C .claude/worktrees/feat reset -q --hard origin/feat               | a relative -C     |
+        | {TMP}/repo                        | git -C .claude -C worktrees/feat reset --hard origin/feat               | two of them       |
+        | {TMP}/repo                        | cd {TMP}/repo/.claude/worktrees/feat && git reset --hard origin/feat    | a cd              |
+        | {TMP}/repo                        | cd .claude/worktrees/feat; git reset --hard origin/feat                 | a cd, then ;      |
+        | {TMP}/repo                        | cd .claude && git -C worktrees/feat reset --hard origin/feat            | a cd and a -C     |
+        | {TMP}/repo/.claude/worktrees/feat | cd {TMP}/repo/.claude/worktrees/feat && git reset --hard origin/feat    | where it stands   |
+
+    Scenario Outline: a reset to the branch's own remote through a cd or -C is denied on a dirty tree
+      Given the session started in "{TMP}/repo/.claude/worktrees/feat"
+      And the file "{TMP}/repo/.claude/worktrees/feat/notes.txt" holds:
+        """
+        work in progress
+        """
+      And the working directory is "{TMP}/repo"
+      When the agent runs `<command>`
+      Then the guard denies, naming "on a clean tree"
+
+      Examples:
+        | command                                                              |
+        | git -C {TMP}/repo/.claude/worktrees/feat reset --hard origin/feat    |
+        | cd {TMP}/repo/.claude/worktrees/feat && git reset --hard origin/feat |
+
+    Scenario Outline: a reset to the branch's own remote through a cd or -C is denied in another session's worktree
+      Given CLAUDE_PLUGIN_OPTION_GUARD_WORKTREES_FOREIGN is "false"
+      And the session started in "{TMP}/repo"
+      And the working directory is "{TMP}/repo"
+      When the agent runs `<command>`
+      Then the guard denies
+
+      Examples:
+        | command                                                              |
+        | git -C {TMP}/repo/.claude/worktrees/feat reset --hard origin/feat    |
+        | cd {TMP}/repo/.claude/worktrees/feat && git reset --hard origin/feat |
+
+    # A script of the user's makes the worktree, and the session only ever reaches it with -C.
+    Scenario Outline: a reset to the branch's own remote passes in a worktree a call of the session's made
+      Given CLAUDE_PLUGIN_OPTION_GUARD_WORKTREES_FOREIGN is "false"
+      And the session started in "{TMP}/repo"
+      And the working directory is "{TMP}/repo"
+      When the agent runs `<make>`
+      Given a linked worktree "{TMP}/repo/.claude/worktrees/made" of the repository at "{TMP}/repo"
+      And the remote HEAD of "{TMP}/repo" points at "made"
+      When the agent runs `git -C {TMP}/repo/.claude/worktrees/made reset --hard origin/made`
+      Then the guard <verdict>
+
+      Examples:
+        | make                                                       | verdict   | note                           |
+        | ./new-tree --at {TMP}/repo/.claude/worktrees/made          | is silent | a script given the path        |
+        | ./new-tree --at .claude/worktrees/made                     | is silent | a script given a relative path |
+        | git worktree add {TMP}/repo/.claude/worktrees/made         | is silent | git itself                     |
+        | ./new-tree --at {TMP}/repo/.claude/worktrees/made-2        | denies    | the call named another path    |
+        | ls                                                         | denies    | the call named no path         |
+
+    Scenario: a reset to the branch's own remote is denied in a worktree made after the call that named it
+      Given CLAUDE_PLUGIN_OPTION_GUARD_WORKTREES_FOREIGN is "false"
+      And the session started in "{TMP}/repo"
+      And the working directory is "{TMP}/repo"
+      When the agent runs `ls {TMP}/repo/.claude/worktrees/late`
+      And the agent runs `git status`
+      Given a linked worktree "{TMP}/repo/.claude/worktrees/late" of the repository at "{TMP}/repo"
+      And the remote HEAD of "{TMP}/repo" points at "late"
+      When the agent runs `git -C {TMP}/repo/.claude/worktrees/late reset --hard origin/late`
+      Then the guard denies
 
     Scenario: a reset to the branch's own remote passes when the remote is not called origin
       Given the remote of "{TMP}/repo" is renamed to "upstream"
