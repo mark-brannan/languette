@@ -354,15 +354,9 @@ shows a comment beside what leaves.
 comma-separated, for example `churn-ok,mixed-loops-ok`; empty, the default,
 guards no label.
 
-`review_thread_logins` lists the logins, besides the gh login, whose reply
-lets `guard-review-threads` pass a thread's resolve, comma-separated, for
-example `you,your-app`; empty, the default, counts the gh login alone.
-
-`review_thread_resolve_command` is the command your agents resolve a thread
-with, for example `~/bin/resolve-thread {thread}`. Set, `guard-review-threads`
-denies every raw `gh api graphql` resolve it can read, and the denial gives the
-command with the thread's id filled in; empty, the default, a raw resolve of an
-answered thread passes.
+Empty by default: `review_thread_logins` (`you,your-app`), whose replies
+`guard-review-threads` counts as the gh login's; `review_thread_resolve_command`
+(`~/bin/resolve {thread}`), which it names when denying every raw resolve.
 
 `guard-signed-comments` is experimental. On, it denies any comment not posted
 from a bot's account (a GitHub App's, its login ending in `[bot]`), and any
