@@ -38,7 +38,7 @@ GRAPHQL_READ = re.compile(r"\s*(?:\{|query(?![A-Za-z0-9_]))")
 
 # A GraphQL document that runs a mutation; read loosely, so a read that only
 # mentions the word counts as a write.
-_MUTATION = re.compile(r"(?<![A-Za-z0-9_])mutation(?![A-Za-z0-9_])")
+GRAPHQL_MUTATION = re.compile(r"(?<![A-Za-z0-9_])mutation(?![A-Za-z0-9_])")
 
 # `gh api` flags whose value no guard reads.
 GH_API_VALUED = frozenset("-H --header -q --jq -t --template -p --preview --hostname --cache".split())
@@ -283,7 +283,7 @@ class GhApi(namedtuple("GhApi", "path operands method args flags skipped")):
             if q is not None and GRAPHQL_READ.match(q.value) and not any(a.key == "operationName" for a in self.args):
                 return False
             text = self.query
-            return None if text is None else bool(_MUTATION.search(text))
+            return None if text is None else bool(GRAPHQL_MUTATION.search(text))
         return self.sent not in ("GET", "HEAD")
 
 

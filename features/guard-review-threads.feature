@@ -197,7 +197,7 @@ Feature: guard-review-threads
     Examples:
       | command | outcome | note |
       | Q='mutation{resolveReviewThread(input:{threadId:"PRRT_t1"}){thread{id}}}'; gh api graphql -f query="$Q" | warns about "allowed, but unchecked" | a query in a variable |
-      | gh api graphql -f query='query{search(query:"resolveReviewThread",type:ISSUE,first:1){issueCount}}' | warns about "allowed, but unchecked" | a read that holds the name |
+      | gh api graphql -f query='query{search(query:"mutation resolveReviewThread",type:ISSUE,first:1){issueCount}}' | warns about "allowed, but unchecked" | a read that holds the name |
       | gh api graphql -f query='mutation{unresolveReviewThread(input:{threadId:"PRRT_t1"}){thread{id}}}' | is silent | reopening a thread |
 
   Scenario Outline: each kind of bot is recognised

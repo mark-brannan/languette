@@ -1235,7 +1235,7 @@
  "tests/test_features.py::test_a_reset_to_the_branchs_own_remote_passes_when_the_remote_is_not_called_origin": {"git": 3, "run": 5},
  "tests/test_features.py::test_a_resolve_command_set_a_call_not_known_to_resolve_a_thread_passes_as_before[Q='mutation{resolveReviewThread(input:{threadId:\"PRRT_t1\"}){thread{id}}}'; gh api graphql -f query=\"$Q\"-warns about \"allowed, but unchecked\"-a query in a variable]": {"git": 1},
  "tests/test_features.py::test_a_resolve_command_set_a_call_not_known_to_resolve_a_thread_passes_as_before[gh api graphql -f query='mutation{unresolveReviewThread(input:{threadId:\"PRRT_t1\"}){thread{id}}}'-is silent-reopening a thread]": {"git": 1},
- "tests/test_features.py::test_a_resolve_command_set_a_call_not_known_to_resolve_a_thread_passes_as_before[gh api graphql -f query='query{search(query:\"resolveReviewThread\",type:ISSUE,first:1){issueCount}}'-warns about \"allowed, but unchecked\"-a read that holds the name]": {"git": 1},
+ "tests/test_features.py::test_a_resolve_command_set_a_call_not_known_to_resolve_a_thread_passes_as_before[gh api graphql -f query='query{search(query:\"mutation resolveReviewThread\",type:ISSUE,first:1){issueCount}}'-warns about \"allowed, but unchecked\"-a read that holds the name]": {"git": 1},
  "tests/test_features.py::test_a_resolve_fed_through_input_from_a_heredoc_is_read": {"git": 1, "run": 1},
  "tests/test_features.py::test_a_rest_path_built_at_run_time_is_not_this_guards[gh api \"repos/$R/pulls/5\"]": {"git": 1},
  "tests/test_features.py::test_a_rest_path_built_at_run_time_is_not_this_guards[gh api \"repos/$R/pulls/5?x=1\"]": {"git": 1},

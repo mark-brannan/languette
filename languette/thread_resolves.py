@@ -37,7 +37,6 @@ from languette.verdict import Need, context, deny
 OPTION = "CLAUDE_PLUGIN_OPTION_REVIEW_THREAD_LOGINS"
 COMMAND = "CLAUDE_PLUGIN_OPTION_REVIEW_THREAD_RESOLVE_COMMAND"
 RESOLVE = re.compile(r"(?<![A-Za-z0-9_])resolveReviewThread(?![A-Za-z0-9_])")
-MUTATION = re.compile(r"\bmutation\b")           # a read may hold resolveReviewThread as a string
 THREAD = re.compile(r"PRRT_[A-Za-z0-9_-]+")
 BOTS = frozenset("coderabbitai claude copilot-pull-request-reviewer github-actions".split())
 SHA = re.compile(r"(?<![0-9A-Za-z])[0-9a-f]{7,40}(?![0-9A-Za-z])", re.I)
@@ -117,10 +116,11 @@ def _calls(doc, command, cwd, home):
                     rec[key].append(None)
 
             query = [f for f in fields if f[1] == "query"]
+            plain = lambda v: sw.GRAPHQL_READ.match(v) and not any(f[1] == "operationName" for f in fields)
+            rec["read"] = bool(query) and not inputs and all(plain(v) for _, _, v, _ in query)
             if any(VAR.search(f[1]) for f in fields if f[3]):
                 rec["why"] = "a field's name is built at run time"
-            elif any(live and not (sw.GRAPHQL_READ.match(v) and not any(f[1] == "operationName" for f in fields))
-                     for _, _, v, live in query):
+            elif any(live and not plain(v) for _, _, v, live in query):
                 rec["why"] = "the query is built at run time"
             elif query and not inputs and all(live for *_, live in query):
                 continue                                   # a read whose values are filled at run time
@@ -154,7 +154,7 @@ def _read(p):
 def _resolves(calls):
     """(thread ids, why, sure): the PRRT_ ids each resolving gh call of `calls` (_calls's records)
     names, in order, and why the first that cannot be read in full cannot, or None. The ids
-    that can be read are still named. sure: a query that was read holds the mutation."""
+    that can be read are still named. sure: a query the guard read runs the mutation."""
     ids, whys, sure = [], [], False
     for rec in calls:
         whys += [rec["why"]] if rec["why"] else []
@@ -166,7 +166,7 @@ def _resolves(calls):
             query += "\n" + (got or "")
         if not RESOLVE.search(query):         # only the query can hold the mutation, not a reply's text
             continue
-        sure = sure or bool(MUTATION.search(query))
+        sure = sure or not rec["read"] and bool(sw.GRAPHQL_MUTATION.search(query))
         text += "\n" + query
         for p in rec["files"]:
             got = yield from _read(p)
